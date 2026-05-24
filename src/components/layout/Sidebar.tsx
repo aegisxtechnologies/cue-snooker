@@ -1,0 +1,86 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
+import { 
+  IconHome, 
+  IconLayoutGrid, 
+  IconList, 
+  IconChartBar, 
+  IconSettings,
+  IconLogout 
+} from '@tabler/icons-react';
+
+export default function Sidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    document.cookie = 'cuecloud-mock-session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    router.push('/login');
+  };
+
+  const navItems = [
+    { name: 'Dashboard', path: '/dashboard', icon: IconHome, section: 'Main' },
+    { name: 'Tables', path: '/tables', icon: IconLayoutGrid },
+    { name: 'Log history', path: '/log', icon: IconList, section: 'Records' },
+    { name: 'Reports', path: '/reports', icon: IconChartBar },
+    { name: 'Settings', path: '/settings', icon: IconSettings, section: 'Club' },
+  ];
+
+  return (
+    <div className="w-[200px] shrink-0 bg-primary border-r border-border flex flex-col h-screen">
+      <div className="p-4 border-b border-border">
+        <div className="text-[16px] font-medium text-textPrimary">CueCloud</div>
+        <div className="text-[11px] text-textTertiary mt-[2px]">Star Snooker Club</div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto py-2">
+        {navItems.map((item) => {
+          const isActive = pathname === item.path;
+          return (
+            <div key={item.path}>
+              {item.section && (
+                <div className="text-[10px] font-medium tracking-[.07em] uppercase text-textTertiary px-4 pt-3 pb-[3px]">
+                  {item.section}
+                </div>
+              )}
+              <Link 
+                href={item.path}
+                className={`flex items-center gap-[9px] px-4 py-2 text-[13px] cursor-pointer transition-colors duration-150 select-none ${
+                  isActive 
+                    ? 'bg-secondary text-textPrimary font-medium' 
+                    : 'text-textSecondary hover:bg-secondary hover:text-textPrimary'
+                }`}
+              >
+                <item.icon size={16} stroke={isActive ? 2 : 1.5} />
+                {item.name}
+              </Link>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-auto p-3 px-4 border-t border-border flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div className="w-[30px] h-[30px] rounded-full bg-blueLight flex items-center justify-center text-[11px] font-medium text-blue shrink-0">
+            AK
+          </div>
+          <div>
+            <div className="text-[12px] font-medium leading-tight">Ahmed Khan</div>
+            <div className="text-[11px] text-textTertiary leading-tight">Owner</div>
+          </div>
+        </div>
+        <button 
+          onClick={handleLogout}
+          className="p-[6px] text-textTertiary hover:text-red hover:bg-red/10 rounded-md transition-colors cursor-pointer"
+          title="Sign out"
+        >
+          <IconLogout size={16} stroke={1.5} />
+        </button>
+      </div>
+    </div>
+  );
+}

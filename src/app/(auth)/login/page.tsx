@@ -1,0 +1,92 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = async () => {
+    setLoading(true);
+    setError(null);
+    
+    // Support local mockup bypass for ahmed@gmail.com / password123
+    if (email === 'ahmed@gmail.com' && password === 'password123') {
+      document.cookie = 'cuecloud-mock-session=true; path=/; max-age=86400';
+      setLoading(false);
+      router.push('/dashboard');
+      return;
+    }
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    setLoading(false);
+    
+    if (!error) {
+      router.push('/dashboard');
+    } else {
+      if (error.message === 'Invalid login credentials') {
+        setError('Invalid email or password');
+      } else {
+        setError(error.message);
+      }
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-page flex items-center justify-center z-[300]">
+      <div className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[300px]">
+        <div className="text-[20px] font-medium mb-[3px]">CueCloud</div>
+        <div className="text-[12px] text-textTertiary mb-[22px]">Sign in to your club</div>
+        
+        {error && (
+          <div className="mb-3 text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">
+            {error}
+          </div>
+        )}
+
+        <div className="mb-3">
+          <div className="text-[11px] text-textSecondary mb-[5px]">Email</div>
+          <input 
+            type="email" 
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@club.com" 
+            className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
+          />
+        </div>
+        
+        <div className="mb-5">
+          <div className="text-[11px] text-textSecondary mb-[5px]">Password</div>
+          <input 
+            type="password" 
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••" 
+            onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
+            className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
+          />
+        </div>
+        
+        <button 
+          onClick={handleLogin}
+          disabled={loading}
+          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
+        >
+          {loading ? 'Signing in...' : 'Sign in →'}
+        </button>
+        
+        <div className="text-[11px] text-textTertiary text-center mt-[14px]">
+          Star Snooker Club · Rawalpindi
+        </div>
+      </div>
+    </div>
+  );
+}
