@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useTableStore } from '@/stores/useTableStore';
+import { GameType } from '@/lib/constants';
 import Toast from '@/components/Toast';
 
 export default function SettingsPage() {
@@ -20,6 +21,8 @@ export default function SettingsPage() {
   const updateTable = useTableStore(s => s.updateTable);
   const eraseAllData = useTableStore(s => s.eraseAllData);
   const loadMockupData = useTableStore(s => s.loadMockupData);
+  const durations = useTableStore(s => s.durations);
+  const updateDuration = useTableStore(s => s.updateDuration);
 
   useEffect(() => {
     setMounted(true);
@@ -28,6 +31,19 @@ export default function SettingsPage() {
   if (!mounted) {
     return <div className="text-[12px] text-textTertiary py-10 animate-pulse text-center">Loading settings...</div>;
   }
+
+  const getDurationDisplay = (type: GameType) => {
+    const sec = durations[type] || 600;
+    if (sec % 3600 === 0 && sec >= 3600) {
+      return { value: sec / 3600, unit: 'hr' };
+    }
+    return { value: Math.round(sec / 60), unit: 'min' };
+  };
+
+  const handleDurationChange = (type: GameType, val: number, unit: string) => {
+    const multiplier = unit === 'hr' ? 3600 : 60;
+    updateDuration(type, val * multiplier);
+  };
 
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
@@ -163,46 +179,35 @@ export default function SettingsPage() {
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
         <div className="text-[13px] font-medium mb-3">Game durations</div>
-        <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
-          <div className="text-[13px] text-textPrimary">6 Ball</div>
-          <div className="flex items-center gap-1 bg-primary border-0.5 border-border rounded-md px-2 py-1 w-[95px] focus-within:border-[#888]">
-            <input type="number" defaultValue="7" className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none" />
-            <select className="text-textTertiary text-[11px] bg-transparent outline-none border-none font-sans cursor-pointer">
-              <option>min</option>
-              <option>hr</option>
-            </select>
-          </div>
-        </div>
-        <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
-          <div className="text-[13px] text-textPrimary">10 Ball</div>
-          <div className="flex items-center gap-1 bg-primary border-0.5 border-border rounded-md px-2 py-1 w-[95px] focus-within:border-[#888]">
-            <input type="number" defaultValue="10" className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none" />
-            <select className="text-textTertiary text-[11px] bg-transparent outline-none border-none font-sans cursor-pointer">
-              <option>min</option>
-              <option>hr</option>
-            </select>
-          </div>
-        </div>
-        <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
-          <div className="text-[13px] text-textPrimary">Full Frame</div>
-          <div className="flex items-center gap-1 bg-primary border-0.5 border-border rounded-md px-2 py-1 w-[95px] focus-within:border-[#888]">
-            <input type="number" defaultValue="20" className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none" />
-            <select className="text-textTertiary text-[11px] bg-transparent outline-none border-none font-sans cursor-pointer">
-              <option>min</option>
-              <option>hr</option>
-            </select>
-          </div>
-        </div>
-        <div className="flex items-center justify-between py-[11px]">
-          <div className="text-[13px] text-textPrimary">Century game</div>
-          <div className="flex items-center gap-1 bg-primary border-0.5 border-border rounded-md px-2 py-1 w-[95px] focus-within:border-[#888]">
-            <input type="number" defaultValue="30" className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none" />
-            <select className="text-textTertiary text-[11px] bg-transparent outline-none border-none font-sans cursor-pointer">
-              <option>min</option>
-              <option>hr</option>
-            </select>
-          </div>
-        </div>
+        {[
+          { label: '6 Ball', type: '6 Ball' as GameType },
+          { label: '10 Ball', type: '10 Ball' as GameType },
+          { label: 'Full Frame', type: 'Full Frame' as GameType },
+          { label: 'Century game', type: 'Century' as GameType },
+        ].map((gd, idx, arr) => {
+          const { value, unit } = getDurationDisplay(gd.type);
+          return (
+            <div key={gd.type} className={`flex items-center justify-between py-[11px] ${idx !== arr.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
+              <div className="text-[13px] text-textPrimary">{gd.label}</div>
+              <div className="flex items-center gap-1 bg-primary border-0.5 border-border rounded-md px-2 py-1 w-[95px] focus-within:border-[#888]">
+                <input 
+                  type="number" 
+                  value={value} 
+                  onChange={e => handleDurationChange(gd.type, Number(e.target.value), unit)}
+                  className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none" 
+                />
+                <select 
+                  value={unit}
+                  onChange={e => handleDurationChange(gd.type, value, e.target.value)}
+                  className="text-textTertiary text-[11px] bg-transparent outline-none border-none font-sans cursor-pointer"
+                >
+                  <option value="min">min</option>
+                  <option value="hr">hr</option>
+                </select>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">

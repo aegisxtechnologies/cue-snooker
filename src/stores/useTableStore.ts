@@ -15,6 +15,7 @@ export interface GameLog {
 interface TableStore {
   tables: SnookerTable[];
   logs: GameLog[];
+  durations: Record<GameType, number>;
   startTimer: (id: string, type: GameType) => void;
   stopTable: (id: string) => void;
   saveLog: (id: string, gamesCount: number) => void;
@@ -22,6 +23,7 @@ interface TableStore {
   addTable: () => void;
   removeTable: (id: string) => void;
   updateTable: (id: string, data: Partial<SnookerTable>) => void;
+  updateDuration: (type: GameType, seconds: number) => void;
   eraseAllData: () => void;
   loadMockupData: () => void;
 }
@@ -31,6 +33,12 @@ export const useTableStore = create<TableStore>()(
     (set) => ({
       tables: INITIAL_TABLES,
       logs: [],
+      durations: {
+        '6 Ball': 420,
+        '10 Ball': 600,
+        'Full Frame': 1200,
+        'Century': 1800
+      },
 
       startTimer: (id, type) => set((state) => ({
         tables: state.tables.map(t => {
@@ -39,7 +47,7 @@ export const useTableStore = create<TableStore>()(
               ...t,
               state: 'running' as const,
               type,
-              rem: GAME_DURATIONS[type] || 600,
+              rem: state.durations[type] || GAME_DURATIONS[type] || 600,
               ot: 0,
             };
           }
@@ -133,6 +141,13 @@ export const useTableStore = create<TableStore>()(
 
       updateTable: (id, data) => set((state) => ({
         tables: state.tables.map(t => t.id === id ? { ...t, ...data } : t)
+      })),
+
+      updateDuration: (type, seconds) => set((state) => ({
+        durations: {
+          ...state.durations,
+          [type]: seconds
+        }
       })),
 
       eraseAllData: () => set((state) => ({
