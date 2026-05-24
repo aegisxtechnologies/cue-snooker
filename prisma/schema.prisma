@@ -27,6 +27,7 @@ model User {
   name         String
   phone        String
   role         String   @default("employee")
+  supabaseId   String?  @unique
   createdAt    DateTime @default(now())
   sessions     Session[]
   gameLogs     GameLog[]
