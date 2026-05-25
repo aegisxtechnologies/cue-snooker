@@ -1,25 +1,46 @@
 'use client';
 
 import { useState } from 'react';
-import { GameType, GAME_TYPES, SnookerTable } from '@/lib/constants';
-import { useTableStore } from '@/stores/useTableStore';
+import { GameType, GAME_TYPES } from '@/lib/constants';
 
 interface StartModalProps {
-  table: SnookerTable;
-  onClose: () => void;
+  table: any;
+  onClose: (shouldReload?: boolean) => void;
 }
 
 export default function StartModal({ table, onClose }: StartModalProps) {
   const [selType, setSelType] = useState<GameType | null>(null);
-  const startTimer = useTableStore(s => s.startTimer);
+  const [loading, setLoading] = useState(false);
 
-  const handleStart = () => {
+  const handleStart = async () => {
     if (!selType) {
       alert('Please select a game type.');
       return;
     }
-    startTimer(table.id, selType);
-    onClose();
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tableId: table.id,
+          gameType: selType
+        })
+      });
+
+      if (res.ok) {
+        onClose(true);
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Failed to start session.');
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Error starting session.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -31,6 +52,7 @@ export default function StartModal({ table, onClose }: StartModalProps) {
         <div className="grid grid-cols-2 gap-[7px] mb-[14px]">
           {GAME_TYPES.map(tp => {
             const isSel = selType === tp;
+            const tableRates = (table.rates || {}) as Record<string, number>;
             return (
               <div 
                 key={tp}
@@ -41,7 +63,7 @@ export default function StartModal({ table, onClose }: StartModalProps) {
               >
                 <div className="text-[12px] font-medium text-textPrimary">{tp}</div>
                 <div className={`text-[11px] mt-[2px] ${isSel ? 'text-greenDark' : 'text-textTertiary'}`}>
-                  PKR {table.rates[tp]}
+                  PKR {tableRates[tp] || 0}
                 </div>
               </div>
             );
@@ -50,12 +72,14 @@ export default function StartModal({ table, onClose }: StartModalProps) {
         
         <button 
           onClick={handleStart}
-          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans"
+          disabled={loading}
+          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
         >
-          Start timer
+          {loading ? 'Starting timer...' : 'Start timer'}
         </button>
         <button 
-          onClick={onClose}
+          onClick={() => onClose(false)}
+          disabled={loading}
           className="w-full p-[7px] rounded-md border-0.5 border-border bg-transparent text-[12px] text-textSecondary cursor-pointer hover:bg-secondary font-sans mt-[5px]"
         >
           Cancel

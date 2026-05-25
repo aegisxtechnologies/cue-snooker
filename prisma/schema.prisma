@@ -31,6 +31,8 @@ model User {
   createdAt    DateTime @default(now())
   sessions     Session[]
   gameLogs     GameLog[]
+
+  @@index([clubId])
 }
 
 model Table {
@@ -43,6 +45,8 @@ model Table {
   createdAt    DateTime @default(now())
   sessions     Session[]
   gameLogs     GameLog[]
+
+  @@index([clubId, isActive])
 }
 
 model Session {
@@ -56,6 +60,9 @@ model Session {
   gameType     String
   state        String    @default("running")
   gameLogs     GameLog[]
+
+  @@index([tableId, state])
+  @@index([state])
 }
 
 model GameLog {
@@ -70,6 +77,9 @@ model GameLog {
   gamesCount  Int
   cashAmount  Int
   loggedAt    DateTime @default(now())
+
+  @@index([tableId, loggedAt])
+  @@index([loggedAt])
 }
 
 model DailySummary {
@@ -82,4 +92,6 @@ model DailySummary {
   peakHour     Int?
   waSent       Boolean  @default(false)
   waSentAt     DateTime?
+
+  @@index([clubId, summaryDate])
 }

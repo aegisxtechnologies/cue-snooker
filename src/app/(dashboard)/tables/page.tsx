@@ -1,14 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import TableCard from '@/components/tables/TableCard';
 import StartModal from '@/components/tables/StartModal';
 import LogModal from '@/components/tables/LogModal';
 import Toast from '@/components/Toast';
-import { useTableStore } from '@/stores/useTableStore';
+import TablesSkeleton from '@/components/skeletons/TablesSkeleton';
 
 export default function TablesPage() {
-  const tables = useTableStore(s => s.tables);
+  const [mounted, setMounted] = useState(false);
+  const [dbTables, setDbTables] = useState<any[]>([]);
+  const [activeSessions, setActiveSessions] = useState<any[]>([]);
+  const [gameLogs, setGameLogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   
   const [startModalId, setStartModalId] = useState<string | null>(null);
   const [logModalId, setLogModalId] = useState<string | null>(null);
@@ -16,14 +20,98 @@ export default function TablesPage() {
   const [toastMsg, setToastMsg] = useState('');
   const [showToast, setShowToast] = useState(false);
 
+  // Single combined fetch — replaces 3 separate API calls
+  const loadData = useCallback(async () => {
+    try {
+      const res = await fetch('/api/tables/live');
+      if (res.ok) {
+        const data = await res.json();
+        setDbTables(data.tables);
+        setActiveSessions(data.activeSessions);
+        setGameLogs(data.todayLogs);
+      }
+    } catch (e) {
+      console.error('Error fetching live table data:', e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Lightweight poll — only fetches active sessions (small payload)
+  const pollActiveSessions = useCallback(async () => {
+    try {
+      const res = await fetch('/api/sessions/active');
+      if (res.ok) {
+        setActiveSessions(await res.json());
+      }
+    } catch (e) {
+      console.error('Error polling active sessions:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    setMounted(true);
+    loadData();
+
+    // Poll active sessions every 5 seconds
+    const interval = setInterval(pollActiveSessions, 5000);
+    return () => clearInterval(interval);
+  }, [loadData, pollActiveSessions]);
+
   const handleLogged = (msg: string) => {
     setToastMsg(msg);
     setShowToast(true);
     setTimeout(() => setShowToast(false), 2500);
+    // Reload database state immediately after logging
+    loadData();
   };
 
-  const startTable = startModalId ? tables.find(t => t.id === startModalId) : null;
-  const logTable = logModalId ? tables.find(t => t.id === logModalId) : null;
+  const handleStopClick = async (sessionId: string) => {
+    if (!confirm('Are you sure you want to stop this session?')) return;
+    try {
+      const res = await fetch('/api/sessions', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId })
+      });
+      if (res.ok) {
+        setToastMsg('Session stopped successfully.');
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 2500);
+        loadData();
+      } else {
+        alert('Failed to stop session.');
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  if (!mounted || loading) {
+    return <TablesSkeleton />;
+  }
+
+  // Calculate today's logged games count for each table
+  const tableGamesToday: Record<string, number> = {};
+  gameLogs.forEach(l => {
+    tableGamesToday[l.tableId] = (tableGamesToday[l.tableId] || 0) + l.gamesCount;
+  });
+
+  // Enrich tables with their active sessions
+  const enrichedTables = dbTables.map(table => {
+    const active = activeSessions.find(s => s.tableId === table.id);
+    return {
+      ...table,
+      state: active ? 'running' : 'idle',
+      type: active ? active.gameType : null,
+      startedAt: active ? active.startedAt : null,
+      sessionId: active ? active.id : null,
+      games: tableGamesToday[table.id] || 0,
+    };
+  });
+
+  const startTable = startModalId ? enrichedTables.find(t => t.id === startModalId) : null;
+  const logTable = logModalId ? enrichedTables.find(t => t.id === logModalId) : null;
 
   return (
     <div>
@@ -31,21 +119,31 @@ export default function TablesPage() {
         <div className="text-[15px] font-medium">Live tables</div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        {tables.map(table => (
-          <TableCard 
-            key={table.id} 
-            table={table} 
-            onStartClick={setStartModalId}
-            onLogClick={setLogModalId}
-          />
-        ))}
-      </div>
+      {enrichedTables.length === 0 ? (
+        <div className="bg-primary rounded-lg border border-border p-12 text-center text-textTertiary text-[13px]">
+          No tables configured yet in settings.
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-2">
+          {enrichedTables.map(table => (
+            <TableCard 
+              key={table.id} 
+              table={table} 
+              onStartClick={setStartModalId}
+              onLogClick={setLogModalId}
+              onStopClick={handleStopClick}
+            />
+          ))}
+        </div>
+      )}
 
       {startTable && (
         <StartModal 
           table={startTable} 
-          onClose={() => setStartModalId(null)} 
+          onClose={(shouldReload) => {
+            setStartModalId(null);
+            if (shouldReload) loadData();
+          }} 
         />
       )}
 

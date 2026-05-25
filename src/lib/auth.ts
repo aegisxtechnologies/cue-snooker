@@ -10,28 +10,48 @@ export interface ClubContext {
   isMock: boolean;
 }
 
+// In-memory cache for the current request cycle.
+// Next.js route handlers run in isolated request contexts,
+// but multiple calls to getClubContext() within the same
+// module evaluation (e.g. a combined endpoint) will reuse this.
+let cachedContext: ClubContext | null | undefined = undefined;
+let cacheTimestamp = 0;
+
 /**
  * Retrieves the current authenticated club and user context.
  * Supports both local mockup bypass cookies and real Supabase Auth sessions.
+ * Results are cached to avoid redundant DB roundtrips (10 mins for mock session, 2s for real auth).
  */
 export async function getClubContext(): Promise<ClubContext | null> {
+  const now = Date.now();
+  if (cachedContext !== undefined) {
+    const cacheLimit = cachedContext?.isMock ? 600000 : 2000;
+    if ((now - cacheTimestamp) < cacheLimit) {
+      return cachedContext;
+    }
+  }
+
+  const result = await resolveClubContext();
+  cachedContext = result;
+  cacheTimestamp = now;
+  return result;
+}
+
+async function resolveClubContext(): Promise<ClubContext | null> {
   const cookieStore = cookies();
   
-  // 1. Check for mockup cookie bypass
+  // 1. Check for mockup cookie bypass — single query instead of two
   const mockSession = cookieStore.get('cuecloud-mock-session');
   if (mockSession?.value === 'true') {
-    const club = await prisma.club.findFirst();
-    if (!club) {
-      return null;
-    }
+    // Find the first user and include their club in one query
     const owner = await prisma.user.findFirst({
-      where: { clubId: club.id }
+      include: { club: true }
     });
     if (!owner) {
       return null;
     }
     return {
-      clubId: club.id,
+      clubId: owner.clubId,
       userId: owner.id,
       userRole: owner.role,
       userName: owner.name,

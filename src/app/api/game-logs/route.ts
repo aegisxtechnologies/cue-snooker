@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
 
@@ -96,6 +97,14 @@ export async function POST(req: Request) {
         }
       });
     });
+
+    // Bust cache on all affected pages asynchronously (non-blocking)
+    setTimeout(() => {
+      revalidateTag('logs-tag');
+      revalidatePath('/dashboard');
+      revalidatePath('/log');
+      revalidatePath('/reports');
+    }, 0);
 
     return NextResponse.json(gameLog);
   } catch (error: any) {

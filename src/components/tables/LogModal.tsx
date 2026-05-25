@@ -1,28 +1,50 @@
 'use client';
 
 import { useState } from 'react';
-import { SnookerTable } from '@/lib/constants';
-import { useTableStore } from '@/stores/useTableStore';
 
 interface LogModalProps {
-  table: SnookerTable;
+  table: any;
   onClose: () => void;
   onLogged: (msg: string) => void;
 }
 
 export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
   const [logCount, setLogCount] = useState(1);
-  const saveLog = useTableStore(s => s.saveLog);
-  const rate = table.rates[table.type || '6 Ball'];
+  const [loading, setLoading] = useState(false);
+  
+  const rates = (table.rates || {}) as Record<string, number>;
+  const gameType = table.type || '6 Ball';
+  const rate = rates[gameType] || 100;
 
   const changeGames = (d: number) => {
     setLogCount(prev => Math.max(1, prev + d));
   };
 
-  const handleSave = () => {
-    saveLog(table.id, logCount);
-    onLogged(`${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · PKR ${Math.round(rate * logCount).toLocaleString()}`);
-    onClose();
+  const handleSave = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/game-logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: table.sessionId,
+          gamesCount: logCount
+        })
+      });
+
+      if (res.ok) {
+        onLogged(`${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · PKR ${Math.round(rate * logCount).toLocaleString()}`);
+        onClose();
+      } else {
+        const err = await res.json();
+        alert(err.error || 'Failed to log games.');
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Error logging games.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -30,18 +52,20 @@ export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
       <div className="bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border">
         <div className="text-[14px] font-medium mb-[3px]">Log game — {table.name}</div>
         <div className="text-[12px] text-textTertiary mb-[14px]">
-          {table.type || '6 Ball'} · PKR {rate}/game
+          {gameType} · PKR {rate}/game
         </div>
         
         <div className="flex items-center gap-[10px] mb-[5px]">
           <button 
             onClick={() => changeGames(-1)}
-            className="w-[36px] h-[36px] rounded-md border-0.5 border-border bg-transparent text-[20px] cursor-pointer font-sans text-textPrimary flex items-center justify-center hover:bg-secondary"
+            disabled={loading}
+            className="w-[36px] h-[36px] rounded-md border-0.5 border-border bg-transparent text-[20px] cursor-pointer font-sans text-textPrimary flex items-center justify-center hover:bg-secondary disabled:opacity-50"
           >−</button>
           <div className="text-[28px] font-medium flex-1 text-center">{logCount}</div>
           <button 
             onClick={() => changeGames(1)}
-            className="w-[36px] h-[36px] rounded-md border-0.5 border-border bg-transparent text-[20px] cursor-pointer font-sans text-textPrimary flex items-center justify-center hover:bg-secondary"
+            disabled={loading}
+            className="w-[36px] h-[36px] rounded-md border-0.5 border-border bg-transparent text-[20px] cursor-pointer font-sans text-textPrimary flex items-center justify-center hover:bg-secondary disabled:opacity-50"
           >+</button>
         </div>
         
@@ -53,12 +77,14 @@ export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
         
         <button 
           onClick={handleSave}
-          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans"
+          disabled={loading}
+          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
         >
-          Save to log
+          {loading ? 'Logging games...' : 'Save to log'}
         </button>
         <button 
           onClick={onClose}
+          disabled={loading}
           className="w-full p-[7px] rounded-md border-0.5 border-border bg-transparent text-[12px] text-textSecondary cursor-pointer hover:bg-secondary font-sans mt-[5px]"
         >
           Cancel
