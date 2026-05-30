@@ -58,32 +58,55 @@ export default function TablesPage() {
     return () => clearInterval(interval);
   }, [loadData, pollActiveSessions]);
 
-  const handleLogged = (msg: string) => {
+  const handleStartClose = (newSession?: any) => {
+    setStartModalId(null);
+    if (newSession) {
+      // Optimistic: add new session to active sessions instantly
+      setActiveSessions(prev => [...prev, newSession]);
+      // Background sync for consistency (non-blocking)
+      loadData();
+    }
+  };
+
+  const handleLogged = (msg: string, logData?: any) => {
     setToastMsg(msg);
     setShowToast(true);
     setTimeout(() => setShowToast(false), 2500);
-    // Reload database state immediately after logging
+    
+    if (logData) {
+      // Optimistic: remove session from active, add log to today's logs
+      setActiveSessions(prev => prev.filter(s => s.id !== logData.sessionId));
+      setGameLogs(prev => [logData, ...prev]);
+    }
+    // Background sync for consistency (non-blocking)
     loadData();
   };
 
   const handleStopClick = async (sessionId: string) => {
     if (!confirm('Are you sure you want to stop this session?')) return;
+    
+    // Optimistic: remove session immediately from UI
+    const prevSessions = activeSessions;
+    setActiveSessions(prev => prev.filter(s => s.id !== sessionId));
+    setToastMsg('Session stopped successfully.');
+    setShowToast(true);
+    setTimeout(() => setShowToast(false), 2500);
+
     try {
       const res = await fetch('/api/sessions', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId })
       });
-      if (res.ok) {
-        setToastMsg('Session stopped successfully.');
-        setShowToast(true);
-        setTimeout(() => setShowToast(false), 2500);
-        loadData();
-      } else {
+      if (!res.ok) {
+        // Rollback on failure
+        setActiveSessions(prevSessions);
         alert('Failed to stop session.');
       }
     } catch (e) {
       console.error(e);
+      // Rollback on error
+      setActiveSessions(prevSessions);
     }
   };
 
@@ -140,10 +163,7 @@ export default function TablesPage() {
       {startTable && (
         <StartModal 
           table={startTable} 
-          onClose={(shouldReload) => {
-            setStartModalId(null);
-            if (shouldReload) loadData();
-          }} 
+          onClose={handleStartClose}
         />
       )}
 

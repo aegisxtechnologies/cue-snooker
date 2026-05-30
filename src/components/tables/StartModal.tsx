@@ -5,7 +5,7 @@ import { GameType, GAME_TYPES } from '@/lib/constants';
 
 interface StartModalProps {
   table: any;
-  onClose: (shouldReload?: boolean) => void;
+  onClose: (newSession?: any) => void;
 }
 
 export default function StartModal({ table, onClose }: StartModalProps) {
@@ -30,7 +30,8 @@ export default function StartModal({ table, onClose }: StartModalProps) {
       });
 
       if (res.ok) {
-        onClose(true);
+        const session = await res.json();
+        onClose(session); // Pass back session for optimistic UI update
       } else {
         const err = await res.json();
         alert(err.error || 'Failed to start session.');

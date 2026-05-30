@@ -3,8 +3,8 @@ import { getClubContext } from '@/lib/auth';
 import { getCachedTables, getCachedLogs } from '@/lib/queries';
 import DashboardClient from '@/components/dashboard/DashboardClient';
 
-// Cache indefinitely until manually busted via revalidatePath
-export const revalidate = false;
+// Force dynamic rendering to ensure fresh, session-based user contexts on every load
+export const dynamic = 'force-dynamic';
 
 export default async function DashboardPage() {
   const context = await getClubContext();

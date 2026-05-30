@@ -13,9 +13,13 @@ export interface DbTable {
 
 interface SettingsClientProps {
   initialTables: DbTable[];
+  clubName: string;
+  clubCity: string;
+  waNumber: string;
+  ownerName: string;
 }
 
-export default function SettingsClient({ initialTables }: SettingsClientProps) {
+export default function SettingsClient({ initialTables, clubName, clubCity, waNumber, ownerName }: SettingsClientProps) {
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -167,13 +171,32 @@ export default function SettingsClient({ initialTables }: SettingsClientProps) {
   };
 
   // --- Danger Zone ---
-  const handleEraseConfirm = () => {
+  const handleEraseConfirm = async () => {
     if (confirmPassword === 'password123') {
-      eraseAllData();
-      setConfirmPassword('');
-      setDeleteError(null);
-      setShowDeleteModal(false);
-      triggerToast('All local logs and game counts erased.');
+      setSaving(true);
+      try {
+        const res = await fetch('/api/club/data', {
+          method: 'DELETE'
+        });
+        
+        if (res.ok) {
+          eraseAllData();
+          setConfirmPassword('');
+          setDeleteError(null);
+          setShowDeleteModal(false);
+          triggerToast('All club logs, revenue, and stats erased from database.');
+          // Clean reload to show zeroed charts and statistics
+          window.location.reload();
+        } else {
+          const err = await res.json();
+          setDeleteError(err.error || 'Failed to erase database data.');
+        }
+      } catch (err) {
+        console.error(err);
+        setDeleteError('Network error trying to erase data.');
+      } finally {
+        setSaving(false);
+      }
     } else {
       setDeleteError('Incorrect password. Please try again.');
     }
@@ -190,11 +213,11 @@ export default function SettingsClient({ initialTables }: SettingsClientProps) {
         <div className="text-[13px] font-medium mb-3">Club details</div>
         <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
           <div className="text-[13px] text-textPrimary">Club name</div>
-          <input type="text" defaultValue="Star Snooker Club" className="w-[170px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
+          <input type="text" defaultValue={clubName} className="w-[170px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
         </div>
         <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
           <div className="text-[13px] text-textPrimary">City</div>
-          <input type="text" defaultValue="Rawalpindi" className="w-[130px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
+          <input type="text" defaultValue={clubCity} className="w-[130px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
         </div>
         <div className="flex items-center justify-between py-[11px]">
           <div className="text-[13px] text-textPrimary">Number of tables</div>
@@ -296,7 +319,7 @@ export default function SettingsClient({ initialTables }: SettingsClientProps) {
         <div className="text-[13px] font-medium mb-3">WhatsApp summary</div>
         <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
           <div className="text-[13px] text-textPrimary">WhatsApp number</div>
-          <input type="text" defaultValue="+92 300 1234567" className="w-[160px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
+          <input type="text" defaultValue={waNumber || '+92 300 1234567'} className="w-[160px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
         </div>
         <div className="flex items-center justify-between py-[11px]">
           <div className="text-[13px] text-textPrimary">Send time</div>
@@ -342,9 +365,9 @@ export default function SettingsClient({ initialTables }: SettingsClientProps) {
           </thead>
           <tbody>
             <tr>
-              <td className="py-[8px] px-[10px] text-textPrimary font-medium border-b-0.5 border-border">Ahmed Khan</td>
+              <td className="py-[8px] px-[10px] text-textPrimary font-medium border-b-0.5 border-border">{ownerName}</td>
               <td className="py-[8px] px-[10px] text-textTertiary border-b-0.5 border-border">Owner</td>
-              <td className="py-[8px] px-[10px] text-textTertiary border-b-0.5 border-border">+92 300 xxx</td>
+              <td className="py-[8px] px-[10px] text-textTertiary border-b-0.5 border-border">{waNumber || '+92 300 xxx'}</td>
               <td className="py-[8px] px-[10px] text-textPrimary border-b-0.5 border-border">—</td>
             </tr>
             <tr>

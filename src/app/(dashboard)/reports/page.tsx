@@ -4,8 +4,8 @@ import { getCachedTables, getCachedLogs } from '@/lib/queries';
 import ReportsClient from '@/components/reports/ReportsClient';
 import { GameType } from '@/lib/constants';
 
-// Cache indefinitely until manually busted via revalidatePath
-export const revalidate = false;
+// Force dynamic rendering to ensure fresh, session-based user contexts on every load
+export const dynamic = 'force-dynamic';
 
 export default async function ReportsPage() {
   const context = await getClubContext();

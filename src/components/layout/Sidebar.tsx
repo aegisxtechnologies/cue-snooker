@@ -1,8 +1,9 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 import { 
   IconHome, 
   IconLayoutGrid, 
@@ -15,6 +16,20 @@ import {
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const supabase = createClientComponentClient();
+  
+  const [profile, setProfile] = useState<{ name: string; role: string; clubName: string } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/me')
+      .then(res => res.json())
+      .then(data => {
+        if (!data.error) {
+          setProfile(data);
+        }
+      })
+      .catch(err => console.error('Error fetching sidebar profile:', err));
+  }, []);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -34,7 +49,9 @@ export default function Sidebar() {
     <div className="w-[200px] shrink-0 bg-primary border-r border-border flex flex-col h-screen">
       <div className="p-4 border-b border-border">
         <div className="text-[16px] font-medium text-textPrimary">CueCloud</div>
-        <div className="text-[11px] text-textTertiary mt-[2px]">Star Snooker Club</div>
+        <div className="text-[11px] text-textTertiary mt-[2px]">
+          {profile ? profile.clubName : 'Loading...'}
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto py-2">
@@ -66,11 +83,15 @@ export default function Sidebar() {
       <div className="mt-auto p-3 px-4 border-t border-border flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="w-[30px] h-[30px] rounded-full bg-blueLight flex items-center justify-center text-[11px] font-medium text-blue shrink-0">
-            AK
+            {profile ? profile.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : '...'}
           </div>
           <div>
-            <div className="text-[12px] font-medium leading-tight">Ahmed Khan</div>
-            <div className="text-[11px] text-textTertiary leading-tight">Owner</div>
+            <div className="text-[12px] font-medium leading-tight">
+              {profile ? profile.name : 'Loading...'}
+            </div>
+            <div className="text-[11px] text-textTertiary leading-tight">
+              {profile ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1) : 'Owner'}
+            </div>
           </div>
         </div>
         <button 

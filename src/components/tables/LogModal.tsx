@@ -5,7 +5,7 @@ import { useState } from 'react';
 interface LogModalProps {
   table: any;
   onClose: () => void;
-  onLogged: (msg: string) => void;
+  onLogged: (msg: string, logData?: any) => void;
 }
 
 export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
@@ -33,7 +33,11 @@ export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
       });
 
       if (res.ok) {
-        onLogged(`${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · PKR ${Math.round(rate * logCount).toLocaleString()}`);
+        const logData = await res.json();
+        onLogged(
+          `${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · PKR ${Math.round(rate * logCount).toLocaleString()}`,
+          logData
+        );
         onClose();
       } else {
         const err = await res.json();

@@ -2,6 +2,8 @@ import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
 import { prisma } from './prisma';
 
+import { cache } from 'react';
+
 export interface ClubContext {
   clubId: string;
   userId: string;
@@ -10,32 +12,14 @@ export interface ClubContext {
   isMock: boolean;
 }
 
-// In-memory cache for the current request cycle.
-// Next.js route handlers run in isolated request contexts,
-// but multiple calls to getClubContext() within the same
-// module evaluation (e.g. a combined endpoint) will reuse this.
-let cachedContext: ClubContext | null | undefined = undefined;
-let cacheTimestamp = 0;
-
 /**
  * Retrieves the current authenticated club and user context.
  * Supports both local mockup bypass cookies and real Supabase Auth sessions.
- * Results are cached to avoid redundant DB roundtrips (10 mins for mock session, 2s for real auth).
+ * Cached per-request using React's cache to isolate between concurrent requests/users.
  */
-export async function getClubContext(): Promise<ClubContext | null> {
-  const now = Date.now();
-  if (cachedContext !== undefined) {
-    const cacheLimit = cachedContext?.isMock ? 600000 : 2000;
-    if ((now - cacheTimestamp) < cacheLimit) {
-      return cachedContext;
-    }
-  }
-
-  const result = await resolveClubContext();
-  cachedContext = result;
-  cacheTimestamp = now;
-  return result;
-}
+export const getClubContext = cache(async (): Promise<ClubContext | null> => {
+  return resolveClubContext();
+});
 
 async function resolveClubContext(): Promise<ClubContext | null> {
   const cookieStore = cookies();
@@ -86,7 +70,59 @@ async function resolveClubContext(): Promise<ClubContext | null> {
   }
 
   if (!user) {
-    return null;
+    const meta = session.user.user_metadata;
+    if (meta && meta.clubName) {
+      try {
+        const result = await prisma.$transaction(async (tx) => {
+          const club = await tx.club.create({
+            data: {
+              name: meta.clubName,
+              city: meta.city || 'Rawalpindi',
+              waNumber: meta.phone || '',
+              waSummaryTime: '23:00'
+            }
+          });
+
+          // Seed a couple of default tables to make the live board look ready
+          await tx.table.create({
+            data: {
+              clubId: club.id,
+              name: 'Table 1',
+              rates: { '6 Ball': 100, '10 Ball': 140, 'Full Frame': 250, 'Century': 450 },
+              isActive: true,
+            }
+          });
+
+          await tx.table.create({
+            data: {
+              clubId: club.id,
+              name: 'Table 2',
+              rates: { '6 Ball': 100, '10 Ball': 140, 'Full Frame': 250, 'Century': 450 },
+              isActive: true,
+            }
+          });
+
+          const createdUser = await tx.user.create({
+            data: {
+              clubId: club.id,
+              name: meta.fullName || 'Owner',
+              phone: meta.phone || '',
+              role: 'owner',
+              supabaseId: session.user.id
+            }
+          });
+
+          return { club, user: createdUser };
+        });
+
+        user = result.user;
+      } catch (err) {
+        console.error('Error auto-provisioning club/user:', err);
+        return null;
+      }
+    } else {
+      return null;
+    }
   }
 
   return {

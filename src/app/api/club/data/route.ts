@@ -42,3 +42,41 @@ export async function GET() {
 
   return NextResponse.json({ tables, logs: transformedLogs });
 }
+
+/**
+ * DELETE /api/club/data — Reset all logs, sessions, and daily summaries for the club
+ */
+export async function DELETE() {
+  const context = await getClubContext();
+  if (!context) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      // 1. Delete all game logs for this club
+      await tx.gameLog.deleteMany({
+        where: {
+          table: { clubId: context.clubId }
+        }
+      });
+
+      // 2. Delete all sessions for this club
+      await tx.session.deleteMany({
+        where: {
+          table: { clubId: context.clubId }
+        }
+      });
+
+      // 3. Delete all daily summaries for this club
+      await tx.dailySummary.deleteMany({
+        where: { clubId: context.clubId }
+      });
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error('[DELETE /api/club/data] Error:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}

@@ -2,10 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import Link from 'next/link';
+import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
 
 export default function LoginPage() {
   const router = useRouter();
+  const supabase = createClientComponentClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +84,13 @@ export default function LoginPage() {
         >
           {loading ? 'Signing in...' : 'Sign in →'}
         </button>
+        
+        <div className="text-[11.5px] text-center mt-[18px] mb-[4px]">
+          <span className="text-textTertiary">Don't have an account? </span>
+          <Link href="/register" className="text-textPrimary font-medium hover:underline">
+            Register club
+          </Link>
+        </div>
         
         <div className="text-[11px] text-textTertiary text-center mt-[14px]">
           Star Snooker Club · Rawalpindi
