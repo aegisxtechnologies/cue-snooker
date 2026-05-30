@@ -1,0 +1,60 @@
+import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { checkSuperAdmin } from '@/lib/adminAuth';
+import bcrypt from 'bcryptjs';
+
+// POST: Reset password of the club's owner user
+export async function POST(req: Request, { params }: { params: { id: string } }) {
+  try {
+    const isAuthorized = await checkSuperAdmin();
+    if (!isAuthorized) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const clubId = params.id;
+    const { password } = await req.json();
+
+    if (!password || password.length < 6) {
+      return NextResponse.json({ error: 'Password must be at least 6 characters long.' }, { status: 400 });
+    }
+
+    // 1. Locate the owner user of this club
+    const owner = await prisma.user.findFirst({
+      where: {
+        clubId,
+        role: 'owner'
+      }
+    });
+
+    if (!owner || !owner.supabaseId) {
+      return NextResponse.json({ error: 'Club owner user not found or has no active auth account.' }, { status: 404 });
+    }
+
+    const passwordHash = bcrypt.hashSync(password, 10);
+
+    // 2. Perform the update directly on Supabase auth.users
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`
+        UPDATE auth.users 
+        SET encrypted_password = $1,
+            updated_at = now()
+        WHERE id = $2::uuid
+      `, passwordHash, owner.supabaseId);
+
+      // Write audit log
+      await tx.auditLog.create({
+        data: {
+          actorEmail: 'abdullah@gmail.com',
+          action: 'RESET_PASSWORD',
+          targetClubId: clubId,
+          details: `Reset password for club owner "${owner.name}" (${owner.phone}).`
+        }
+      });
+    });
+
+    return NextResponse.json({ success: true, message: 'Password reset successfully.' });
+  } catch (error: any) {
+    console.error('[API Admin Club Reset Password Error]:', error);
+    return NextResponse.json({ error: error.message || 'Internal server error.' }, { status: 500 });
+  }
+}

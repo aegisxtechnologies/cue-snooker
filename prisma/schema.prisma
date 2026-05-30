@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  output   = "../src/generated/client"
 }
 
 datasource db {
@@ -14,10 +15,15 @@ model Club {
   city            String
   waNumber        String
   waSummaryTime   String   @default("23:00")
+  suspended       Boolean  @default(false)
+  plan            String   @default("free")
   createdAt       DateTime @default(now())
   users           User[]
   tables          Table[]
   dailySummaries  DailySummary[]
+  whatsappLogs    WhatsAppLog[]
+  supportTickets  SupportTicket[]
+  auditLogs       AuditLog[]
 }
 
 model User {
@@ -94,4 +100,45 @@ model DailySummary {
   waSentAt     DateTime?
 
   @@index([clubId, summaryDate])
+}
+
+model WhatsAppLog {
+  id          String   @id @default(uuid())
+  clubId      String
+  club        Club     @relation(fields: [clubId], references: [id])
+  messageType String
+  content     String
+  status      String   @default("pending")
+  sentAt      DateTime @default(now())
+  cost        Float?
+
+  @@index([clubId, sentAt])
+  @@index([status])
+}
+
+model SupportTicket {
+  id          String    @id @default(uuid())
+  clubId      String
+  club        Club      @relation(fields: [clubId], references: [id])
+  subject     String
+  status      String    @default("open")
+  notes       String    @default("")
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([clubId])
+  @@index([status])
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  actorEmail    String
+  action        String
+  targetClubId  String?
+  club          Club?    @relation(fields: [targetClubId], references: [id])
+  details       String   @default("")
+  createdAt     DateTime @default(now())
+
+  @@index([targetClubId])
+  @@index([createdAt])
 }

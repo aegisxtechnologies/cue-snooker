@@ -19,6 +19,7 @@ export default function Sidebar() {
   const supabase = createClientComponentClient();
   
   const [profile, setProfile] = useState<{ name: string; role: string; clubName: string } | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     fetch('/api/me')
@@ -29,7 +30,13 @@ export default function Sidebar() {
         }
       })
       .catch(err => console.error('Error fetching sidebar profile:', err));
-  }, []);
+
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user?.email === 'abdullah@gmail.com') {
+        setIsAdmin(true);
+      }
+    });
+  }, [supabase]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -79,6 +86,17 @@ export default function Sidebar() {
           );
         })}
       </div>
+
+      {isAdmin && (
+        <div className="px-4 py-2 border-t border-border bg-[#FCBEBE]/10">
+          <Link 
+            href="/admin"
+            className="flex items-center justify-center gap-1.5 w-full py-1.5 bg-red hover:bg-redDark text-white text-[11px] font-bold rounded transition-colors"
+          >
+            Admin Console →
+          </Link>
+        </div>
+      )}
 
       <div className="mt-auto p-3 px-4 border-t border-border flex items-center justify-between">
         <div className="flex items-center gap-2">

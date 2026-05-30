@@ -10,12 +10,13 @@ export async function GET() {
 
   const club = await prisma.club.findUnique({
     where: { id: context.clubId },
-    select: { name: true }
+    select: { name: true, suspended: true }
   });
 
   return NextResponse.json({
     name: context.userName,
     role: context.userRole,
-    clubName: club?.name || 'Snooker Club'
+    clubName: club?.name || 'Snooker Club',
+    suspended: club?.suspended || false
   });
 }
