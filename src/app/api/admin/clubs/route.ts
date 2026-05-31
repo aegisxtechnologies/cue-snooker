@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin } from '@/lib/adminAuth';
 import bcrypt from 'bcryptjs';
 
+export const dynamic = 'force-dynamic';
+
 // GET: List all clubs with details, active tables, users count, and audit-logged status
 export async function GET() {
   try {

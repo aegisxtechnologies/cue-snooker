@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin } from '@/lib/adminAuth';
 
+export const dynamic = 'force-dynamic';
+
 // GET: Fetch system WhatsApp logs
 export async function GET(req: Request) {
   try {
