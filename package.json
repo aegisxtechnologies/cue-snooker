@@ -6,7 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "mobile:dev": "pnpm --filter @cue/mobile dev",
+    "mobile:build": "pnpm --filter @cue/mobile build",
+    "mobile:sync": "pnpm mobile:build && pnpm --filter @cue/mobile exec cap sync android"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -19,6 +25,7 @@
     "recharts": "^3.8.1",
     "zustand": "^5.0.13"
   },
+  "packageManager": "pnpm@12.4.1",
   "devDependencies": {
     "@types/bcryptjs": "^3.0.0",
     "@types/node": "^20",

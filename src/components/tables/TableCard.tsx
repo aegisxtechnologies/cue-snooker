@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTableStore } from '@/stores/useTableStore';
 import { GameType } from '@/lib/constants';
+import { timerSnapshot, formatTimer as formatSeconds } from '@/core/timer';
 import { IconPlayerPlay, IconCheck } from '@tabler/icons-react';
 
 interface TableCardProps {
@@ -71,16 +72,15 @@ export default function TableCard({ table, onStartClick, onLogClick, onStopClick
   }, [table.sessionId]);
 
   // Calculate elapsed & remaining time dynamically
-  let elapsed = 0;
   let remaining = 0;
   let isOT = false;
   let duration = 600;
 
   if (isActive && table.type) {
     duration = durations[table.type as GameType] || 600;
-    elapsed = Math.floor((Date.now() - new Date(table.startedAt).getTime()) / 1000);
-    remaining = duration - elapsed;
-    isOT = remaining <= 0;
+    const snapshot = timerSnapshot(table.startedAt, duration, Date.now());
+    remaining = snapshot.remaining;
+    isOT = snapshot.isOvertime;
 
     // Trigger buzzer once on transition to overtime
     if (isOT && !buzzerPlayed.current) {
@@ -92,22 +92,6 @@ export default function TableCard({ table, onStartClick, onLogClick, onStopClick
   const isRun = isActive && !isOT;
   const isOvertime = isActive && isOT;
   const isIdle = table.state === 'idle';
-
-  // Format MM:SS or HH:MM:SS
-  const formatSeconds = (totalSec: number) => {
-    const absSec = Math.abs(totalSec);
-    const h = Math.floor(absSec / 3600);
-    const m = Math.floor((absSec % 3600) / 60);
-    const s = absSec % 60;
-    
-    const mStr = m.toString().padStart(2, '0');
-    const sStr = s.toString().padStart(2, '0');
-    
-    if (h > 0) {
-      return `${h}:${mStr}:${sStr}`;
-    }
-    return `${mStr}:${sStr}`;
-  };
 
   const rates = (table.rates || {}) as Record<string, number>;
 

@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Cue Snooker
 
-## Getting Started
+The existing Next.js club management website remains at the repository root.
+`cue-v2` adds an isolated Android/static frontend and shared timer logic.
 
-First, run the development server:
+## Cue v2 development
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Use Node 24 and the pinned pnpm version (`pnpm@12.4.1`). From the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+pnpm typecheck
+pnpm mobile:build
+pnpm mobile:dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The mobile app is a **temporary timer sandbox**. It does not save club data, use
+SQLite, authenticate players, sync to Supabase or calculate rankings yet.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Read the [architecture/security audit](docs/cue-v2-audit.md) and
+[Android setup and validation](docs/mobile-development.md) before connecting data.
+The previously committed environment credentials need rotation; removing `.env`
+from the new branch does not erase Git history. Never reuse them for development.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+For website development, copy `.env.example` to `.env.local` and configure only a
+separate DEV project. Resolve the audit's mock-auth bypass before exposing it to
+other users. Do not run the seed script or database migrations against production.
 
-## Learn More
+## Website development
 
-To learn more about Next.js, take a look at the following resources:
+After configuring a safe development environment:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```sh
+pnpm exec prisma generate
+pnpm dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The website opens at [localhost:3000](http://localhost:3000). Its fonts use
+`next/font/google` (DM Sans and JetBrains Mono), so a production build needs
+network access for those downloads. Run `pnpm typecheck` and `pnpm lint`
+independently: the existing Next configuration skips both checks during build.

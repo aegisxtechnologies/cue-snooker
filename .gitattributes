@@ -1,0 +1,2 @@
+# Android's Unix wrapper must remain executable with LF on Windows checkouts.
+apps/mobile/android/gradlew text eol=lf

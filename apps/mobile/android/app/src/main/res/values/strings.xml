@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cue DEV</string>
+    <string name="title_activity_main">Cue DEV</string>
+    <string name="package_name">com.aegisx.cue.dev</string>
+    <string name="custom_url_scheme">com.aegisx.cue.dev</string>
+</resources>
