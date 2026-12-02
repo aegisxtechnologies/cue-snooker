@@ -49,6 +49,7 @@ export default function AdminSidebar() {
     { name: 'WhatsApp Logs', path: '/admin/whatsapp', icon: IconBrandWhatsapp },
     { name: 'System Health', path: '/admin/health', icon: IconActivity },
     { name: 'Usage Analytics', path: '/admin/analytics', icon: IconChartBar },
+    { name: 'Club Devices & Stats', path: '/admin/devices', icon: IconActivity },
     { name: 'Broadcasts', path: '/admin/announcements', icon: IconBell },
     { name: 'Audit Logs', path: '/admin/audit', icon: IconHistory },
   ];

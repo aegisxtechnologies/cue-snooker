@@ -1,0 +1,19 @@
+name: cue-sync-dev
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: cue_dev
+      POSTGRES_DB: cue_sync_dev
+      POSTGRES_PASSWORD: ${CUE_DEV_DB_PASSWORD:?Set a development-only database password}
+    ports:
+      - "127.0.0.1:55439:5432"
+    volumes:
+      - cue_sync_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cue_dev -d cue_sync_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  cue_sync_dev_data:

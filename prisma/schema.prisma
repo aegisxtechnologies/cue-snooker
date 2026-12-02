@@ -130,6 +130,33 @@ model SupportTicket {
   @@index([status])
 }
 
+// Separate offline synchronization projection. Existing website tables stay intact.
+model DeviceSyncClub {
+  id String @id @default(uuid())
+  name String
+  revision Int @default(0)
+  state Json
+  devices DeviceSyncDevice[]
+  receipts DeviceSyncReceipt[]
+}
+model DeviceSyncDevice {
+  id String @id
+  clubId String
+  club DeviceSyncClub @relation(fields: [clubId], references: [id])
+  tokenHash String @unique
+  lastSeen DateTime?
+  revoked Boolean @default(false)
+  @@index([clubId])
+}
+model DeviceSyncReceipt {
+  clubId String
+  club DeviceSyncClub @relation(fields: [clubId], references: [id])
+  eventId String
+  deviceId String
+  digest String
+  @@id([clubId, eventId])
+}
+
 model AuditLog {
   id            String   @id @default(uuid())
   actorEmail    String

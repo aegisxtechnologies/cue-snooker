@@ -9,10 +9,15 @@ import TableCard from '../../../src/components/club/TableCardView';
 import StartDialog from '../../../src/components/club/StartDialog';
 import LogDialog from '../../../src/components/club/LogDialog';
 import { DemoClubRepository, type ClubRepository } from './club-repository';
+import { Capacitor } from '@capacitor/core';
+import { DurableClubRepository } from './durable-club';
+import { openDatabase } from './sqlite-store';
+import SyncPanel from './SyncPanel';
 import '../../../src/app/globals.css';
 import './style.css';
 
-const repository: ClubRepository = new DemoClubRepository();
+let repository: ClubRepository;
+let durable: DurableClubRepository | undefined;
 const navigation = [
   { path: '/dashboard', name: 'Dashboard', icon: IconHome },
   { path: '/tables', name: 'Tables', icon: IconLayoutGrid },
@@ -27,6 +32,18 @@ function App() {
   const [logId, setLogId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const refresh = async () => setData(repository.read());
+  useEffect(() => {
+    if (!durable) return;
+    const unsubscribe=durable.subscribe(()=>{setData(durable!.read());});
+    const sync=()=>{void durable!.sync();};
+    const offline=()=>durable!.networkLost();
+    const interval=window.setInterval(sync,30000);
+    window.addEventListener('online',sync);
+    window.addEventListener('offline',offline);
+    document.addEventListener('visibilitychange',sync);
+    sync();
+    return ()=>{unsubscribe();clearInterval(interval);window.removeEventListener('online',sync);window.removeEventListener('offline',offline);document.removeEventListener('visibilitychange',sync);};
+  }, []);
   const navigate = (next: string) => { location.hash = next; };
   useEffect(() => {
     const change = () => { setPath(location.hash.slice(1) || '/tables'); setStartId(null); setLogId(null); setError(''); window.scrollTo(0, 0); };
@@ -42,22 +59,31 @@ function App() {
   const logTable = tables.find(t => t.id === logId);
   const title = navigation.find(n => n.path === path)?.name || 'Tables';
   return <div className="club-app">
-    <header className="club-header"><div><strong>CueCloud</strong><p>Demo Snooker Club</p></div><span className="demo-tag">Cue DEV</span></header>
+    <header className="club-header"><div><strong>CueCloud</strong><p>{durable ? 'Local club' : 'Browser demo'}</p></div><span className="demo-tag">Cue DEV</span></header>
     <nav aria-label="Club navigation" className="club-nav">{navigation.map(item => <a key={item.path} href={'#' + item.path} aria-current={path === item.path ? 'page' : undefined}><item.icon size={20}/><span>{item.name}</span></a>)}</nav>
     <main className="club-content">
       <div className="screen-title"><h1>{title === 'Tables' ? 'Live tables' : title}</h1><time>{new Date().toLocaleDateString('en-PK', { day: 'numeric', month: 'short' })}</time></div>
-      <p className="demo-notice"><strong>Temporary demo</strong> · Sample tables and rates. Sessions, logs and settings stay in memory and reset on reload. PKR totals are illustrative; no billing or account is connected.</p>
+      <p className="demo-notice">{durable ? 'Local SQLite storage · Data survives closing the app. Cloud sharing requires device registration and pairing. Only designated devices can manage tables offline. Authentication and billing are not certified.' : 'Browser preview · temporary demo data resets on reload.'}</p>
+      {durable && <SyncPanel repository={durable}/ >}
       {error && <p role="alert" className="text-redDark mb-3">{error}</p>}
       {path === '/dashboard' ? <DashboardView initialTables={data.tables} initialLogs={data.logs} onRefresh={refresh} onNavigate={navigate} demo/> :
        path === '/log' ? <LogView initialTables={data.tables} initialLogs={data.logs} onRefresh={refresh} demo/> :
        path === '/reports' ? <ReportsView initialTables={data.tables} initialLogs={data.logs} onRefresh={refresh} demo/> :
-       path === '/settings' ? <SettingsView initialTables={data.tables} durations={data.durations} clubName="Demo Snooker Club" clubCity="Demo city" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/> :
+       path === '/settings' ? <SettingsView persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/> :
        <section aria-label="Live tables"><div className="table-grid">{tables.map(table => <TableCard key={table.id} table={table} durations={data.durations} onStartClick={setStartId} onLogClick={setLogId} onStopClick={async id => {
          try { await repository.stop(id); await refresh(); } catch (cause) { setError(String(cause)); }
-       }}/>)}</div>{!tables.length && <p>No tables configured. Add a demo table in Settings.</p>}</section>}
+       }}/>)}</div>{!tables.length && <p>No tables configured. Add a table in Settings.</p>}</section>}
     </main>
     {startTable && <StartDialog table={startTable} start={(id, type) => repository.start(id, type)} onClose={() => { setStartId(null); void refresh(); }}/>}
     {logTable && <LogDialog table={logTable} log={(id, count) => repository.log(id, count)} onClose={() => setLogId(null)} onLogged={() => { void refresh(); }}/>}
   </div>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
+const root=createRoot(document.getElementById('root')!);
+async function boot() {
+ try {
+   if (Capacitor.getPlatform()==='android') { durable=await new DurableClubRepository(await openDatabase()).open(); repository=durable; }
+   else repository=new DemoClubRepository();
+   root.render(<React.StrictMode><App/></React.StrictMode>);
+ } catch { root.render(<main className="p-5"><h1>Local database could not open</h1><p>Your saved data has not been reset. Restart the app and retry.</p><button onClick={()=>location.reload()}>Retry</button></main>); }
+}
+void boot();

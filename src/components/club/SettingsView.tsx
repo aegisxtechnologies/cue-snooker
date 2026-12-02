@@ -11,6 +11,7 @@ export interface DbTable {
 }
 
 interface SettingsClientProps {
+  persistent?: boolean;
   durations: Record<string, number>;
   onSave: (tables: DbTable[], durations: Record<string, number>) => Promise<void>;
   initialTables: DbTable[];
@@ -18,7 +19,7 @@ interface SettingsClientProps {
   clubCity: string;
 }
 
-export default function SettingsClient({ initialTables, clubName, clubCity, durations: initialDurations, onSave }: SettingsClientProps) {
+export default function SettingsClient({ initialTables, clubName, clubCity, durations: initialDurations, onSave, persistent = false }: SettingsClientProps) {
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -47,7 +48,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, dura
   };
 
   const handleAddTable = () => {
-    const tempId = `new-${Date.now()}`;
+    const tempId = crypto.randomUUID();
     const newTable: DbTable = {
       id: tempId,
       name: `Table ${String.fromCharCode(65 + editedTables.length)}`,
@@ -77,7 +78,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, dura
 
   const handleSave = async () => {
     setSaving(true);
-    try { await onSave(editedTables, durations); triggerToast('Demo settings updated in memory.'); }
+    try { await onSave(editedTables, durations); triggerToast(persistent ? 'Settings saved on this device.' : 'Demo settings updated in memory.'); }
     catch (error) { triggerToast(error instanceof Error ? error.message : 'Settings could not be saved.'); }
     finally { setSaving(false); }
   };
@@ -196,9 +197,9 @@ export default function SettingsClient({ initialTables, clubName, clubCity, dura
       </div>
 
       <div className="bg-primary border border-border rounded-lg p-[14px] mb-3 text-textSecondary">
-        WhatsApp delivery, staff accounts and authentication require backend integration. Demo club details are read-only.
+        WhatsApp delivery, staff accounts and authentication require backend integration. Club details are read-only.
       </div>
-      <button onClick={handleSave} disabled={saving} className="px-6 py-3 rounded-md bg-textPrimary text-white">{saving ? 'Saving…' : 'Save demo changes'}</button>
+      <button onClick={handleSave} disabled={saving} className="px-6 py-3 rounded-md bg-textPrimary text-white">{saving ? 'Saving…' : persistent ? 'Save changes' : 'Save demo changes'}</button>
 
       <Toast message={toastMsg} show={showToast} />
     </div>
