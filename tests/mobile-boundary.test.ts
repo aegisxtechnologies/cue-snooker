@@ -7,36 +7,45 @@ import ts from 'typescript';
 const root = resolve(import.meta.dirname, '..');
 const core = resolve(root, 'src/core');
 const mobile = resolve(root, 'apps/mobile/src');
-const allowedPackages = new Set(['react', 'react/jsx-runtime', 'react-dom/client', '@capacitor/core']);
-
+const views = resolve(root, 'src/components/club');
+const allowedShared = new Set([
+  'src/lib/constants', 'src/components/Badge', 'src/components/Toast',
+  'src/components/dashboard/BarChart', 'src/components/dashboard/StatCard',
+  'src/app/globals.css',
+].map(p => resolve(root, p)));
+const allowedPackages = new Set(['react', 'react/jsx-runtime', 'react-dom/client', '@capacitor/core', '@tabler/icons-react', 'recharts']);
 function files(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = resolve(directory, entry.name);
     return entry.isDirectory() ? files(path) : /\.tsx?$/.test(path) ? [path] : [];
   });
 }
-
-test('mobile and shared core cannot import server code or escape their boundaries', () => {
-  for (const path of [...files(core), ...files(mobile)]) {
-    const shared = path.startsWith(core + sep);
+test('Android UI import graph excludes Next, Prisma, Supabase, website stores and API code', () => {
+  const queue = [...files(core), ...files(mobile)];
+  const seen = new Set<string>();
+  while (queue.length) {
+    const path = queue.pop()!;
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const sharedCore = path.startsWith(core + sep);
     const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
-    const check = (node: ts.Node): void => {
-      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-        const specifier = node.moduleSpecifier;
-        if (specifier && ts.isStringLiteral(specifier)) validate(specifier.text);
-      }
-      if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText(source) === 'require')) {
-        assert.fail(`Dynamic imports require boundary review: ${path}`);
-      }
-      ts.forEachChild(node, check);
+    const validate = (specifier: string) => {
+      if (specifier.startsWith('.') || specifier.startsWith('@/')) {
+        const target = specifier.startsWith('@/') ? resolve(root, 'src', specifier.slice(2)) : resolve(dirname(path), specifier);
+        const permitted = target.startsWith(core + sep) || (!sharedCore && (
+          target.startsWith(mobile + sep) || target.startsWith(views + sep) || allowedShared.has(target)));
+        assert.ok(permitted, `Import escapes boundary: ${path} -> ${specifier}`);
+        if (!target.endsWith('.css')) {
+          const result = ts.resolveModuleName(target, path, { moduleResolution: ts.ModuleResolutionKind.Bundler }, ts.sys).resolvedModule;
+          assert.ok(result, `Unresolved shared import: ${specifier}`);
+          queue.push(result.resolvedFileName);
+        }
+      } else assert.ok(!sharedCore && allowedPackages.has(specifier), `Disallowed package in ${path}: ${specifier}`);
     };
-    const validate = (specifier: string): void => {
-      if (specifier.startsWith('.')) {
-        const target = resolve(dirname(path), specifier);
-        assert.ok(target.startsWith(core + sep) || (!shared && target.startsWith(mobile + sep)), `Import escapes boundary: ${path}`);
-      } else {
-        assert.ok(!shared && allowedPackages.has(specifier), `Disallowed package in ${path}: ${specifier}`);
-      }
+    const check = (node: ts.Node): void => {
+      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) validate(node.moduleSpecifier.text);
+      if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText(source) === 'require')) assert.fail(`Dynamic import requires boundary review: ${path}`);
+      ts.forEachChild(node, check);
     };
     check(source);
   }

@@ -1,5 +1,13 @@
 # Mobile development and validation
 
+## Current Android UI (2 December 2026)
+
+The timer-only preview has been replaced by the existing CueCloud club UI, adapted for phones. See [Android club UI, dependency map and validation](mobile-club-ui.md).
+Dashboard, tables, history, reports and table/rate settings now use an explicitly labeled in-memory demo data source. No SQLite, authentication, billing or cloud sync is implemented.
+
+JDK 21.0.2 and API 36 are installed. Debug APK builds now pass; the Java 25 failure recorded below is historical. The full Capacitor Android project is open in Android Studio with JDK 21.0.2 selected. The remaining sections preserve the original foundation-stage validation record.
+
+
 ## Run the temporary preview
 
 From the repository root, using Node 24 and pnpm 12.4.1:
