@@ -13,6 +13,20 @@ function fixture() {
  const driver={execute:async(s:string)=>raw.exec(s),run:async(s:string,v:unknown[]=[])=>raw.prepare(s).run(...v),query:async(s:string,v:unknown[]=[])=>({values:raw.prepare(s).all(...v)})};
  return {driver,close:()=>{raw.close();rmSync(dir,{recursive:true,force:true});}};
 }
+test('default HTTP transport keeps the browser global fetch receiver',async()=>{
+ const f=fixture(),original=globalThis.fetch;
+ try {
+   globalThis.fetch=async function(this:unknown) {
+     assert.equal(this,globalThis,'WebView fetch requires its global receiver');
+     return Response.json({clubId:'receiver-test',state:emptyState(),revision:0,acknowledged:[]});
+   };
+   const repo=await new DurableClubRepository(f.driver).open();
+   await repo.pair('https://dev.example','temporary-test-token');
+   await repo.sync();
+   assert.equal(repo.status().connected,true);
+   assert.equal(repo.status().error,'');
+ } finally {globalThis.fetch=original;f.close();}
+});
 const table=(owner:string)=>({id:'table-1',name:'Table 1',ownerDeviceId:owner,rates:{'6 Ball':120,'10 Ball':160,'Full Frame':300,Century:500}});
 test('SQLite restores operational data and outbox after reopening; failed writes do not change memory',async()=>{
  const f=fixture();
@@ -72,6 +86,33 @@ test('two SQLite devices synchronize, retry idempotently, preserve conflicts and
    await b.start('table-1','6 Ball');
    assert.equal(b.read().sessions.length,1);
  } finally {fa.close();fb.close();}
+});
+test('native status blocks non-owner edits before callbacks or a failed HTTP request',async()=>{
+ const f=fixture();let available=true,calls=0;
+ const state=applyEvent(emptyState(),{id:'settings',deviceId:'other',baseRevision:0,occurredAt:new Date().toISOString(),offline:false,operation:{kind:'settings',tables:[table('other')],durations:emptyState().durations}},'other');
+ const transport:typeof fetch=async()=>{calls++;return Response.json({clubId:'native-check',state,revision:1,acknowledged:[]});};
+ try {
+  const repo=await new DurableClubRepository(f.driver,transport,async()=>available).open();
+  await repo.pair('https://dev.example','test-only');assert.equal(repo.status().connected,true);
+  available=false;const before=calls;
+  await assert.rejects(repo.start('table-1','6 Ball'),/designated/);
+  assert.equal(calls,before);assert.equal(repo.status().connected,false);assert.equal(repo.status().pending,0);
+  await repo.sync();assert.equal(calls,before);assert.equal(repo.status().pending,0);
+ }finally{f.close();}
+});
+test('late HTTP success cannot mark a device connected after native network loss',async()=>{
+ const f=fixture();let release:((value:Response)=>void)|undefined;
+ const transport:typeof fetch=()=>new Promise(resolve=>{release=resolve;});
+ try {
+  const repo=await new DurableClubRepository(f.driver,transport).open();
+  const pairing=repo.pair('https://dev.example','test-only');
+  while(!release)await new Promise(resolve=>setTimeout(resolve,0));
+  repo.networkLost();
+  release(Response.json({clubId:'late-response',state:emptyState(),revision:0,acknowledged:[]}));
+  await pairing;assert.equal(repo.status().connected,false);
+  await repo.saveSettings([table(repo.status().deviceId)],repo.read().durations);
+  assert.equal(repo.status().pending,1);
+ }finally{f.close();}
 });
 test('domain rejects duplicate active sessions, negative rates and forged handovers',()=>{
  const owner='owner-1', base={id:'e-1',deviceId:owner,baseRevision:0,occurredAt:new Date().toISOString(),offline:true};

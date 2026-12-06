@@ -13,6 +13,7 @@ const TYPE_COLORS: Record<GameType, 'green' | 'blue' | 'purple' | 'amber'> = {
 };
 
 export interface LogEntry {
+  loggedBy?:{id:string;name:string};
   id: string;
   tableId: string;
   tableName: string;
@@ -183,6 +184,7 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
                 <tr key={entry.id}>
                   <td className={`py-[8px] px-[10px] text-textPrimary font-medium ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                     {entry.tableName}
+                    {entry.loggedBy&&<div className="text-[11px] font-normal text-textSecondary">Logged by {entry.loggedBy.name}</div>}
                   </td>
                   <td className={`py-[8px] px-[10px] text-textSecondary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                     <Badge color={TYPE_COLORS[entry.gameType]}>{entry.gameType}</Badge>

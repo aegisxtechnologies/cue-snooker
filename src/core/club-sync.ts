@@ -1,11 +1,12 @@
 export type GameType = '6 Ball' | '10 Ball' | 'Full Frame' | 'Century';
 export const gameTypes: GameType[] = ['6 Ball', '10 Ball', 'Full Frame', 'Century'];
 export interface Table { id: string; name: string; rates: Record<string, number>; ownerDeviceId: string }
-export interface Session { id: string; tableId: string; gameType: GameType; startedAt: string; rate: number; duration: number }
-export interface Log { id: string; sessionId: string; tableId: string; tableName: string; gameType: GameType; gamesCount: number; cashAmount: number; timestamp: string }
-export interface ClosedSession extends Session { endedAt:string; closedBy:string; outcome:'stop'|'log' }
+export interface StaffAttribution {id:string;name:string}
+export interface Session { startedBy?:StaffAttribution; id: string; tableId: string; gameType: GameType; startedAt: string; rate: number; duration: number }
+export interface Log { loggedBy?:StaffAttribution; id: string; sessionId: string; tableId: string; tableName: string; gameType: GameType; gamesCount: number; cashAmount: number; timestamp: string }
+export interface ClosedSession extends Session { completedBy?:StaffAttribution; endedAt:string; closedBy:string; outcome:'stop'|'log' }
 export interface State { sessionHistory?:ClosedSession[]; tables: Table[]; sessions: Session[]; logs: Log[]; durations: Record<string, number> }
-export interface Event { id: string; deviceId: string; baseRevision: number; occurredAt: string; offline: boolean; operation: Operation }
+export interface Event { actor?:StaffAttribution & {sessionId:string}; id: string; deviceId: string; baseRevision: number; occurredAt: string; offline: boolean; operation: Operation }
 export type Operation =
  | { kind: 'start'; tableId: string; sessionId: string; gameType: GameType }
  | { kind: 'stop'; sessionId: string }
@@ -19,6 +20,8 @@ export function applyEvent(previous: State, event: Event, actor: string): State 
  requireValue(event && identifier(event.id) && event.deviceId === actor && identifier(actor) && Number.isSafeInteger(event.baseRevision) && event.baseRevision >= 0 && typeof event.offline === 'boolean', 'Invalid event');
  requireValue(typeof event.occurredAt === 'string' && Number.isFinite(Date.parse(event.occurredAt)), 'Invalid timestamp');
  const state = structuredClone(previous), op = event.operation;
+ const staff=event.actor?{id:event.actor.id,name:event.actor.name}:undefined;
+ if(staff) requireValue(identifier(staff.id)&&identifier(event.actor?.sessionId)&&typeof staff.name==='string'&&staff.name.length>0&&staff.name.length<=80,'Invalid staff attribution');
  requireValue(op && typeof op === 'object', 'Invalid operation');
  const control = (tableId: string) => {
    const table = state.tables.find(t => t.id === tableId);
@@ -49,16 +52,16 @@ export function applyEvent(previous: State, event: Event, actor: string): State 
  } else if (op.kind === 'start') {
    const table = control(op.tableId);
    requireValue(identifier(op.sessionId) && gameTypes.includes(op.gameType) && !state.sessions.some(s => s.tableId === table.id || s.id === op.sessionId) && !state.logs.some(l => l.sessionId === op.sessionId), 'Table already running or invalid session');
-   state.sessions.push({ id:op.sessionId, tableId:table.id, gameType:op.gameType, startedAt:event.occurredAt, rate:table.rates[op.gameType], duration:state.durations[op.gameType] });
+   state.sessions.push({ ...(staff?{startedBy:staff}:{}), id:op.sessionId, tableId:table.id, gameType:op.gameType, startedAt:event.occurredAt, rate:table.rates[op.gameType], duration:state.durations[op.gameType] });
  } else if (op.kind === 'stop' || op.kind === 'log') {
    const session = state.sessions.find(s => s.id === op.sessionId);
    requireValue(session, 'Session no longer active');
    const table = control(session.tableId);
    if (op.kind === 'log') {
      requireValue(identifier(op.logId) && !state.logs.some(l => l.id === op.logId || l.sessionId === session.id) && Number.isSafeInteger(op.gamesCount) && op.gamesCount >= 1 && op.gamesCount <= 1000, 'Invalid or duplicate game log');
-     state.logs.unshift({ id:op.logId, sessionId:session.id, tableId:table.id, tableName:table.name, gameType:session.gameType, gamesCount:op.gamesCount, cashAmount:session.rate * op.gamesCount, timestamp:event.occurredAt });
+     state.logs.unshift({ ...(staff?{loggedBy:staff}:{}), id:op.logId, sessionId:session.id, tableId:table.id, tableName:table.name, gameType:session.gameType, gamesCount:op.gamesCount, cashAmount:session.rate * op.gamesCount, timestamp:event.occurredAt });
    }
-   (state.sessionHistory ??= []).push({...session,endedAt:event.occurredAt,closedBy:actor,outcome:op.kind});
+   (state.sessionHistory ??= []).push({...session,...(staff?{completedBy:staff}:{}),endedAt:event.occurredAt,closedBy:actor,outcome:op.kind});
    state.sessions = state.sessions.filter(s => s.id !== session.id);
  } else throw new Error('Unknown operation');
  return state;

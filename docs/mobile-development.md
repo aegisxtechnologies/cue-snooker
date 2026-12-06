@@ -2,6 +2,8 @@
 
 ## Current Android UI (2 December 2026)
 
+New feature: [local staff sign-in and Owner/Manager/Staff roles](staff-access.md), tested with the local development backend. Managers also edit table/rate settings. This is separate from website authentication; hosting remains deferred.
+
 The timer-only preview has been replaced by the existing CueCloud club UI, adapted for phones. See [Android club UI, dependency map and validation](mobile-club-ui.md).
 Android now uses persistent SQLite for tables/settings, sessions, logs and a synchronization outbox. The browser preview remains an in-memory demo. Device enrollment, conflict-aware sync APIs and central reports are implemented for development; they require a configured development backend and paired devices. See [local database and device sync setup](device-sync-development.md). Authentication, billing and production rollout are not certified.
 

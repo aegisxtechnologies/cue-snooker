@@ -13,7 +13,7 @@ const allowedShared = new Set([
   'src/components/dashboard/BarChart', 'src/components/dashboard/StatCard',
   'src/app/globals.css',
 ].map(p => resolve(root, p)));
-const allowedPackages = new Set(['react', 'react/jsx-runtime', 'react-dom/client', '@capacitor/core', '@capacitor-community/sqlite', '@tabler/icons-react', 'recharts']);
+const allowedPackages = new Set(['react', 'react/jsx-runtime', 'react-dom/client', '@capacitor/core', '@capacitor/network', '@capacitor-community/sqlite', '@tabler/icons-react', 'recharts']);
 function files(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = resolve(directory, entry.name);

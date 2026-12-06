@@ -134,6 +134,8 @@ model SupportTicket {
 model DeviceSyncClub {
   id String @id @default(uuid())
   name String
+  staffRequired Boolean @default(false)
+  staff DeviceSyncStaff[]
   revision Int @default(0)
   state Json
   devices DeviceSyncDevice[]
@@ -146,6 +148,9 @@ model DeviceSyncDevice {
   tokenHash String @unique
   lastSeen DateTime?
   revoked Boolean @default(false)
+  loginFailures Int @default(0)
+  loginLockedUntil DateTime?
+  staffSessions DeviceSyncStaffSession[]
   @@index([clubId])
 }
 model DeviceSyncReceipt {
@@ -154,7 +159,40 @@ model DeviceSyncReceipt {
   eventId String
   deviceId String
   digest String
+  actorId String?
+  staffSessionId String?
+  action String?
   @@id([clubId, eventId])
+}
+
+model DeviceSyncStaff {
+  id String @id @default(uuid())
+  clubId String
+  club DeviceSyncClub @relation(fields:[clubId],references:[id])
+  username String
+  name String
+  role String
+  passwordHash String
+  disabled Boolean @default(false)
+  authVersion Int @default(1)
+  createdAt DateTime @default(now())
+  sessions DeviceSyncStaffSession[]
+  @@unique([clubId,username])
+  @@index([clubId])
+}
+model DeviceSyncStaffSession {
+  id String @id @default(uuid())
+  staffId String
+  staff DeviceSyncStaff @relation(fields:[staffId],references:[id])
+  deviceId String
+  device DeviceSyncDevice @relation(fields:[deviceId],references:[id])
+  tokenHash String @unique
+  authVersion Int
+  expiresAt DateTime
+  revoked Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@index([staffId])
+  @@index([deviceId])
 }
 
 model AuditLog {

@@ -101,6 +101,7 @@ export default function TableCard({ table, durations, onStartClick, onLogClick, 
       <div className="flex justify-between items-start mb-[7px]">
         <div>
           <div className="text-[13px] font-medium">{table.name}</div>
+          {table.startedBy&&<p className="text-[11px] text-textSecondary">Started by {table.startedBy}</p>}
           <span className={`text-[10px] px-2 py-[2px] rounded-full mt-[3px] inline-block capitalize ${
             table.type ? 'bg-greenLight text-greenDark font-medium' : 'bg-secondary text-textTertiary'
           }`}>

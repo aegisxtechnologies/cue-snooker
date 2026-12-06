@@ -12,6 +12,7 @@ export interface DbTable {
 
 interface SettingsClientProps {
   persistent?: boolean;
+  staffAccessEnabled?: boolean;
   durations: Record<string, number>;
   onSave: (tables: DbTable[], durations: Record<string, number>) => Promise<void>;
   initialTables: DbTable[];
@@ -19,7 +20,7 @@ interface SettingsClientProps {
   clubCity: string;
 }
 
-export default function SettingsClient({ initialTables, clubName, clubCity, durations: initialDurations, onSave, persistent = false }: SettingsClientProps) {
+export default function SettingsClient({ initialTables, clubName, clubCity, durations: initialDurations, onSave, persistent = false, staffAccessEnabled = false }: SettingsClientProps) {
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -197,7 +198,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, dura
       </div>
 
       <div className="bg-primary border border-border rounded-lg p-[14px] mb-3 text-textSecondary">
-        WhatsApp delivery, staff accounts and authentication require backend integration. Club details are read-only.
+        {staffAccessEnabled?'Staff accounts are managed by an owner. WhatsApp delivery is not implemented. Club details are read-only.':'WhatsApp delivery, staff accounts and authentication require backend integration. Club details are read-only.'}
       </div>
       <button onClick={handleSave} disabled={saving} className="px-6 py-3 rounded-md bg-textPrimary text-white">{saving ? 'Saving…' : persistent ? 'Save changes' : 'Save demo changes'}</button>
 

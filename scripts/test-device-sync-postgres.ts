@@ -7,7 +7,7 @@ import { stats, type State, type Event } from '../src/core/club-sync';
 
 async function main() {
  const url=new URL(process.env.DATABASE_URL || '');
- assert.ok(['localhost','127.0.0.1'].includes(url.hostname) && url.port==='55439' && url.pathname==='/cue_sync_dev','Integration test only permits the isolated localhost DEV database');
+ assert.ok(['localhost','127.0.0.1'].includes(url.hostname) && ['35439','55439'].includes(url.port) && url.pathname==='/cue_sync_dev','Integration test only permits the isolated localhost DEV database');
  process.env.CUE_SYNC_ADMIN_TOKEN=randomBytes(32).toString('base64url');
  const adminHeaders={Authorization:'Bearer '+process.env.CUE_SYNC_ADMIN_TOKEN,'Content-Type':'application/json'};
  const a=randomUUID(),b=randomUUID();

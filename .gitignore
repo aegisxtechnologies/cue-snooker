@@ -20,6 +20,11 @@ node_modules/
 .DS_Store
 *.pem
 
+# local IDE, visual review captures and temporary emulator TLS trust
+.impeccable/
+**/.idea/
+/apps/mobile/android/app/src/debug/
+
 # debug
 npm-debug.log*
 yarn-debug.log*

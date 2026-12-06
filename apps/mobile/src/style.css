@@ -60,4 +60,23 @@ input { caret-color: #085041; }
 .club-dialog button { min-height:44px; }
 .club-content td span { white-space:nowrap; flex-shrink:0; }
 .club-content input[type=number] { min-width:48px; }
+.staff-panel { margin:0 0 24px; font-size:14px; line-height:1.55; }
+.staff-panel h2 { font-size:18px; font-weight:500; margin:20px 0 8px; }
+.staff-panel p { margin:8px 0; max-width:65ch; }
+.staff-signin { max-width:420px; margin:24px auto; }
+.staff-form { display:flex; flex-direction:column; gap:16px; margin-top:20px; max-width:480px; }
+.staff-form label { display:flex; flex-direction:column; gap:6px; font-weight:500; min-width:0; }
+.staff-form label > span { font-size:12px; font-weight:400; color:#6B6A64; }
+.staff-form input:not([type=checkbox]), .staff-form select { min-height:48px; width:100%; border:1px solid #E0DED8; border-radius:6px; background:#fff; color:#1A1A1A; padding:10px 12px; font:inherit; }
+.staff-panel button { min-width:48px; min-height:48px; border:1px solid #E0DED8; border-radius:6px; background:#fff; padding:9px 14px; color:#1A1A1A; font:inherit; }
+.staff-panel button.staff-primary { background:#1A1A1A; color:#fff; border-color:#1A1A1A; }
+.staff-session { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid #E0DED8; }
+.staff-session strong { margin-right:10px; font-weight:500; overflow-wrap:anywhere; }
+.staff-session p { font-size:12px; color:#6B6A64; }
+.staff-management { margin-top:24px; }
+.staff-form .staff-toggle { flex-direction:row; align-items:center; min-height:48px; cursor:pointer; }
+.staff-toggle input { width:20px; min-height:48px; flex-shrink:0; }
+.staff-review { padding:12px 0; border-bottom:1px solid #E0DED8; }
+.staff-review pre { max-height:240px; overflow:auto; white-space:pre-wrap; font-size:12px; overflow-wrap:anywhere; }
+
 .club-content > div > div:first-child:not(.flex) { display:none; }

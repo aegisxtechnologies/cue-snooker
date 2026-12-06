@@ -1,8 +1,8 @@
 import { GAME_DURATIONS, GAME_TYPES, INITIAL_TABLES, type GameType } from '../../../src/lib/constants';
 
 export interface ClubTable { id: string; name: string; rates: Record<string, number> }
-export interface ClubSession { id: string; tableId: string; gameType: GameType; startedAt: string; rate: number; duration: number }
-export interface ClubLog { id: string; sessionId: string; tableId: string; tableName: string; gameType: GameType; gamesCount: number; cashAmount: number; timestamp: string }
+export interface ClubSession { startedBy?:{id:string;name:string}; id: string; tableId: string; gameType: GameType; startedAt: string; rate: number; duration: number }
+export interface ClubLog { loggedBy?:{id:string;name:string}; id: string; sessionId: string; tableId: string; tableName: string; gameType: GameType; gamesCount: number; cashAmount: number; timestamp: string }
 export interface ClubSnapshot { tables: ClubTable[]; sessions: ClubSession[]; logs: ClubLog[]; durations: Record<string, number> }
 /** Implement with transactional SQLite before using real club data. Never import server SDKs here. */
 export interface ClubRepository {

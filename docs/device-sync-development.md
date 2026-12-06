@@ -1,5 +1,9 @@
 # Local SQLite and multi-device synchronization
 
+Staff milestone: [staff sign-in, roles, original actor attribution and validation](staff-access.md). Managers can edit tables/rates; Owners manage staff accounts. The legacy setup notes below remain historical.
+
+Current setup: [persistent development backend, backup/recovery and native connectivity](persistent-development-backend.md). The active local service now retains its PostgreSQL volume and credentials; Android uses native network detection. Earlier verification: [two-emulator HTTPS/SQLite/PostgreSQL test results, 2 December 2026](two-emulator-sync-test.md). The earlier verification and service-status notes below describe the implementation milestone; the linked report records the resumed end-to-end run and current limitations.
+
 ## Implemented code
 
 Android uses @capacitor-community/sqlite 8.1.1 with a versioned SQLite checkpoint. One atomic statement writes both operational state and the ordered upload queue. Writes are serialized; failed disk writes leave UI state unchanged. Tables/settings, active sessions, game logs, device identity and pending events survive process death. New Android databases start empty; add tables in Settings. The browser preview remains an explicitly temporary demo.
@@ -60,6 +64,6 @@ Warnings: Vite reports shared use-client directives and a bundle-size warning; G
 
 Capacitor bridge logging is disabled to avoid logging SQLite/pairing payloads. The development SQLite files still need encryption and Keystore-backed credential storage before real data. No device pairing token or database credential was printed.
 
-Changes remain local on cue-v2; the previous UI commit remains on GitHub. This new database/sync work has not been committed or pushed.
+The database/sync implementation was subsequently pushed on cue-v2 as 3017f8242ac5fe37d27e54ed5f2a2c6526a89846. The later WebView fetch fix, regression test and two-emulator test artifacts remain local and have not been pushed.
 
 Reference: [Capacitor Community SQLite](https://github.com/capacitor-community/sqlite).
