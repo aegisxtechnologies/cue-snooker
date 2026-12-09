@@ -1,5 +1,7 @@
 # Cue DEV club UI — 2 December 2026
 
+**Current operations milestone:** [Cash ledger, conflict recovery, reports/CSV and account security](club-operations.md). The UI history below describes the earlier memory-only slice.
+
 **Later update:** Android now uses persistent SQLite and has device-sync infrastructure. See [current implementation and development setup](device-sync-development.md). The memory-only descriptions and reset results below are the historical UI milestone, retained as test evidence.
 
 ## Scope and architecture

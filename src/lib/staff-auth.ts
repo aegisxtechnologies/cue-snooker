@@ -4,7 +4,7 @@ import { prisma } from './prisma';
 import { digest } from './device-sync';
 import { isStaffRole, type StaffGrant, type StaffIdentity } from '../core/staff-access';
 
-export const staffHeaders={'Cache-Control':'no-store','Access-Control-Allow-Origin':'https://localhost','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Cue-Staff-Token, X-Cue-Device-Id','Access-Control-Allow-Methods':'GET, POST, OPTIONS',Vary:'Origin'};
+export const staffHeaders={'Cache-Control':'no-store','Access-Control-Allow-Origin':'https://localhost','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Cue-Staff-Token, X-Cue-Device-Id, X-Cue-Review-Token','Access-Control-Allow-Methods':'GET, POST, OPTIONS',Vary:'Origin'};
 export class AccessError extends Error {
  constructor(public status:number,public code:string,message:string){super(message);}
 }

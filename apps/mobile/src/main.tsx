@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconHome, IconLayoutGrid, IconList, IconChartBar, IconSettings } from '@tabler/icons-react';
-import DashboardView from '../../../src/components/club/DashboardView';
+import AccountingView from './AccountingView';
+import PaymentsPanel from './PaymentsPanel';
+import { bill,clubDay } from '../../../src/core/accounting';
+import { nativeSecrets,saveCsv } from './secure-secrets';
 import LogView from '../../../src/components/club/LogView';
-import ReportsView from '../../../src/components/club/ReportsView';
 import SettingsView from '../../../src/components/club/SettingsView';
 import TableCard from '../../../src/components/club/TableCardView';
 import StartDialog from '../../../src/components/club/StartDialog';
@@ -34,6 +36,7 @@ function App() {
   const [startId, setStartId] = useState<string | null>(null);
   const [logId, setLogId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [billId,setBillId]=useState('');
   const refresh = async () => setData(repository.read());
   useEffect(() => {
     if (!durable) return;
@@ -62,8 +65,8 @@ function App() {
   }, []);
   const tables = data.tables.map(t => {
     const session = data.sessions.find(s => s.tableId === t.id);
-    return { ...t, state: session ? 'running' : 'idle', type: session?.gameType ?? null, startedAt: session?.startedAt ?? null, sessionId: session?.id, startedBy:session?.startedBy?.name,
-      games: data.logs.filter(l => l.tableId === t.id && new Date(l.timestamp).toDateString() === new Date().toDateString()).reduce((n, l) => n + l.gamesCount, 0) };
+    return { ...t, state: session ? 'running' : 'idle', type: session?.gameType ?? null, startedAt: session?.startedAt ?? null, sessionId: session?.id,rate:session?.rate, startedBy:session?.startedBy?.name,
+      games: data.logs.filter(l => l.tableId === t.id && clubDay(l.timestamp) === clubDay(Date.now())).reduce((n, l) => n + bill(l,data.ledger).games, 0) };
   });
   const startTable = tables.find(t => t.id === startId);
   const logTable = tables.find(t => t.id === logId);
@@ -83,22 +86,22 @@ function App() {
       {durable && <SyncPanel repository={durable}/ >}
       {durable&&<StaffPanel repository={durable} manage={!locked&&screenPath==='/settings'}/>}
       {!locked&&error && <p role="alert" className="text-redDark mb-3">{error}</p>}
-      {locked?null:screenPath === '/dashboard' ? <DashboardView initialTables={data.tables} initialLogs={data.logs} onRefresh={refresh} onNavigate={navigate} demo/> :
-       screenPath === '/log' ? <LogView initialTables={data.tables} initialLogs={data.logs} onRefresh={refresh} demo/> :
-       screenPath === '/reports' ? <ReportsView initialTables={data.tables} initialLogs={data.logs} onRefresh={refresh} demo/> :
+      {locked?null:screenPath === '/dashboard' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} pending={access?.pending}/> :
+       screenPath === '/log' ? <><LogView initialTables={data.tables} initialLogs={data.logs.map(l=>({...l,gamesCount:bill(l,data.ledger).games,cashAmount:bill(l,data.ledger).sales}))} onRefresh={refresh} accounting onManage={id=>{setBillId(id);requestAnimationFrame(()=>document.querySelector('[aria-label="Bill payments"]')?.scrollIntoView());}} demo/><PaymentsPanel repository={repository} data={data} canAdjust={mayConfigureClub(role)} selected={billId} onSelect={setBillId} onSaved={refresh}/></> :
+       screenPath === '/reports' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} reports pending={access?.pending}/> :
        screenPath === '/settings' ? <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/> :
        <section aria-label="Live tables"><div className="table-grid">{tables.map(table => <TableCard key={table.id} table={table} durations={data.durations} onStartClick={setStartId} onLogClick={setLogId} onStopClick={async id => {
-         try { await repository.stop(id); await refresh(); } catch (cause) { setError(String(cause)); }
+         try { if(!confirm('Stop without recording games or a charge? Use Log early to create a bill.'))return;await repository.stop(id); await refresh(); } catch (cause) { setError(String(cause)); }
        }}/>)}</div>{!tables.length && <p>No tables configured. Add a table in Settings.</p>}</section>}
     </main>
     {!locked&&startTable && <StartDialog table={startTable} start={(id, type) => repository.start(id, type)} onClose={() => { setStartId(null); void refresh(); }}/>}
-    {!locked&&logTable && <LogDialog table={logTable} log={(id, count) => repository.log(id, count)} onClose={() => setLogId(null)} onLogged={() => { void refresh(); }}/>}
+    {!locked&&logTable && <LogDialog paymentAware table={logTable} log={(id, count,paid) => repository.log(id, count,paid)} onClose={() => setLogId(null)} onLogged={() => { void refresh(); }}/>}
   </div>;
 }
 const root=createRoot(document.getElementById('root')!);
 async function boot() {
  try {
-   if (Capacitor.getPlatform()==='android') { durable=await new DurableClubRepository(await openDatabase(),undefined,async()=>(await Network.getStatus()).connected).open(); repository=durable; }
+   if (Capacitor.getPlatform()==='android') { durable=await new DurableClubRepository(await openDatabase(),undefined,async()=>(await Network.getStatus()).connected,nativeSecrets).open(); repository=durable; }
    else repository=new DemoClubRepository();
    root.render(<React.StrictMode><App/></React.StrictMode>);
  } catch { root.render(<main className="p-5"><h1>Local database could not open</h1><p>Your saved data has not been reset. Restart the app and retry.</p><button onClick={()=>location.reload()}>Retry</button></main>); }

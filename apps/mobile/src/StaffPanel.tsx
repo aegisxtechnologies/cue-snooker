@@ -1,3 +1,4 @@
+import AccountSecurity from './AccountSecurity';
 import { useEffect,useState,type FormEvent } from 'react';
 import type { DurableClubRepository } from './durable-club';
 import { mayManageStaff,type StaffRole } from '../../../src/core/staff-access';
@@ -14,6 +15,7 @@ export default function StaffPanel({repository,manage=false}:{repository:Durable
  if(!status.staffRequired)return <section className="staff-panel"><p className="text-textSecondary">Staff access isn’t configured for this club yet.</p></section>;
  if(!user)return <section className="staff-panel staff-signin" aria-label="Staff sign-in">
   <p>Use the staff account your owner created. Connect for sign-in; an existing session can continue permitted work offline for up to 12 hours.</p>
+  <details><summary>Forgot your password?</summary><p>Ask an Owner to reset Staff or Manager access. If all Owners are locked out, the deployment administrator can verify the club and reset an Owner account. There is no automatic email recovery.</p></details>
   {status.error.startsWith('Access:')&&<p role="status">{status.error.slice(8)}</p>}
   <form className="staff-form" onSubmit={(event:FormEvent)=>{event.preventDefault();void act(()=>repository.signIn(username,password));}}>
    <label>Username<input aria-label="Staff username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={e=>setUsername(e.target.value)} required maxLength={40}/></label>
@@ -26,6 +28,7 @@ export default function StaffPanel({repository,manage=false}:{repository:Durable
  </section>;
  return <section className="staff-panel" aria-label="Staff access">
   <div className="staff-session"><div><strong>{user.name}</strong><span className="demo-tag">{user.role}</span><p>Session until {new Date(status.staffExpiresAt!).toLocaleString()}</p></div><button disabled={busy} onClick={()=>void act(()=>repository.signOut())}>Sign out</button></div>
+  <AccountSecurity key={user.id+'-'+(manage?selected:'')} repository={repository} manage={manage&&user.role==='owner'} staffId={manage?selected:undefined} members={members}/>
   {message&&<p role={failed?'alert':'status'} className={failed?'text-redDark':'text-greenDark'}>{message}</p>}
   {user.role==='owner'&&status.legacyPending>0&&<details className="staff-review">
    <summary>Review {status.legacyPending} changes saved before staff sign-in</summary><p>These changes have no staff identity. Review the actions before approving their upload as the owner. Already acknowledged events won’t be counted again.</p>

@@ -195,6 +195,18 @@ model DeviceSyncStaffSession {
   @@index([deviceId])
 }
 
+model DeviceSyncAccessAudit {
+ id String @id @default(uuid())
+ clubId String
+ actorId String?
+ deviceId String?
+ action String
+ targetId String?
+ details Json
+ createdAt DateTime @default(now())
+ @@index([clubId,createdAt])
+}
+
 model AuditLog {
   id            String   @id @default(uuid())
   actorEmail    String

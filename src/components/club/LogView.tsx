@@ -1,5 +1,6 @@
 'use client';
 
+import { clubDay,dayStart,periodRange } from '../../core/accounting';
 import { useState } from 'react';
 import Badge from '@/components/Badge';
 import { GameType } from '@/lib/constants';
@@ -32,11 +33,13 @@ interface LogClientProps {
   onRefresh: () => Promise<void>;
   onNavigate?: (path: string) => void;
   demo?: boolean;
+  accounting?:boolean;
+  onManage?:(id:string)=>void;
   initialTables: TableEntry[];
   initialLogs: LogEntry[];
 }
 
-export default function LogClient({ initialTables, initialLogs, onRefresh, onNavigate, demo = false }: LogClientProps) {
+export default function LogClient({ initialTables, initialLogs, onRefresh, onNavigate, demo = false,accounting=false,onManage }: LogClientProps) {
   const [selTable, setSelTable] = useState('All tables');
   const [selType, setSelType] = useState('All game types');
   const [selPeriod, setSelPeriod] = useState('Today');
@@ -66,8 +69,10 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
   const monthStart = new Date(todayStart);
   monthStart.setDate(1);
 
+  if(accounting){todayStart.setTime(dayStart(clubDay(Date.now())));yesterdayStart.setTime(todayStart.getTime()-86400000);weekStart.setTime(periodRange('weekly').start);monthStart.setTime(dayStart(clubDay(Date.now()).slice(0,8)+'01'));}
   // --- Filtering ---
   const filteredLogs = initialLogs.filter(l => {
+    if(accounting&&Date.parse(l.timestamp)>Date.now())return false;
     if (selTable !== 'All tables' && l.tableName !== selTable) {
       return false;
     }
@@ -91,6 +96,7 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
   const totalCash = filteredLogs.reduce((sum, l) => sum + l.cashAmount, 0);
 
   const formatTimeStr = (isoStr: string) => {
+    if(accounting)return new Date(isoStr).toLocaleString('en-PK',{timeZone:'Asia/Karachi',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     const d = new Date(isoStr);
     let hrs = d.getHours();
     const mins = d.getMinutes().toString().padStart(2, '0');
@@ -169,7 +175,7 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
               <th className="w-[20%] text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Game type</th>
               <th className="w-[30%] text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Logged at</th>
               <th className="w-[12%] text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Games</th>
-              <th className="w-[18%] text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Cash</th>
+              <th className="w-[18%] text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">{accounting?'Net sales':'Cash'}</th>
             </tr>
           </thead>
           <tbody>
@@ -197,6 +203,7 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
                   </td>
                   <td className={`py-[8px] px-[10px] text-textSecondary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                     PKR {entry.cashAmount.toLocaleString()}
+                    {onManage&&<button className="block border border-border rounded-md px-3 mt-2 min-h-[48px]" onClick={()=>onManage(entry.id)}>Open bill</button>}
                   </td>
                 </tr>
               ))
@@ -205,6 +212,7 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
         </table>
       </div>
 
+      {accounting&&<p className="text-textSecondary text-xs mb-3">Amounts show net sales after corrections/discounts. Open a bill to view cash, unpaid balances and refunds. Club time: Asia/Karachi.</p>}
       <div className="bg-secondary border-0.5 border-border rounded-lg p-[10px] px-[14px]">
         <div className="flex justify-between text-[12px]">
           <span className="text-textSecondary">{selPeriod}&apos;s total</span>

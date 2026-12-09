@@ -2,7 +2,20 @@ const {execFileSync}=require('node:child_process');
 const adb=process.env.LOCALAPPDATA+'/Android/Sdk/platform-tools/adb.exe';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 function shell(serial,...args){return execFileSync(adb,['-s',serial,...args],{encoding:'utf8',timeout:40000}).trim();}
-async function connect(serial,port){
+async function acceptNativeDialog(serial){
+ const fs=require('node:fs'),path=require('node:path'),local=path.join(process.env.TEMP,'cue-dialog-'+serial+'.xml');
+ for(let attempt=0;attempt<3;attempt++){
+ await pause(400);
+ shell(serial,'shell','uiautomator','dump','/sdcard/cue-dialog.xml');
+ execFileSync(adb,['-s',serial,'pull','/sdcard/cue-dialog.xml',local],{stdio:'pipe',timeout:10000});
+ const xml=fs.readFileSync(local,'utf8'),button=xml.match(/<node[^>]*resource-id="android:id\/button1"[^>]*>/)?.[0];
+ const bounds=button?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+ if(!bounds)continue;
+ shell(serial,'shell','input','tap',String(Math.floor((+bounds[1]+ +bounds[3])/2)),String(Math.floor((+bounds[2]+ +bounds[4])/2)));return;
+ }
+ throw Error('Native confirmation button missing');
+}
+async function connect(serial,port,options={}){
  let target;const deadline=Date.now()+30000;
  while(!target&&Date.now()<deadline){
   try{
@@ -17,7 +30,7 @@ async function connect(serial,port){
  if(!target)throw Error('Cue WebView not ready after 30 seconds: '+serial);
  const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
  let id=0;const pending=new Map(),dialogs=[];
- ws.onmessage=({data})=>{const msg=JSON.parse(data);if(msg.id){const p=pending.get(msg.id);if(p){pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result);}}else if(msg.method==='Page.javascriptDialogOpening'){dialogs.push(msg.params.message);void send('Page.handleJavaScriptDialog',{accept:true});}};
+ ws.onmessage=({data})=>{const msg=JSON.parse(data);if(msg.id){const p=pending.get(msg.id);if(p){pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result);}}else if(msg.method==='Page.javascriptDialogOpening'){dialogs.push(msg.params.message);if(options.nativeDialogs){setImmediate(async()=>{try{await acceptNativeDialog(serial);}catch{for(const p of pending.values())p.reject(Error('Native confirmation could not be tapped; inspect the emulator.'));pending.clear();}});}else void send('Page.handleJavaScriptDialog',{accept:true});}};
  function send(method,params={}){return new Promise((resolve,reject)=>{const key=++id;pending.set(key,{resolve,reject});ws.send(JSON.stringify({id:key,method,params}));setTimeout(()=>{if(pending.has(key)){pending.delete(key);reject(Error('CDP timeout '+method));}},20000).unref();});}
  await send('Page.enable');
  async function evaluate(expression){const x=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(x.exceptionDetails)throw Error((x.exceptionDetails.exception?.description||x.exceptionDetails.text).split('\n')[0]);return x.result?.value;}

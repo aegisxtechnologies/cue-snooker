@@ -56,10 +56,12 @@ function fingerprint(name,db=database){
  // Ignore heartbeats, which may advance during a consistent pg_dump snapshot.
  const authTables=sql(name,"SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('DeviceSyncStaff','DeviceSyncStaffSession');",db)==='2';
  const auth=authTables?`,'staff',COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM "DeviceSyncStaff" s),'[]'::jsonb),'staffSessions',COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM "DeviceSyncStaffSession" s),'[]'::jsonb)`:'';
+ const auditTable=sql(name,"SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='DeviceSyncAccessAudit';",db)==='1';
+ const audit=auditTable?`,'accessAudit',COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM "DeviceSyncAccessAudit" a),'[]'::jsonb)`:'';
  const query=`SELECT jsonb_build_object(
  'clubs',COALESCE((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.id) FROM "DeviceSyncClub" c),'[]'::jsonb),
  'devices',COALESCE((SELECT jsonb_agg(to_jsonb(d)-'lastSeen' ORDER BY d.id) FROM "DeviceSyncDevice" d),'[]'::jsonb),
- 'receipts',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r."clubId",r."eventId") FROM "DeviceSyncReceipt" r),'[]'::jsonb)${auth})::text;`;
+ 'receipts',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r."clubId",r."eventId") FROM "DeviceSyncReceipt" r),'[]'::jsonb)${auth}${audit})::text;`;
  return createHash('sha256').update(sql(name,query,db)).digest('hex');
 }
 function validatedBackup(file){

@@ -1,15 +1,18 @@
+import { applyEvent,type Log } from '../../../src/core/club-sync';
+import type { LedgerEntry,FinanceAction } from '../../../src/core/accounting';
 import { GAME_DURATIONS, GAME_TYPES, INITIAL_TABLES, type GameType } from '../../../src/lib/constants';
 
 export interface ClubTable { id: string; name: string; rates: Record<string, number> }
 export interface ClubSession { startedBy?:{id:string;name:string}; id: string; tableId: string; gameType: GameType; startedAt: string; rate: number; duration: number }
-export interface ClubLog { loggedBy?:{id:string;name:string}; id: string; sessionId: string; tableId: string; tableName: string; gameType: GameType; gamesCount: number; cashAmount: number; timestamp: string }
-export interface ClubSnapshot { tables: ClubTable[]; sessions: ClubSession[]; logs: ClubLog[]; durations: Record<string, number> }
+export type ClubLog=Log;
+export interface ClubSnapshot { ledger?:LedgerEntry[]; tables: ClubTable[]; sessions: ClubSession[]; logs: ClubLog[]; durations: Record<string, number> }
 /** Implement with transactional SQLite before using real club data. Never import server SDKs here. */
 export interface ClubRepository {
   read(): ClubSnapshot;
   start(tableId: string, gameType: GameType): Promise<ClubSession>;
   stop(sessionId: string): Promise<void>;
-  log(sessionId: string, gamesCount: number): Promise<ClubLog>;
+  log(sessionId: string, gamesCount: number,paidAmount?:number): Promise<ClubLog>;
+  finance(logId:string,action:FinanceAction,value:number,reason:string):Promise<void>;
   saveSettings(tables: ClubTable[], durations: Record<string, number>): Promise<void>;
 }
 
@@ -32,14 +35,18 @@ export class DemoClubRepository implements ClubRepository {
     if (!this.state.sessions.some(s => s.id === sessionId)) throw new Error('Session no longer active.');
     this.state.sessions = this.state.sessions.filter(s => s.id !== sessionId);
   }
-  async log(sessionId: string, gamesCount: number) {
+  async log(sessionId: string, gamesCount: number,paidAmount?:number) {
     const session = this.state.sessions.find(s => s.id === sessionId);
     if (!session || !Number.isSafeInteger(gamesCount) || gamesCount < 1 || gamesCount > 1000) throw new Error('Select between 1 and 1000 games for an active session.');
     const table = this.state.tables.find(t => t.id === session.tableId)!;
-    const log: ClubLog = { id: crypto.randomUUID(), sessionId, tableId: table.id, tableName: table.name, gameType: session.gameType, gamesCount, cashAmount: session.rate * gamesCount, timestamp: new Date().toISOString() };
+    const log: ClubLog = { id: crypto.randomUUID(), sessionId, tableId: table.id, tableName: table.name, gameType: session.gameType, gamesCount, cashAmount: session.rate * gamesCount,rate:session.rate,...(paidAmount===undefined?{}:{initialPaid:paidAmount}), timestamp: new Date().toISOString() };
+    if(paidAmount!==undefined&&(!Number.isSafeInteger(paidAmount)||paidAmount<0||paidAmount>log.cashAmount))throw Error('Payment must be between zero and the charge.');
     this.state.logs.unshift(log);
     await this.stop(sessionId);
     return structuredClone(log);
+  }
+  async finance(logId:string,action:FinanceAction,value:number,reason:string){
+    this.state=applyEvent({...this.state,tables:this.state.tables.map(t=>({...t,ownerDeviceId:'browser-demo'}))},{id:crypto.randomUUID(),deviceId:'browser-demo',baseRevision:0,occurredAt:new Date().toISOString(),offline:false,operation:{kind:'finance',logId,entryId:crypto.randomUUID(),action,reason,...(action==='correct'?{gamesCount:value}:{amount:value})}},'browser-demo');
   }
   async saveSettings(tables: ClubTable[], durations: Record<string, number>) {
     if (this.state.sessions.length) throw new Error('Stop all demo sessions before changing settings.');

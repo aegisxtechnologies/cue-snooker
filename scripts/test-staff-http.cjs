@@ -23,7 +23,7 @@ async function call(d,path,body,session,method='POST'){
 const staff=(d,body,s)=>call(d,'/api/device-sync/staff',body,s);
 const login=async(d,user,password)=>{const r=await staff(d,{action:'login',username:user,password});assert.equal(r.status,200);return r.data;};
 const event=(d,revision,s,operation)=>({id:randomUUID(),deviceId:d.id,baseRevision:revision,occurredAt:new Date().toISOString(),offline:false,operation,...(s?{actor:{id:s.session.user.id,name:'untrusted supplied name',sessionId:s.session.id}}:{})});
-const send=(d,s,e,extra={})=>call(d,'/api/device-sync',{protocol:2,events:e?[e]:[],...extra},s);
+const send=(d,s,e,extra={})=>call(d,'/api/device-sync',{protocol:3,events:e?[e]:[],...extra},s);
 async function main(){
  const a=await device(),b=await device(a.clubId),c=await device(),ownerPass=secret(),otherPass=secret(),managerPass=secret(),staffPass=secret();
  step='initial owner and anonymous policy';
@@ -100,7 +100,7 @@ async function main(){
  await login(c,'owner',otherPass);
  console.log('PASS: real HTTP staff sign-in; role enforcement; Manager settings; actor audit; duplicate money protection; cross-device/club denial; expiry/renewal; disable/reset/demotion; last-owner protection; persistent login throttling.');
 }
-main().catch(error=>{console.error('Staff HTTP test failed at '+step+': '+(error.code==='ERR_ASSERTION'?error.message:error.name));process.exitCode=1;}).finally(async()=>{
+async function cleanup(){
  if(clubs.length)await db.$transaction([
   db.deviceSyncStaffSession.deleteMany({where:{deviceId:{in:devices.map(d=>d.id)}}}),
   db.deviceSyncStaff.deleteMany({where:{clubId:{in:clubs}}}),
@@ -109,4 +109,6 @@ main().catch(error=>{console.error('Staff HTTP test failed at '+step+': '+(error
   db.deviceSyncClub.deleteMany({where:{id:{in:clubs}}})
  ]);
  await db.$disconnect();
-});
+}
+module.exports={device,staff,login,event,send,call,admin,db,secret,cleanup};
+if(require.main===module)main().catch(error=>{console.error('Staff HTTP test failed at '+step+': '+(error.code==='ERR_ASSERTION'?error.message:error.name));process.exitCode=1;}).finally(cleanup);

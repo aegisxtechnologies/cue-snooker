@@ -1,3 +1,4 @@
+import { accessAudit } from '@/lib/access-audit';
 import { prisma } from '@/lib/prisma';
 import { digest } from '@/lib/device-sync';
 import { applyEvent, type State, type Event } from '@/core/club-sync';
@@ -20,11 +21,24 @@ export async function POST(request:Request){
    const staffToken=request.headers.get('X-Cue-Staff-Token');
    let staffSession=null;
    if(club.staffRequired){
-    if(body.protocol!==2)throw new AccessError(426,'UPGRADE_REQUIRED','Update Cue DEV before signing in. Existing data is preserved.');
+    if(body.protocol!==3)throw new AccessError(426,'UPGRADE_REQUIRED','Update Cue DEV before signing in. Existing data is preserved.');
     if(!body.events.length&&!staffToken)return {clubId:club.id,revision:club.revision,staffRequired:true,staffSession:null,state:null,acknowledged:[]};
     staffSession=await staffFor(tx,currentDevice,staffToken);
    }
    let state=club.state as unknown as State,revision=club.revision;const acknowledged:string[]=[];
+   if((state.ledger?.length||state.logs.some(l=>l.initialPaid!==undefined))&&body.protocol!==3)throw new AccessError(426,'UPGRADE_REQUIRED','Update Cue before using accounting records.');
+   if(body.inspectEvents!==undefined){
+    if(!staffSession||staffSession.staff.role!=='owner'||body.events.length||!Array.isArray(body.inspectEvents)||body.inspectEvents.length>1000)throw new AccessError(403,'OWNER_REQUIRED','An owner must review preserved changes.');
+    const applied:string[]=[];
+    for(const candidate of body.inspectEvents as Event[]){
+     const receipt=await tx.deviceSyncReceipt.findUnique({where:{clubId_eventId:{clubId:club.id,eventId:candidate.id}}});
+     if(receipt){
+      if(receipt.deviceId!==device.id||receipt.digest!==digest(JSON.stringify(candidate)))throw new AccessError(400,'EVENT_MISMATCH','An event ID has different contents. Keep the archive and contact the administrator.');
+      applied.push(candidate.id);
+     }
+    }
+    return {clubId:club.id,state,revision,applied,acknowledged:[],staffRequired:true};
+   }
    for(const event of body.events as Event[]){
     if(staffSession){
      if(!event.actor){
@@ -36,6 +50,7 @@ export async function POST(request:Request){
      }
      if(!mayPerform(publicGrant(staffSession).user.role,event.operation))throw new AccessError(403,'ROLE_REJECTED','Your current role cannot perform this action. Local changes are preserved.');
     }
+    if(Date.parse(event.occurredAt)>Date.now()+300000)throw new AccessError(400,'CLOCK_AHEAD','Device clock is ahead. Correct the clock before syncing.');
     const receipt=await tx.deviceSyncReceipt.findUnique({where:{clubId_eventId:{clubId:club.id,eventId:event.id}}});
     const hash=digest(JSON.stringify(event));
     if(receipt){
@@ -43,13 +58,21 @@ export async function POST(request:Request){
      if(staffSession&&receipt.actorId&&receipt.actorId!==staffSession.staffId)throw new AccessError(403,'ACTOR_MISMATCH','This receipt belongs to another staff member.');
      acknowledged.push(event.id);continue;
     }
-    if(event.baseRevision!==revision)return {conflict:true};
+    let approvedRebase=false;
+    if(event.baseRevision!==revision||body.reviewRevision!==undefined){
+     const reviewToken=request.headers.get('X-Cue-Review-Token');
+     if(!reviewToken||body.reviewRevision!==revision)return {conflict:true};
+     const reviewer=await staffFor(tx,currentDevice,reviewToken).catch(()=>{throw new AccessError(401,'REVIEW_EXPIRED','The Owner review session expired. Sign in again; original changes are preserved.');});
+     if(reviewer.staff.role!=='owner')throw new AccessError(403,'OWNER_REQUIRED','Only an owner can approve conflict retries.');
+     approvedRebase=true;
+     await accessAudit(tx,club.id,reviewer.staffId,device.id,'conflict.retried',event.id,{originalRevision:event.baseRevision,reviewedRevision:revision,originalActor:event.actor?.id??null});
+    }
     if(event.operation.kind==='handover'){
      const target=await tx.deviceSyncDevice.findUnique({where:{id:event.operation.nextDeviceId}});
      if(!target||target.revoked||target.clubId!==club.id)throw new Error('Target device is not registered to this club');
     }
     const actor=staffSession?{id:staffSession.staffId,name:staffSession.staff.name,sessionId:staffSession.id}:undefined;
-    state=applyEvent(state,{...event,actor},device.id);revision++;
+    state=applyEvent(state,{...event,actor},device.id,approvedRebase);revision++;
     await tx.deviceSyncReceipt.create({data:{clubId:club.id,eventId:event.id,deviceId:device.id,digest:hash,actorId:staffSession?.staffId,staffSessionId:staffSession?.id,action:event.operation.kind}});
     acknowledged.push(event.id);
    }

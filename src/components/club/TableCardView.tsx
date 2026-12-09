@@ -133,7 +133,7 @@ export default function TableCard({ table, durations, onStartClick, onLogClick, 
 
       <div className="text-[11px] text-textSecondary mb-1">{table.games} games today</div>
       <div className="text-[10px] text-textTertiary mb-2">
-        {table.type ? `PKR ${(rates[table.type] || 0)}/game` : ''}
+        {table.type ? `PKR ${(table.rate ?? rates[table.type] ?? 0)}/game` : ''}
       </div>
 
       {isIdle ? (

@@ -1,9 +1,14 @@
+import { reconcile,type ReviewChoice } from '../../../src/core/reconciliation';
+import type { SecretStore } from './secure-secrets';
+import type { FinanceAction } from '../../../src/core/accounting';
 import { applyEvent, emptyState, type State, type Event, type Operation, type GameType } from '../../../src/core/club-sync';
 import type { ClubRepository, ClubTable } from './club-repository';
 import type { SqlDatabase } from './sqlite-store';
 import { mayPerform, type StaffGrant } from '../../../src/core/staff-access';
 import { activeStaff,eventStaff,emptyStaffCache,pruneStaff,type StaffCache } from './staff-session';
 export interface Checkpoint {
+ secretRef?:string;
+ review?:{ownerId:string;ids:string[];revision:number};
  staff?:StaffCache;
  deviceId:string; clubId:string; revision:number; state:State; pending:Event[];
  endpoint:string; token:string; error:string; lastSync:string|null; archives: { at:string; clubId?:string; state:State; pending:Event[] }[];
@@ -15,13 +20,15 @@ export class DurableClubRepository implements ClubRepository {
  private networkAvailable:boolean|null = null;
  private networkEpoch = 0;
  private listeners = new Set<() => void>();
- constructor(private db:SqlDatabase, private transport:typeof fetch = (input, init) => globalThis.fetch(input, init), private connectivity?:()=>Promise<boolean>) {}
+ constructor(private db:SqlDatabase, private transport:typeof fetch = (input, init) => globalThis.fetch(input, init), private connectivity?:()=>Promise<boolean>,private secrets?:SecretStore) {}
  subscribe(fn:()=>void) { this.listeners.add(fn); return ()=>{ this.listeners.delete(fn); }; }
  private emit() { this.listeners.forEach(f=>f()); }
  private serial<T>(fn:()=>Promise<T>):Promise<T> {
    const task = this.chain.then(fn); this.chain = task.catch(()=>{}); return task;
  }
  async open() {
+   await this.db.query('PRAGMA secure_delete=ON;');
+   await this.db.execute('PRAGMA synchronous=FULL;',false);
    await this.db.execute('CREATE TABLE IF NOT EXISTS cue_schema(version INTEGER NOT NULL);');
    const versions=await this.db.query('SELECT version FROM cue_schema');
    if (!versions.values?.length) await this.db.run('INSERT INTO cue_schema(version) VALUES(?)',[1]);
@@ -34,13 +41,29 @@ export class DurableClubRepository implements ClubRepository {
      const id = crypto.randomUUID();
      await this.persist({ deviceId:id, clubId:'local-'+id, revision:0, state:emptyState(), pending:[], endpoint:'', token:'', error:'', lastSync:null, archives:[] });
    }
-   if(!this.data.staff)await this.persist({...this.data,staff:emptyStaffCache()});
+   if(this.data.secretRef){
+     if(!this.secrets)throw Error('Secure credential storage is required.');
+     const saved=JSON.parse(await this.secrets.get(this.data.secretRef));
+     this.data.token=saved.deviceToken;
+     for(const [id,session] of Object.entries(this.data.staff?.sessions??{}))session.token=saved.staffTokens[id]??'';
+   }
+   const migrate=!!this.secrets&&!this.data.secretRef;
+   if(!this.data.staff||migrate)await this.persist({...this.data,staff:this.data.staff??emptyStaffCache()});
+   if(migrate){await this.db.query('PRAGMA wal_checkpoint(TRUNCATE);');await this.db.execute('VACUUM;',false);}
    return this;
  }
  private async persist(next:Checkpoint) {
    // A single SQLite transaction atomically commits operational data AND its outbox.
-   await this.db.run('INSERT INTO cue_checkpoint(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value', [JSON.stringify(next)]);
-   this.data = next; this.emit();
+   const saved=structuredClone(next);
+   if(this.secrets){
+     const reference=crypto.randomUUID(),staffTokens=Object.fromEntries(Object.entries(next.staff?.sessions??{}).map(([id,s])=>[id,s.token]));
+     await this.secrets.put(reference,JSON.stringify({deviceToken:next.token,staffTokens}));
+     saved.secretRef=reference;saved.token='';
+     for(const session of Object.values(saved.staff?.sessions??{}))session.token='';
+   }
+   await this.db.run('INSERT INTO cue_checkpoint(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value', [JSON.stringify(saved)]);
+   next.secretRef=saved.secretRef;this.data = next; this.emit();
+   if(this.secrets&&saved.secretRef)await this.secrets.retain(saved.secretRef).catch(()=>{});
  }
  read() { return structuredClone(this.data.state); }
  archives() {
@@ -85,9 +108,10 @@ export class DurableClubRepository implements ClubRepository {
      await this.persist(next);
    });
  }
- async start(tableId:string,gameType:GameType) { const sessionId=crypto.randomUUID(); await this.change({kind:'start',tableId,gameType,sessionId}); return this.read().sessions.find(s=>s.id===sessionId)!; }
+ async start(tableId:string,gameType:GameType) { const sessionId=crypto.randomUUID(),table=this.read().tables.find(t=>t.id===tableId);await this.change({kind:'start',tableId,gameType,sessionId,rate:table?.rates[gameType],duration:this.data.state.durations[gameType]}); return this.read().sessions.find(s=>s.id===sessionId)!; }
  async stop(sessionId:string) { await this.change({kind:'stop',sessionId}); }
- async log(sessionId:string,gamesCount:number) { const logId=crypto.randomUUID(); await this.change({kind:'log',sessionId,gamesCount,logId}); return this.read().logs.find(l=>l.id===logId)!; }
+ async log(sessionId:string,gamesCount:number,paidAmount?:number) { const logId=crypto.randomUUID(); await this.change({kind:'log',sessionId,gamesCount,logId,...(paidAmount===undefined?{}:{paidAmount})}); return this.read().logs.find(l=>l.id===logId)!; }
+ async finance(logId:string,action:FinanceAction,value:number,reason:string){await this.change({kind:'finance',logId,action,entryId:crypto.randomUUID(),reason,...(action==='correct'?{gamesCount:value}:{amount:value})});}
  async saveSettings(tables:ClubTable[],durations:Record<string,number>) {
    const existing=this.read().tables;
    await this.change({kind:'settings',tables:tables.map(t=>({...t,ownerDeviceId:existing.find(e=>e.id===t.id)?.ownerDeviceId ?? this.data.deviceId})),durations});
@@ -106,7 +130,7 @@ export class DurableClubRepository implements ClubRepository {
      if (url.protocol!=='https:' && !['localhost','127.0.0.1','10.0.2.2'].includes(url.hostname)) throw new Error('Use an HTTPS backend.');
      url.pathname='/api/device-sync'; url.search=''; url.hash='';
      // Check registration BEFORE changing the current local club.
-     const response=await this.transport(url.toString(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({protocol:2,deviceId:this.data.deviceId,events:[]}),signal:AbortSignal.timeout(15000)});
+     const response=await this.transport(url.toString(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({protocol:3,deviceId:this.data.deviceId,events:[]}),signal:AbortSignal.timeout(15000)});
      if (!response.ok) throw new Error('Device registration failed. Check the backend and pairing token.');
      const remote=await response.json();
      const next=structuredClone(this.data);
@@ -136,12 +160,15 @@ export class DurableClubRepository implements ClubRepository {
          const epoch=this.networkEpoch;
          const event=this.data.pending[0];
          const credential=eventStaff(this.data.staff!,event);
+         const reviewer=activeStaff(this.data.staff!);
+         const reviewed=!!event&&reviewer?.user.role==='owner'&&this.data.review?.ownerId===reviewer.user.id&&this.data.review.ids.includes(event.id);
          if(event&&this.data.staff!.required&&!credential)throw new Error(event.actor?'Access: Sign in as '+event.actor.name+' to upload their preserved changes.':'Access: An owner must review earlier unsigned changes.');
-         const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,...(credential?{'X-Cue-Staff-Token':credential.token}:{})},body:JSON.stringify({protocol:2,deviceId:this.data.deviceId,events:event?[event]:[],approveLegacy:!!event&&!event.actor&&!!credential}),signal:AbortSignal.timeout(15000)});
+         const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,...(credential?{'X-Cue-Staff-Token':credential.token}:{}),...(reviewed?{'X-Cue-Review-Token':reviewer!.token}:{})},body:JSON.stringify({protocol:3,deviceId:this.data.deviceId,events:event?[event]:[],approveLegacy:!!event&&!event.actor&&!!credential,...(reviewed?{reviewRevision:this.data.review!.revision}:{})}),signal:AbortSignal.timeout(15000)});
          if(response.status===401||response.status===403){
            const body=await response.json(),next=structuredClone(this.data);
            if(String(body.code).startsWith('STAFF')||body.code==='LEGACY_REVIEW')next.staff!.required=true;
            if(body.code==='STAFF_EXPIRED'&&credential)next.staff!.sessions[credential.id].invalid=true;
+           if(body.code==='REVIEW_EXPIRED'&&reviewer)next.staff!.sessions[reviewer.id].invalid=true;
            await this.persist(next);
            throw new Error('Access: '+(body.error||'Sign in again. Local changes are preserved.'));
          }
@@ -150,6 +177,7 @@ export class DurableClubRepository implements ClubRepository {
          const remote=await response.json(), next=structuredClone(this.data);
          if (event) { if (!remote.acknowledged?.includes(event.id)) throw new Error('Server did not acknowledge this change'); next.pending.shift(); }
          next.revision=remote.revision;
+         if(next.review){next.review.revision=remote.revision;next.review.ids=next.review.ids.filter(id=>next.pending.some(e=>e.id===id));if(!next.review.ids.length)delete next.review;}
          if (!next.pending.length&&remote.state) next.state=remote.state;
          next.staff!.required=next.staff!.required||remote.staffRequired===true;
          if(credential&&remote.staffSession&&next.staff!.sessions[credential.id])next.staff!.sessions[credential.id]={...next.staff!.sessions[credential.id],...remote.staffSession};
@@ -200,6 +228,45 @@ export class DurableClubRepository implements ClubRepository {
      await this.persist(next);
    });
  }
+ async accountAction(input:Record<string,unknown>){
+   return this.serial(async()=>{
+    const result=await this.staffFetch(input);
+    const current=activeStaff(this.data.staff!);
+    if(input.action==='change-password'||input.action==='revoke-session'&&input.sessionId===current?.id){
+     const next=structuredClone(this.data);if(next.staff!.current)next.staff!.sessions[next.staff!.current].invalid=true;next.staff!.current=null;
+     pruneStaff(next.staff!,next.pending);await this.persist(next);
+    }
+    return result;
+   });
+ }
+ private async conflictSnapshot(){
+   const owner=activeStaff(this.data.staff!);
+   if(owner?.user.role!=='owner')throw Error('An owner must review conflicting work.');
+   await this.refreshConnectivity();if(!this.canConnect())throw Error('Connect to review the server copy.');
+   const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,'X-Cue-Staff-Token':owner.token},body:JSON.stringify({protocol:3,deviceId:this.data.deviceId,events:[],inspectEvents:this.data.pending}),signal:AbortSignal.timeout(15000)});
+   if(!response.ok)throw Error('Conflict review unavailable ('+response.status+'). Saved changes are preserved.');
+   const remote=await response.json();
+   if(remote.clubId!==this.data.clubId||!remote.state)throw Error('Wrong club response; no local changes made.');
+   return {remote,owner};
+ }
+ async reviewConflict(){
+   return this.serial(async()=>{const {remote}=await this.conflictSnapshot();return {state:remote.state as State,revision:remote.revision as number,applied:remote.applied as string[],pending:structuredClone(this.data.pending),local:this.read()};});
+ }
+ async resolveConflict(revision:number,choices:Record<string,ReviewChoice>,reason:string){
+   await this.serial(async()=>{
+    if(reason.trim().length<3||reason.trim().length>300)throw Error('Explain this review in 3–300 characters.');
+    const {remote,owner}=await this.conflictSnapshot();
+    if(remote.revision!==revision)throw Error('Server changed since review. Refresh the comparison and review again.');
+    const resolved=reconcile(remote.state,this.data.pending,remote.applied,choices,this.data.deviceId);
+    await this.staffFetch({action:'record-review',revision,reason:reason.trim(),archivedIds:this.data.pending.filter(e=>!remote.applied.includes(e.id)&&choices[e.id]==='archive').map(e=>e.id),retriedIds:resolved.pending.map(e=>e.id)});
+    const next=structuredClone(this.data);
+    next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending),review:{by:owner.user.name,reason:reason.trim(),choices,applied:remote.applied}} as Checkpoint['archives'][number]);
+    next.state=resolved.state;next.pending=resolved.pending;next.revision=revision;next.error='';
+    next.review={ownerId:owner.user.id,ids:resolved.pending.map(e=>e.id),revision};
+    pruneStaff(next.staff!,next.pending);await this.persist(next);
+   });
+   await this.sync();
+ }
  async listStaff(){return this.serial(async()=>{const body=await this.staffFetch();return body.staff as {id:string;username:string;name:string;role:string;disabled:boolean}[];});}
  async manageStaff(input:Record<string,unknown>){
    return this.serial(async()=>{const result=await this.staffFetch(input);return result.staff;});
@@ -219,13 +286,13 @@ export class DurableClubRepository implements ClubRepository {
      await this.refreshConnectivity();
      if(this.networkAvailable===false) throw new Error('Connect before adopting server data.');
      const staff=activeStaff(this.data.staff!);
-     if(this.data.staff!.required&&staff?.user.role!=='owner')throw new Error('An owner must review and archive preserved changes.');
-     const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,...(staff?{'X-Cue-Staff-Token':staff.token}:{})},body:JSON.stringify({protocol:2,deviceId:this.data.deviceId,events:[]}),signal:AbortSignal.timeout(15000)});
+     if(this.data.staff!.required)throw new Error('Use Compare pending changes and record the Owner’s review choices.');
+     const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,...(staff?{'X-Cue-Staff-Token':staff.token}:{})},body:JSON.stringify({protocol:3,deviceId:this.data.deviceId,events:[]}),signal:AbortSignal.timeout(15000)});
      if (!response.ok) throw new Error('Cannot read server state');
      const remote=await response.json(), next=structuredClone(this.data);
      next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending)});
      if(!remote.state)throw new Error('Sign in before adopting server data.');
-     next.state=remote.state; next.pending=[]; next.revision=remote.revision; next.error=''; next.lastSync=new Date().toISOString();
+     next.state=remote.state; next.pending=[]; delete next.review; next.revision=remote.revision; next.error=''; next.lastSync=new Date().toISOString();
      pruneStaff(next.staff!,next.pending);
      await this.persist(next);
    });

@@ -1,3 +1,4 @@
+import ConflictReview from './ConflictReview';
 import { useState } from 'react';
 import { mayConfigureClub } from '../../../src/core/staff-access';
 import type { DurableClubRepository } from './durable-club';
@@ -12,8 +13,8 @@ export default function SyncPanel({repository}:{repository:DurableClubRepository
  <p role="status">{status.error || message}</p>
  <p className="text-textSecondary my-2">Data saves in SQLite. Pair devices with the same registered club to share tables. A successful connection is required for handover. Conflicting changes are preserved for review.</p>
  <button disabled={busy||!status.paired} onClick={()=>void act(()=>repository.sync())} className="border border-border rounded-md px-3 mr-2">Sync now</button>
- {status.error && status.pending > 0 && (!status.staffRequired||status.currentStaff?.role==='owner') && <button disabled={busy} className="border border-border rounded-md px-3" onClick={()=>{if(confirm('Archive your pending changes locally and adopt the server version? This does not merge the archived changes.')) void act(()=>repository.adoptServer());}}>Archive local conflict & use server</button>}
- {(!status.staffRequired||status.currentStaff?.role==='owner')&&<details className="my-2"><summary>{repository.archives().length} club archives · Review</summary><pre className="overflow-auto max-h-64 text-xs whitespace-pre-wrap">{JSON.stringify(repository.archives(),null,2)}</pre></details>}
+ {status.error && status.pending > 0 && !status.staffRequired && <button disabled={busy} className="border border-border rounded-md px-3" onClick={()=>{if(confirm('Archive your pending changes locally and adopt the server version? This does not merge the archived changes.')) void act(()=>repository.adoptServer());}}>Archive local conflict & use server</button>}
+ <ConflictReview repository={repository}/>
  <label className="block">Development backend URL<input aria-label="Development backend URL" className="block border border-border rounded-md p-2 w-full" value={endpoint} onChange={e=>setEndpoint(e.target.value)} placeholder="https://your-development-server"/></label>
  <label className="block mt-2">Device pairing token<input aria-label="Device pairing token" autoComplete="off" type="password" className="block border border-border rounded-md p-2 w-full" value={token} onChange={e=>setToken(e.target.value)}/></label>
  <button disabled={busy||!endpoint||!token} onClick={()=>{if(confirm('Pair this device? Current local data will be archived, then the registered club will load.')) void act(async()=>{await repository.pair(endpoint,token);setToken('');});}} className="border border-border rounded-md px-3 my-2">Pair registered device</button>

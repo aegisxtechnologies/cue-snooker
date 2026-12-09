@@ -33,3 +33,9 @@ CREATE TABLE IF NOT EXISTS "DeviceSyncStaffSession" (
 );
 CREATE INDEX IF NOT EXISTS "DeviceSyncStaffSession_staffId_idx" ON "DeviceSyncStaffSession"("staffId");
 CREATE INDEX IF NOT EXISTS "DeviceSyncStaffSession_deviceId_idx" ON "DeviceSyncStaffSession"("deviceId");
+CREATE TABLE IF NOT EXISTS "DeviceSyncAccessAudit" (
+ "id" TEXT PRIMARY KEY, "clubId" TEXT NOT NULL REFERENCES "DeviceSyncClub"("id") ON DELETE CASCADE,
+ "actorId" TEXT, "deviceId" TEXT, "action" TEXT NOT NULL, "targetId" TEXT,
+ "details" JSONB NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "DeviceSyncAccessAudit_clubId_createdAt_idx" ON "DeviceSyncAccessAudit"("clubId","createdAt");

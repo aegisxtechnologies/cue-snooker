@@ -1,5 +1,7 @@
 # Cue v2 architecture audit — 1 December 2026
 
+Current implementation: [club operations milestones 1–4](club-operations.md), including local cash accounting, reviewed conflict recovery, reports/CSV and account security. The baseline findings below are historical.
+
 Baseline: `origin/main` at `5d27482`. This is a source audit and local build check,
 not a production penetration test. No production database or credential was used.
 

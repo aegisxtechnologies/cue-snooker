@@ -4,41 +4,43 @@ import { useState } from 'react';
 import DialogFrame from './DialogFrame';
 
 interface LogModalProps {
-  log: (sessionId: string, gamesCount: number) => Promise<unknown>;
+  log: (sessionId: string, gamesCount: number,paidAmount?:number) => Promise<unknown>;
   table: any;
+  paymentAware?:boolean;
   onClose: () => void;
   onLogged: (msg: string, logData?: any) => void;
 }
 
-export default function LogModal({ table, onClose, onLogged, log }: LogModalProps) {
+export default function LogModal({ table, onClose, onLogged, log,paymentAware=false }: LogModalProps) {
   const [logCount, setLogCount] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [paid,setPaid]=useState<string|null>(null),[error,setError]=useState('');
 
   const rates = (table.rates || {}) as Record<string, number>;
   const gameType = table.type || '6 Ball';
-  const rate = rates[gameType] || 100;
+  const rate = table.rate ?? rates[gameType] ?? 0;
 
   const changeGames = (d: number) => {
     setLogCount(prev => Math.max(1, prev + d));
   };
 
   const handleSave = async () => {
-    setLoading(true);
+    setLoading(true);setError('');
     try {
-      const logData = await log(table.sessionId, logCount);
+      if(paymentAware&&paid!==null&&paid.trim()==='')throw new Error('Enter cash received, including 0 for unpaid.');
+      const logData = await log(table.sessionId, logCount,paymentAware?paid===null?rate*logCount:Number(paid):undefined);
       onLogged(`${table.name} · ${logCount} demo game(s) · PKR ${Math.round(rate * logCount).toLocaleString()}`, logData);
       onClose();
     } catch (e) {
-      console.error(e);
-      alert('Error logging games.');
+      setError(e instanceof Error?e.message:'Could not record games. Retry.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <DialogFrame title="Log demo game" onClose={() => onClose()}>
-      <div className="bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border">
+    <DialogFrame title={paymentAware?"Record games and payment":"Log demo game"} onClose={() => onClose()}>
+      <div className="bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border operations-panel">
         <div className="text-[14px] font-medium mb-[3px]">Log game — {table.name}</div>
         <div className="text-[12px] text-textTertiary mb-[14px]">
           {gameType} · PKR {rate}/game
@@ -64,6 +66,8 @@ export default function LogModal({ table, onClose, onLogged, log }: LogModalProp
           PKR {rate} × {logCount} = PKR {Math.round(rate * logCount).toLocaleString()}
         </div>
 
+        {paymentAware&&<label>Cash received now (PKR)<input aria-label="Cash received now" type="number" min="0" max={rate*logCount} step="1" value={paid??String(rate*logCount)} onChange={e=>setPaid(e.target.value)}/><span>Enter 0 for unpaid or a smaller amount for partial payment. The bill stays in history.</span></label>}
+        {error&&<p role="alert" className="text-redDark">{error}</p>}
         <button
           onClick={handleSave}
           disabled={loading}

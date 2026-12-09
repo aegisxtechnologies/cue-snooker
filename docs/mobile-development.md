@@ -1,6 +1,8 @@
 # Mobile development and validation
 
-## Current Android UI (2 December 2026)
+## Current Android UI
+
+Current feature milestone: [cash/session accounting, conflict recovery, reports/CSV and account security](club-operations.md). Android retains the existing React/Capacitor UI and local SQLite; hosting remains deferred.
 
 New feature: [local staff sign-in and Owner/Manager/Staff roles](staff-access.md), tested with the local development backend. Managers also edit table/rate settings. This is separate from website authentication; hosting remains deferred.
 

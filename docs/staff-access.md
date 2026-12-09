@@ -2,12 +2,17 @@
 
 Implemented on cue-v2 on 2 December 2026, using the existing React/Capacitor UI, native SQLite and the local Next.js/PostgreSQL device-sync backend. Hosting remains deferred. These accounts are independent of the website's existing Supabase/mock sign-in.
 
+Current milestone: [cash ledger, conflict recovery, reporting and account security](club-operations.md). The verification records below retain the earlier staff milestone.
+
 ## Permissions
 
 | Action | Owner | Manager | Staff |
 | --- | --- | --- | --- |
 | Start, stop and log table games | Yes | Yes | Yes |
-| View log history | Yes | Yes | Yes |
+| View log history / collect unpaid cash | Yes | Yes | Yes |
+| Discount, correct game count or refund with reason | Yes | Yes | No |
+| Change own password / view and revoke own sessions | Yes | Yes | Yes |
+| Inspect and revoke another account's sessions / view audit | Yes | No | No |
 | Dashboard and reports navigation | Yes | Yes | No |
 | Edit tables, rates and durations | Yes | Yes | No |
 | Online designated-device handover | Yes | Yes | No |
@@ -26,7 +31,7 @@ Sign-out locks the operational screens. SQLite retains data and queued work. An 
 
 The backend checks the current role, device/club binding, expiry, disabled flag and authorization version. Role changes, password resets and disabling an account revoke that person's server sessions. Disconnected devices learn revocation on reconnect; revocation cannot instantly stop a disconnected device. Rejected changes remain queued for review or appropriate reauthentication. Currently permitted actions may be uploaded after the same original staff member signs in again.
 
-Table sessions and logs display their original staff attribution. Receipts retain staff ID, staff session ID and action. This is operational attribution, not a complete administrator-action audit trail.
+Table sessions and logs display their original staff attribution. Receipts retain Staff ID, session ID and action. The newer account-audit table additionally records device/account administration, authentication and conflict reviews; see the current milestone for coverage and limitations.
 
 An active owner cannot demote or disable the club's last active owner. Owner account administration is in Settings > Staff accounts. Passwords use 12–128 characters and are hashed server-side with salted scrypt (N=32768, r=8, p=3, 64-byte key); password hashes and session tokens never appear in the roster/status UI. Eight failed device sign-ins trigger a persisted 60-second cooldown.
 
@@ -38,7 +43,7 @@ The trusted administrator provisions the first owner via POST /api/device-sync/a
 
 For this laptop's two-emulator development club, scripts/provision-staff-dev.cjs has already provisioned the first owner. Do not run it to reset accounts. Its generated development account file is outside Git at %LOCALAPPDATA%/CueSyncDevelopment/staff-test-accounts.json. Never print, commit or embed its passwords. scripts/test-staff-emulators.cjs reads them internally to operate Android forms.
 
-Upgrade all devices before enabling staff access. Protected clubs require sync protocol 2; an old client receives HTTP 426 before any state is returned. Anonymous protocol-2 heartbeats return metadata only, with no club state.
+Upgrade all devices before enabling staff access. Protected clubs now require sync protocol 3 for the cash-ledger milestone; an old client receives HTTP 426 before any state is returned. Anonymous protocol-3 heartbeats return metadata only, with no club state.
 
 Unsigned changes saved before staff access require explicit owner review/approval. Their event UUIDs and payloads stay unchanged for idempotency. Archives are copied independently from the working queue. Protected-club archive previews require an Owner and matching club ID; historical archives with unknown club ID remain saved but hidden rather than guessed to belong to the current club.
 
@@ -71,7 +76,7 @@ The development launcher now reports the failing setup stage and exits nonzero o
 
 ## Remaining limits
 
-Local SQLite is app-private but not encrypted with Android Keystore. Rooted-device compromise, password recovery, MFA, session management/revocation UI, complete account-administration audit logging and production security review remain future work. First-owner provisioning is an administrator API/script, not public self-registration.
+Financial SQLite remains app-private and unencrypted. The newer milestone moves bearer tokens into Android Keystore encrypted files, adds session/password management and account audit, and provides administrator-assisted Owner recovery. Rooted-device resistance, MFA, biometric unlock, automatic email recovery and production security review remain future work. First-owner provisioning remains an administrator API/script, not public self-registration.
 
 Staff accounts do not implement subscription billing, tournament/ranking workflows or public hosting. App sync runs while the app can execute and on resume; it is not a guaranteed Android background service. Club-wide revision conflicts still require review rather than automatic financial merging. The local debug certificate was renewed on 6 December and expires on 13 December 2026 at 10:14 UTC.
 

@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {DurableClubRepository} from '../apps/mobile/src/durable-club';
+import {emptyState,type Event} from '../src/core/club-sync';
+import {reconcile} from '../src/core/reconciliation';
+const {DatabaseSync}=createRequire(import.meta.url)('node:sqlite');
+test('credential migration redacts SQLite, survives reopen, and failed commits retain the previous secret generation',async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'cue-vault-')),raw=new DatabaseSync(join(directory,'db.sqlite'));let fail=false;
+ const db={execute:async(s:string)=>raw.exec(s),run:async(s:string,v:unknown[]=[])=>{if(fail)throw Error('Disk full');return raw.prepare(s).run(...v);},query:async(s:string,v:unknown[]=[])=>({values:raw.prepare(s).all(...v)})};
+ const values=new Map<string,string>();let vaultFail=false;
+ const vault={put:async(id:string,value:string)=>{if(vaultFail)throw Error('Locked key');values.set(id,value);},get:async(id:string)=>{if(!values.has(id))throw Error('Missing key');return values.get(id)!;},retain:async(id:string)=>{for(const key of Array.from(values.keys()))if(key!==id)values.delete(key);}};
+ const transport:typeof fetch=async()=>Response.json({state:emptyState(),clubId:'club',revision:0,acknowledged:[],staffRequired:false});
+ try{
+  const old=await new DurableClubRepository(db,transport).open();await old.pair('https://dev.example','private-device-token');
+  const read=()=>JSON.parse(raw.prepare('SELECT value FROM cue_checkpoint WHERE id=1').get().value);
+  assert.ok(JSON.stringify(read()).includes('private-device-token'));
+  const plaintext=read();
+  plaintext.staff.sessions['test-session']={id:'test-session',token:'private-staff-token',user:{id:'staff',name:'DEV owner',username:'owner',role:'owner'},expiresAt:new Date(Date.now()+3600000).toISOString()};
+  plaintext.staff.current='test-session';
+  raw.prepare('UPDATE cue_checkpoint SET value=? WHERE id=1').run(JSON.stringify(plaintext));
+  const secured=await new DurableClubRepository(db,transport,undefined,vault).open();
+  assert.equal(read().token,'');assert.ok(!JSON.stringify(read()).includes('private-device-token'));
+  assert.equal(read().staff.sessions['test-session'].token,'');
+  assert.ok(!JSON.stringify(read()).includes('private-staff-token'));
+  assert.ok(values.get(read().secretRef)?.includes('private-device-token'));
+  assert.ok(values.get(read().secretRef)?.includes('private-staff-token'));
+  const reference=read().secretRef;
+  fail=true;await assert.rejects(secured.saveSettings([],emptyState().durations),/Disk full/);fail=false;
+  assert.equal(read().secretRef,reference);assert.ok(values.has(reference));
+  const reopened=await new DurableClubRepository(db,transport,undefined,vault).open();assert.equal(reopened.status().paired,true);
+  vaultFail=true;await assert.rejects(reopened.saveSettings([],emptyState().durations),/Locked key/);assert.equal(read().secretRef,reference);vaultFail=false;
+  values.delete(reference);await assert.rejects(new DurableClubRepository(db,transport,undefined,vault).open(),/Missing key/);assert.equal(read().secretRef,reference);
+ }finally{raw.close();rmSync(directory,{recursive:true,force:true});}
+});
+test('conflict review keeps original identities, skips applied receipts and rejects unsafe replay',()=>{
+ const server=emptyState();server.tables=[{id:'table',name:'Table',ownerDeviceId:'a',rates:{'6 Ball':100}}];
+ const start:Event={id:'event-start',deviceId:'a',baseRevision:1,occurredAt:'2026-12-06T10:00Z',offline:true,actor:{id:'person',name:'Original staff',sessionId:'staff-session'},operation:{kind:'start',tableId:'table',sessionId:'game',gameType:'6 Ball',rate:100,duration:420}};
+ const log:Event={...start,id:'event-log',baseRevision:2,operation:{kind:'log',sessionId:'game',logId:'bill',gamesCount:1,paidAmount:0}};
+ const before=JSON.stringify([start,log]);
+ server.tables[0].rates['6 Ball']=200;
+ assert.equal(reconcile(server,[start,log],[],{[start.id]:'retry',[log.id]:'retry'},'a').state.logs[0].cashAmount,100);
+ server.tables[0].rates['6 Ball']=100;
+ const result=reconcile(server,[start,log],[],{[start.id]:'retry',[log.id]:'retry'},'a');
+ assert.equal(result.state.logs[0].loggedBy!.id,'person');assert.equal(result.state.logs[0].initialPaid,0);assert.equal(JSON.stringify(result.pending),before);
+ assert.equal(reconcile(result.state,[start,log],[start.id,log.id],{},'a').state.logs.length,1);
+ assert.throws(()=>reconcile(result.state,[start,log],[],{[start.id]:'retry',[log.id]:'retry'},'a'),/already|active|session/);
+ server.tables[0].ownerDeviceId='b';assert.throws(()=>reconcile(server,[start],[],{[start.id]:'retry'},'a'),/designated/);
+ const archived=reconcile(server,[start,log],[],{[start.id]:'archive',[log.id]:'archive'},'a');assert.equal(archived.pending.length,0);assert.equal(archived.state.logs.length,0);assert.equal(JSON.stringify([start,log]),before);
+ assert.throws(()=>reconcile(server,[start],[],{},'a'),/Choose/);
+});
