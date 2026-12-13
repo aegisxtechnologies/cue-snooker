@@ -40,13 +40,18 @@ interface BoardProps {
   onStart: (tableId: string) => void;
   onOpenRunning: (tableId: string) => void;
   onLog: (tableId: string) => void;
+  /** Nothing has been played yet: show the three-step intro instead of the day's totals. */
+  firstRun?: boolean;
+  /** The two tables on the board were added automatically when the owner first signed in. */
+  starterNote?: boolean;
+  onSetRates?: () => void;
 }
 
 const WifiOff = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3l18 18M2 9a15 15 0 0 1 5-3M22 9a15 15 0 0 0-8-4M5 12.5a10 10 0 0 1 3-2M19 12.5a10 10 0 0 0-3-2M8.5 16a5 5 0 0 1 7 0"/></svg>;
 const Warning = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>;
 const Play = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>;
 
-export default function TableBoard({ tables, durations, now, dateLabel, clubLabel, offlineNote, canConfigure, runningCount, gamesToday, salesToday, onStart, onOpenRunning, onLog }: BoardProps) {
+export default function TableBoard({ tables, durations, now, dateLabel, clubLabel, offlineNote, canConfigure, runningCount, gamesToday, salesToday, onStart, onOpenRunning, onLog, firstRun, starterNote, onSetRates }: BoardProps) {
   const clocks = new Map(tables.map(t => [t.id, tableClock(t, durations, now)] as const));
   const overtime = tables
     .filter(t => clocks.get(t.id)?.isOvertime)
@@ -71,7 +76,7 @@ export default function TableBoard({ tables, durations, now, dateLabel, clubLabe
       <div><h1>Live tables</h1><div className="tb-sub">{dateLabel} · {clubLabel}</div></div>
       {offlineNote && <span className="tb-offline"><WifiOff/>Offline OK</span>}
     </div>
-    {!!tables.length && <div className="tb-stats" role="group" aria-label="Today at this club">
+    {!!tables.length && !firstRun && <div className="tb-stats" role="group" aria-label="Today at this club">
       <div><div className="tb-stat-label">Running</div><div className="tb-stat-value">{runningCount} of {tables.length}</div></div>
       <i aria-hidden/>
       <div><div className="tb-stat-label">Games today</div><div className="tb-stat-value">{gamesToday}</div></div>
@@ -85,6 +90,11 @@ export default function TableBoard({ tables, durations, now, dateLabel, clubLabe
         : <><b>{overtime.length} tables are over time</b> · {worst.name} by {formatTimer(worstClock.remaining)}</>}</span>
       <span className="tb-alert-act">Log it</span>
     </button>}
+    {firstRun && !!tables.length && <div className="tb-first" role="region" aria-label="Getting started">
+      <div className="tb-first-title">Start your first game</div>
+      <ol><li>1. Tap Start on a table and pick a game type.</li><li>2. When the game ends, log the games to make the bill.</li><li>3. Check your totals under Reports.</li></ol>
+      {canConfigure && onSetRates && <button className="tb-first-btn" onClick={onSetRates}>Set your rates first</button>}
+    </div>}
     {tables.length ? <div className="tb-grid">{tables.map(table => {
       const clock = clocks.get(table.id);
       if (!clock) return <button key={table.id} className="tb-card" onClick={() => onStart(table.id)} aria-label={`${table.name}, idle. Start a game`}>
@@ -101,5 +111,6 @@ export default function TableBoard({ tables, durations, now, dateLabel, clubLabe
         <div className="tb-bar" aria-hidden><span style={{ width: `${over ? 100 : Math.round(clock.elapsedShare * 100)}%` }}/></div>
       </button>;
     })}</div> : <div className="empty-state"><span className="empty-mark" aria-hidden/><h2>Your board is empty</h2><p>No tables configured. Add a table in Settings.</p>{canConfigure && <a className="empty-cta" href="#/settings">Add your first table</a>}</div>}
+    {firstRun && starterNote && !!tables.length && <div className="tb-first-note">We added two tables to get you going. Add more in Settings.</div>}
   </section>;
 }

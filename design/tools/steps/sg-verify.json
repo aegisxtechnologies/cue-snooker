@@ -1,0 +1,12 @@
+[
+  { "click": "Create an account" },
+  { "wait": 300 },
+  { "type": ["Club name", "Crystal Cue Club"] },
+  { "type": ["Your name", "Ali Raza"] },
+  { "type": ["Email", "owner@yourclub.pk"] },
+  { "type": ["Password", "right-pass-1"] },
+  { "clickSel": ".wl-bar .wl-primary" },
+  { "wait": 500 },
+  { "type": ["6-digit code", "482"] },
+  { "wait": 200 }
+]

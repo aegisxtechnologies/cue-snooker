@@ -1,0 +1,10 @@
+[
+  { "eval": "window.__sz = (name) => { const small = [...document.querySelectorAll('button, a, input, select')].map(b => { const r = b.getBoundingClientRect(); return { t: (b.innerText || b.getAttribute('aria-label') || b.getAttribute('placeholder') || '').trim().slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(x => x.w && x.h && (x.h < 48 || x.w < 48)); return { screen: name, under48: small }; }" },
+  { "log": "__sz('sign in')" },
+  { "click": "Forgot password?" }, { "wait": 300 }, { "log": "__sz('forgot')" },
+  { "clickSel": ".bill-back" }, { "wait": 300 },
+  { "click": "Create an account" }, { "wait": 300 }, { "log": "__sz('register')" },
+  { "type": ["Club name", "Crystal Cue Club"] }, { "type": ["Your name", "Ali Raza"] }, { "type": ["Email", "owner@yourclub.pk"] }, { "type": ["Password", "right-pass-1"] },
+  { "clickSel": ".wl-bar .wl-primary" }, { "wait": 500 }, { "log": "__sz('verify')" },
+  { "type": ["6-digit code", "482917"] }, { "clickSel": ".wl-primary" }, { "wait": 400 }, { "log": "__sz('verify error')" }
+]

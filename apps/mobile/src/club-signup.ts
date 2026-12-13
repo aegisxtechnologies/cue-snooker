@@ -93,19 +93,21 @@ function profileOf(user: Record<string, any>): AccountProfile {
 }
 
 /** Free-tier sign-in: checks the email and password with Supabase and returns the profile. */
+export const WRONG_SIGN_IN = 'Wrong email or password. Check them and try again, or reset your password.';
+export const WRONG_CODE = 'That code is wrong or has expired. Check it, or ask for a new one.';
 export async function signInAccount(email: string, password: string, fetcher: typeof fetch = fetch): Promise<AccountProfile> {
-  const { body } = await passwordGrant(email, password, fetcher);
+  const { body } = await passwordGrant(email, password, fetcher, WRONG_SIGN_IN);
   return profileOf(body.user ?? {});
 }
 
-async function passwordGrant(email: string, password: string, fetcher: typeof fetch) {
+async function passwordGrant(email: string, password: string, fetcher: typeof fetch, wrong = 'Email or password is incorrect.') {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Enter the email you registered with.');
   if (!password) throw new Error('Enter your password.');
   const { response, body } = await authPost('token?grant_type=password', { email: email.trim().toLowerCase(), password }, fetcher);
   if (response.ok && typeof body.access_token === 'string' && body.user) return { response, body };
   const code = body.error_code ?? body.code;
   if (code === 'email_not_confirmed') throw new Error('Confirm your email with the code we sent before signing in.');
-  if (code === 'invalid_credentials') throw new Error('Email or password is incorrect.');
+  if (code === 'invalid_credentials') throw new Error(wrong);
   throw new Error(messages[code] ?? 'Sign-in failed. Try again.');
 }
 
@@ -122,9 +124,52 @@ export async function verifySignUpCode(email: string, code: string, fetcher: typ
   const { response, body } = await authPost('verify', { type: 'signup', email: email.trim().toLowerCase(), token }, fetcher);
   if (response.ok && body.access_token && body.user) return profileOf(body.user);
   const code_ = body.error_code ?? body.code;
-  if (code_ === 'otp_expired') throw new Error('That code has expired or is wrong. Check the latest email or send a new code.');
   if (code_ === 'over_request_rate_limit') throw new Error(messages.over_request_rate_limit);
-  throw new Error('That code isn’t right. Check the latest email and try again.');
+  throw new Error(WRONG_CODE);
+}
+
+/**
+ * Password reset for a signed-out owner, in three calls: Supabase emails a one-time code, the code is
+ * exchanged for a short-lived token, and that token sets the new password once. The token only lives in
+ * the caller's memory; nothing from Supabase is stored on the device. The Supabase "Reset password" email
+ * template must include {{ .Token }} for the code to appear in the email.
+ */
+export async function requestPasswordReset(email: string, fetcher: typeof fetch = fetch): Promise<void> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Enter the email you registered with.');
+  const { response, body } = await authPost('recover', { email: email.trim().toLowerCase() }, fetcher);
+  if (response.ok) return; // Supabase answers the same whether or not the email has an account.
+  const code = body.error_code ?? body.code;
+  throw new Error(messages[code] ?? (response.status >= 500 ? 'The service had a problem. Try again shortly.' : 'Couldn’t send a code. Wait a minute and try again.'));
+}
+
+export async function verifyRecoveryCode(email: string, code: string, fetcher: typeof fetch = fetch): Promise<string> {
+  const token = cleanCode(code);
+  if (token.length < 6) throw new Error('Enter the code from the email.');
+  const { response, body } = await authPost('verify', { type: 'recovery', email: email.trim().toLowerCase(), token }, fetcher);
+  if (response.ok && typeof body.access_token === 'string') return body.access_token;
+  const code_ = body.error_code ?? body.code;
+  if (code_ === 'over_request_rate_limit') throw new Error(messages.over_request_rate_limit);
+  throw new Error(WRONG_CODE);
+}
+
+export async function setRecoveredPassword(accessToken: string, next: string, fetcher: typeof fetch = fetch): Promise<void> {
+  if (next.length < MIN_PASSWORD) throw new Error(`New password must be at least ${MIN_PASSWORD} characters.`);
+  if (!signUpConfigured()) throw new Error('Sign-up isn’t available in this build.');
+  let response: Response;
+  try {
+    response = await fetcher(`${SUPABASE_URL}/auth/v1/user`, {
+      method: 'PUT',
+      headers: { apikey: SUPABASE_KEY!, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: next }),
+    });
+  } catch {
+    throw new Error('No connection. Connect to the internet and try again.');
+  }
+  if (response.ok) return;
+  const body = await response.json().catch(() => ({})) as Record<string, any>;
+  const code = body.error_code ?? body.code;
+  if (code === 'same_password') throw new Error('Choose a password different from your old one.');
+  throw new Error(messages[code] ?? (response.status >= 500 ? 'The service had a problem. Try again shortly.' : 'Couldn’t set the new password. Ask for a new code and try again.'));
 }
 
 /** CueCloud server the owner signs in through. Build-time; the sign-in form can override it. */

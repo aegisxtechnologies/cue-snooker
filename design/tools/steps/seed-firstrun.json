@@ -1,0 +1,4 @@
+[
+  { "eval": "(() => { const r = __repo, zero = { '6 Ball': 0, '10 Ball': 0, 'Full Frame': 0, 'Century': 0 }; r.state.tables = [1, 2].map(n => ({ id: String(n), name: 'Table ' + n, rates: { ...zero } })); r.state.sessions = []; r.state.logs = []; r.state.ledger = []; r.state.durations = { '6 Ball': 420, '10 Ball': 600, 'Full Frame': 1200, 'Century': 1800 }; localStorage.setItem('cue.starter.u', '1'); location.hash = '#/tables'; return __refresh(); })()" },
+  { "wait": 600 }
+]

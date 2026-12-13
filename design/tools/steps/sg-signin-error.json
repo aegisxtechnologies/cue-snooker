@@ -1,0 +1,6 @@
+[
+  { "type": ["Email", "owner@yourclub.pk"] },
+  { "type": ["Password", "wrongpass1"] },
+  { "click": "Sign in" },
+  { "wait": 500 }
+]

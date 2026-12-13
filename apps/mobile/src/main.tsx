@@ -18,6 +18,7 @@ import { openDatabase } from './sqlite-store';
 import SyncPanel from './SyncPanel';
 import StaffPanel from './StaffPanel';
 import FreeWelcome from './FreeWelcome';
+import { starterKey } from './starter-tables';
 import { shareReport } from './share-report';
 import { mayConfigureClub,mayViewReports } from '../../../src/core/staff-access';
 import '../../../src/app/globals.css';
@@ -113,6 +114,9 @@ function App() {
   // Free = this phone runs one club on its own (never paired to a CueCloud server).
   const free = !!durable && !access?.paired;
   const account = access?.account;
+  // Nothing played yet on a signed-in Free phone: the board shows the three-step intro.
+  const firstRun = free && !!account && !data.logs.length && !data.sessions.length;
+  const starterAdded = !!account && (() => { try { return localStorage.getItem(starterKey(account.userId)) === '1'; } catch { return false; } })();
   const clubLabel = account?.clubName || (durable ? 'Local club' : 'Browser demo');
   const stopSession = async (sessionId: string) => {
     try { await repository.stop(sessionId); setStopId(null); await refresh(); announce(`${stopTable?.name ?? 'Table'} is free again`); }
@@ -145,6 +149,7 @@ function App() {
        <TableBoard tables={tables} durations={data.durations} now={now} offlineNote={!access?.paired} canConfigure={mayConfigureClub(role)}
          dateLabel={new Date(now).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} clubLabel={clubLabel}
          runningCount={running.length} gamesToday={todayGames} salesToday={todaySales}
+         firstRun={firstRun} starterNote={firstRun && starterAdded && tables.length === 2} onSetRates={() => navigate('/settings/rates')}
          onStart={id => { tap(10); setStartId(id); }} onOpenRunning={id => { tap(10); setRunId(id); }} onLog={id => { tap(10); setLogId(id); }}/>}
     </main>
     {!locked&&startTable && <StartSheet table={startTable} durations={data.durations} start={(id, type) => repository.start(id, type)} onClose={started => { setStartId(null); void refresh(); if (started) announce(`${startTable.name} started · timer running`); }}/>}

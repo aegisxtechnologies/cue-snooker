@@ -1,0 +1,5 @@
+[
+  { "type": ["6-digit code", "482917"] },
+  { "click": "Confirm and continue" },
+  { "wait": 500 }
+]
