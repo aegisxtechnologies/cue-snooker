@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 
 export default function LoginPage() {
   const router = useRouter();
-  const supabase = createClientComponentClient();
+  const supabase = createSupabaseBrowserClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -16,14 +16,6 @@ export default function LoginPage() {
   const handleLogin = async () => {
     setLoading(true);
     setError(null);
-    
-    // Support local mockup bypass for ahmed@gmail.com / password123
-    if (email === 'ahmed@gmail.com' && password === 'password123') {
-      document.cookie = 'cuecloud-mock-session=true; path=/; max-age=86400';
-      setLoading(false);
-      router.push('/dashboard');
-      return;
-    }
 
     const { error } = await supabase.auth.signInWithPassword({
       email,

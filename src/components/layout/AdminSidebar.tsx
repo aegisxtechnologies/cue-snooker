@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { 
   IconLayoutDashboard, 
   IconBuildingStore, 
@@ -20,24 +20,18 @@ import {
 export default function AdminSidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const supabase = createClientComponentClient();
+  const supabase = createSupabaseBrowserClient();
   
   const [profile, setProfile] = useState<{ email: string } | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setProfile({ email: session.user.email || 'Super Admin' });
-      } else {
-        // Mock fallback if needed
-        setProfile({ email: 'abdullah@gmail.com' });
-      }
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      setProfile({ email: user?.email || 'Super Admin' });
     });
   }, [supabase]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    document.cookie = 'cuecloud-mock-session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
     router.push('/login');
   };
 
@@ -118,7 +112,7 @@ export default function AdminSidebar() {
               {profile ? profile.email.split('@')[0] : 'Admin'}
             </div>
             <div className="text-[11px] text-textTertiary leading-tight truncate font-mono">
-              {profile ? profile.email : 'abdullah@gmail.com'}
+              {profile ? profile.email : ''}
             </div>
           </div>
         </div>

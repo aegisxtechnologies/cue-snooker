@@ -1,16 +1,12 @@
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
+import { checkSuperAdmin } from '@/lib/adminAuth';
 import { overview } from '@/lib/device-sync';
 import { stats, type State } from '@/core/club-sync';
 import DeviceSyncReports from '@/components/club/DeviceSyncReports';
 export const dynamic='force-dynamic';
 export default async function DevicesPage() {
- const cookieStore=cookies();
- const supabase=createServerComponentClient({cookies:()=>cookieStore});
- const {data:{user}}=await supabase.auth.getUser();
- // Independent verified identity check; mock admin cookies never authorize this page.
- if (!process.env.SUPER_ADMIN_EMAIL || !user || user.email!==process.env.SUPER_ADMIN_EMAIL) redirect('/login');
+ // Same verified check as every admin route: confirmed email, case-insensitive match.
+ if (!(await checkSuperAdmin())) redirect('/login');
  const clubs=await overview();
  return <div><h1 className="text-xl font-medium mb-4">Club devices & statistics</h1>
  <p className="text-textSecondary mb-4">Online means a check-in within 90 seconds while Cue is connected and active. Offline clubs may still be operating. Reload for current status. Values are device-reported, not audited accounts.</p>

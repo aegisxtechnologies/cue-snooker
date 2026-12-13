@@ -9,7 +9,7 @@ const db=new PrismaClient({datasources:{db:{url}}}),base='http://127.0.0.1:3101'
 const clubs=[],devices=[];let step='start';
 const secret=()=>randomBytes(24).toString('base64url');
 async function admin(path,body,authorized=true){
- const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...(authorized?{Authorization:'Bearer '+config.admin}:{Cookie:'cuecloud-mock-session=true'})},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+ const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...(authorized?{Authorization:'Bearer '+config.admin}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
  return {status:r.status,data:await r.json()};
 }
 async function device(clubId){

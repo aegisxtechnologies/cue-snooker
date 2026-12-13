@@ -1,5 +1,4 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
+import { createSupabaseServerClient } from './supabase-server';
 import { prisma } from './prisma';
 
 import { cache } from 'react';
@@ -9,12 +8,11 @@ export interface ClubContext {
   userId: string;
   userRole: string;
   userName: string;
-  isMock: boolean;
 }
 
 /**
  * Retrieves the current authenticated club and user context.
- * Supports both local mockup bypass cookies and real Supabase Auth sessions.
+ * Identity comes only from a Supabase Auth user verified with the Auth server.
  * Cached per-request using React's cache to isolate between concurrent requests/users.
  */
 export const getClubContext = cache(async (): Promise<ClubContext | null> => {
@@ -22,52 +20,19 @@ export const getClubContext = cache(async (): Promise<ClubContext | null> => {
 });
 
 async function resolveClubContext(): Promise<ClubContext | null> {
-  const cookieStore = cookies();
-  
-  // 1. Check for mockup cookie bypass — single query instead of two
-  const mockSession = cookieStore.get('cuecloud-mock-session');
-  if (mockSession?.value === 'true') {
-    // Find the first user and include their club in one query
-    const owner = await prisma.user.findFirst({
-      include: { club: true }
-    });
-    if (!owner) {
-      return null;
-    }
-    return {
-      clubId: owner.clubId,
-      userId: owner.id,
-      userRole: owner.role,
-      userName: owner.name,
-      isMock: true,
-    };
-  }
+  // 1. Verify the caller with Supabase Auth (getUser validates the token server-side)
+  const supabase = await createSupabaseServerClient();
+  const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
 
-  // 2. Fall back to active Supabase Auth session
-  const supabase = createRouteHandlerClient({ cookies: () => cookieStore });
-  const { data: { session } } = await supabase.auth.getSession();
-  
-  if (!session?.user) {
+  if (authError || !authUser) {
     return null;
   }
+  const session = { user: authUser };
 
-  // 3. Locate User matching session ID
+  // 2. Locate the local User linked to this Auth identity
   let user = await prisma.user.findUnique({
     where: { supabaseId: session.user.id }
   });
-
-  // If not found by ID, but user is Ahmed Khan (seeded email), link them!
-  if (!user && session.user.email === 'ahmed@gmail.com') {
-    const seededOwner = await prisma.user.findFirst({
-      where: { name: 'Ahmed Khan' }
-    });
-    if (seededOwner) {
-      user = await prisma.user.update({
-        where: { id: seededOwner.id },
-        data: { supabaseId: session.user.id }
-      });
-    }
-  }
 
   if (!user) {
     const meta = session.user.user_metadata;
@@ -130,6 +95,5 @@ async function resolveClubContext(): Promise<ClubContext | null> {
     userId: user.id,
     userRole: user.role,
     userName: user.name,
-    isMock: false,
   };
 }

@@ -1,34 +1,50 @@
-import { createMiddlewareClient } from '@supabase/auth-helpers-nextjs';
+import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'abdullah@gmail.com';
+// No fallback address: when SUPER_ADMIN_EMAIL is unset, nobody is a super admin.
+const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() || null;
 
 export async function middleware(req: NextRequest) {
-  const res = NextResponse.next();
-  const supabase = createMiddlewareClient({ req, res });
-  
-  // Refresh session if expired
-  let { data: { session } } = await supabase.auth.getSession();
+  let res = NextResponse.next({ request: req });
 
-  // Support local mockup login session
-  const mockSession = req.cookies.get('cuecloud-mock-session');
-  if (mockSession?.value === 'true') {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    session = { user: { email: 'ahmed@gmail.com' } } as any;
-  }
+  // @supabase/ssr pattern: refreshed auth cookies are written to both the request
+  // (so this request sees them) and the response (so the browser keeps them).
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return req.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          for (const { name, value } of cookiesToSet) req.cookies.set(name, value);
+          res = NextResponse.next({ request: req });
+          for (const { name, value, options } of cookiesToSet) res.cookies.set(name, value, options);
+        },
+      },
+    }
+  );
+
+  // getUser() verifies the token with Supabase Auth and refreshes the cookie if needed.
+  // Nothing may run between client creation and this call, or sessions can drop.
+  const { data: { user } } = await supabase.auth.getUser();
+  const isSuperAdmin = !!user?.email && !!SUPER_ADMIN_EMAIL
+    && user.email.toLowerCase() === SUPER_ADMIN_EMAIL && !!user.email_confirmed_at;
 
   const pathname = req.nextUrl.pathname;
 
+  // Redirects must carry any refreshed cookies, or the browser loses the session.
+  const redirect = (to: string) => {
+    const target = NextResponse.redirect(new URL(to, req.url));
+    for (const cookie of res.cookies.getAll()) target.cookies.set(cookie);
+    return target;
+  };
+
   // --- Admin route protection ---
   if (pathname.startsWith('/admin')) {
-    if (!session) {
-      return NextResponse.redirect(new URL('/login', req.url));
-    }
-    if (session.user?.email !== SUPER_ADMIN_EMAIL) {
-      return NextResponse.redirect(new URL('/login', req.url));
-    }
-    return res;
+    return isSuperAdmin ? res : redirect('/login');
   }
 
   // --- Suspended page (public) ---
@@ -38,23 +54,19 @@ export async function middleware(req: NextRequest) {
 
   // --- Protected club routes ---
   const protectedRoutes = ['/dashboard', '/tables', '/log', '/reports', '/settings'];
-  const isAuth = protectedRoutes.some(path => 
+  const isAuth = protectedRoutes.some(path =>
     pathname === path || pathname.startsWith(path + '/')
   );
 
-  if (isAuth && !session) {
-    return NextResponse.redirect(new URL('/login', req.url));
+  if (isAuth && !user) {
+    return redirect('/login');
   }
-  
+
   // Redirect logged in users away from login page
-  if (pathname.startsWith('/login') && session) {
-    // Super admin goes to admin panel
-    if (session.user?.email === SUPER_ADMIN_EMAIL) {
-      return NextResponse.redirect(new URL('/admin', req.url));
-    }
-    return NextResponse.redirect(new URL('/dashboard', req.url));
+  if (pathname.startsWith('/login') && user) {
+    return redirect(isSuperAdmin ? '/admin' : '/dashboard');
   }
-  
+
   return res;
 }
 

@@ -4,14 +4,14 @@ import { checkSuperAdmin } from '@/lib/adminAuth';
 import bcrypt from 'bcryptjs';
 
 // POST: Reset password of the club's owner user
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const isAuthorized = await checkSuperAdmin();
     if (!isAuthorized) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const clubId = params.id;
+    const { id: clubId } = await params;
     const { password } = await req.json();
 
     if (!password || password.length < 6) {

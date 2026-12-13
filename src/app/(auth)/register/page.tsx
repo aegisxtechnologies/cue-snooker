@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const supabase = createClientComponentClient();
+  const supabase = createSupabaseBrowserClient();
   
   // Form fields
   const [clubName, setClubName] = useState('');
@@ -33,46 +33,39 @@ export default function RegisterPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    // Supabase's own floor is 6. 8 matches its recommendation; raise the dashboard
+    // minimum (Authentication > Sign In / Providers > Email) to match, so the
+    // server enforces it too and this is not only a client-side check.
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
       setLoading(false);
       return;
     }
 
-    // Call local registration API instead of Supabase client-side signUp
+    // Supported Supabase Auth sign-up. The club, its tables and the owner record are
+    // provisioned on the first authenticated request after the email is confirmed.
     try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clubName,
-          city,
-          fullName,
-          phone,
-          email,
-          password
-        })
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          data: { clubName, city, fullName, phone }
+        }
       });
 
-      const result = await res.json();
       setLoading(false);
 
-      if (!res.ok) {
-        setError(result.error || 'Failed to register account.');
+      if (signUpError) {
+        setError(signUpError.message);
         return;
       }
 
-      // Automatically sign the user in with Supabase
-      // This will instantly set their session cookies and log them in!
-      const signInRes = await supabase.auth.signInWithPassword({
-        email,
-        password
-      });
-
-      if (signInRes.error) {
-        setError(`Registered successfully! Please sign in manually: ${signInRes.error.message}`);
-      } else {
+      // A confirmed session only comes back when email confirmation is disabled.
+      if (data.session) {
         router.push('/dashboard');
+      } else {
+        setIsRegistered(true);
       }
     } catch (e: any) {
       setLoading(false);
@@ -185,7 +178,9 @@ export default function RegisterPage() {
               type="password" 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="•••••••• (min 6 chars)" 
+              placeholder="•••••••• (min 8 chars)"
+              minLength={8}
+              autoComplete="new-password"
               className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
               required
             />

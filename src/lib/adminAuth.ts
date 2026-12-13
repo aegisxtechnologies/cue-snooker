@@ -1,21 +1,22 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
+import { createSupabaseServerClient } from './supabase-server';
 
-const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL || 'abdullah@gmail.com';
+/**
+ * Returns the verified super-admin address, or null when it is not configured.
+ * There is deliberately no fallback address: an unset value denies access.
+ */
+export function superAdminEmail(): string | null {
+  const email = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+  return email || null;
+}
 
 export async function checkSuperAdmin(): Promise<boolean> {
-  const cookieStore = cookies();
-  
-  // Support mock super-admin if the cookie specifically has a mock admin flag or if we are in local dev
-  const mockSession = cookieStore.get('cuecloud-mock-session');
-  if (mockSession?.value === 'true') {
-    // In dev mode, we can allow testing super admin.
-    // However, to keep it secure and aligned, let's check if the mock session represents the super admin or if the user is in dev.
-    return true;
-  }
+  const expected = superAdminEmail();
+  if (!expected) return false;
 
-  const supabase = createRouteHandlerClient({ cookies: () => cookieStore });
-  const { data: { session } } = await supabase.auth.getSession();
-  
-  return session?.user?.email === SUPER_ADMIN_EMAIL;
+  const supabase = await createSupabaseServerClient();
+  // getUser() validates the token with Supabase Auth; getSession() only reads the cookie.
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user?.email) return false;
+
+  return user.email.toLowerCase() === expected && !!user.email_confirmed_at;
 }

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { 
   IconHome, 
   IconLayoutGrid, 
@@ -16,7 +16,7 @@ import {
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const supabase = createClientComponentClient();
+  const supabase = createSupabaseBrowserClient();
   
   const [profile, setProfile] = useState<{ name: string; role: string; clubName: string } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -27,20 +27,14 @@ export default function Sidebar() {
       .then(data => {
         if (!data.error) {
           setProfile(data);
+          setIsAdmin(!!data.isSuperAdmin);
         }
       })
       .catch(err => console.error('Error fetching sidebar profile:', err));
-
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user?.email === 'abdullah@gmail.com') {
-        setIsAdmin(true);
-      }
-    });
-  }, [supabase]);
+  }, []);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    document.cookie = 'cuecloud-mock-session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
     router.push('/login');
   };
 

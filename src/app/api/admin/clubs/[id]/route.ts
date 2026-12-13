@@ -3,14 +3,14 @@ import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin } from '@/lib/adminAuth';
 
 // PUT: Update club status (suspend, unsuspend, change plan, or details)
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
+export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const isAuthorized = await checkSuperAdmin();
     if (!isAuthorized) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const clubId = params.id;
+    const { id: clubId } = await params;
     const body = await req.json();
     const { name, city, waNumber, suspended, plan } = body;
 
@@ -77,14 +77,14 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 }
 
 // DELETE: Completely wipe a club and all its associations from the database
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const isAuthorized = await checkSuperAdmin();
     if (!isAuthorized) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const clubId = params.id;
+    const { id: clubId } = await params;
     const club = await prisma.club.findUnique({
       where: { id: clubId },
       include: { users: true }

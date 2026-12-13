@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { checkSuperAdmin } from '@/lib/adminAuth';
+import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
@@ -181,7 +181,7 @@ export async function POST(req: Request) {
       // f. Write Audit Log
       await tx.auditLog.create({
         data: {
-          actorEmail: 'abdullah@gmail.com',
+          actorEmail: superAdminEmail() ?? 'unknown',
           action: 'CREATE_CLUB',
           targetClubId: club.id,
           details: `Onboarded club "${clubName}" in city "${city}". Owner: ${fullName} (${email}).`

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
+import { checkSuperAdmin } from '@/lib/adminAuth';
 
 export async function GET() {
   const context = await getClubContext();
@@ -17,6 +18,7 @@ export async function GET() {
     name: context.userName,
     role: context.userRole,
     clubName: club?.name || 'Snooker Club',
-    suspended: club?.suspended || false
+    suspended: club?.suspended || false,
+    isSuperAdmin: await checkSuperAdmin()
   });
 }
