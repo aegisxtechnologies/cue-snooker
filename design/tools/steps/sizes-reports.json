@@ -1,0 +1,5 @@
+[
+  { "log": "(() => { const small = [...document.querySelectorAll('button, a')].map(b => { const r = b.getBoundingClientRect(); return { t: (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(x => x.w && x.h && (x.h < 48 || x.w < 48)); return { under48: small }; })()" },
+  { "click": "Share on WhatsApp" },
+  { "log": "(() => { const small = [...document.querySelectorAll('dialog button')].map(b => { const r = b.getBoundingClientRect(); return { t: (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(x => x.w && x.h && (x.h < 48 || x.w < 48)); return { sheetUnder48: small }; })()" }
+]

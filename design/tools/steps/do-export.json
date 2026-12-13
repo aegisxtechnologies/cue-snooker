@@ -1,0 +1,4 @@
+[
+  { "click": "Export CSV" },
+  { "wait": 600 }
+]

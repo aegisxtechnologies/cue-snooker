@@ -1,7 +1,9 @@
 package com.aegisx.cue.dev;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
@@ -28,6 +30,7 @@ import javax.crypto.spec.GCMParameterSpec;
 public class CueNative extends Plugin {
     private static final String ALIAS="cue-secrets-v1";
     private String pendingReport;
+    private String lastSavedReport;
     private File directory() throws Exception {
         File dir=new File(getContext().getNoBackupFilesDir(),"cue-secrets");
         if(!dir.isDirectory()&&!dir.mkdirs())throw new Exception("Storage unavailable");
@@ -95,7 +98,20 @@ public class CueNative extends Plugin {
             try(OutputStream stream=getContext().getContentResolver().openOutputStream(result.getData().getData(),"wt")){
                 if(stream==null)throw new Exception("Cannot write report");stream.write(content.getBytes(StandardCharsets.UTF_8));stream.flush();
             }
-            JSObject value=new JSObject();value.put("saved",true);call.resolve(value);
+            lastSavedReport=result.getData().getData().toString();
+            JSObject value=new JSObject();value.put("saved",true);value.put("uri",lastSavedReport);call.resolve(value);
         }catch(Exception error){call.reject("Report was not saved. Retry export; club records are unchanged.");}
+    }
+    /** Shares the report file that saveCsv just wrote. Only that file can be shared, never an arbitrary URI. */
+    @PluginMethod public void shareCsv(PluginCall call) {
+        String uri=call.getString("uri");
+        if(uri==null||!uri.equals(lastSavedReport)){call.reject("Save the report first.");return;}
+        try {
+            Uri target=Uri.parse(uri);
+            Intent send=new Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM,target).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri("",target));
+            getActivity().startActivity(Intent.createChooser(send,"Share report").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            call.resolve();
+        }catch(Exception error){call.reject("Sharing is not available.");}
     }
 }

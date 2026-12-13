@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { IconCircleCheck } from '@tabler/icons-react';
 import AccountingView from './AccountingView';
 import { BillScreen, HistoryScreen } from './Bills';
+import ReportsScreen from './Reports';
 import { bill,clubDay } from '../../../src/core/accounting';
 import { nativeSecrets,saveCsv } from './secure-secrets';
 import SettingsView from '../../../src/components/club/SettingsView';
@@ -95,7 +96,7 @@ function App() {
   const title = locked?'Staff sign-in':[...navigation,dashboardRoute].find(n => n.path === screenPath)?.name || 'Tables';
   useEffect(()=>{setStartId(null);setLogId(null);setRunId(null);setError('');setStopId(null);},[access?.currentStaff?.id,locked]);
   const board = screenPath === '/tables' && !locked;
-  const ported = (board || screenPath === '/log') && !locked;
+  const ported = (board || screenPath === '/log' || screenPath === '/reports') && !locked;
   // One shared tick keeps the live summary honest while the board is open; cards keep their own timers.
   useEffect(() => { if (!ported) return; const id = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [ported]);
   const today = clubDay(now);
@@ -134,7 +135,7 @@ function App() {
        screenPath === '/log' ? (sub[0] === 'bill' && sub[1]
          ? <BillScreen data={data} logId={sub[1]} canAdjust={mayConfigureClub(role)} repository={repository} now={now} onBack={() => navigate('/log')} onSaved={refresh} onToast={announce}/>
          : <HistoryScreen data={data} now={now} onOpenBill={id => navigate('/log/bill/' + id)} onGoTables={() => navigate('/tables')}/>) :
-       screenPath === '/reports' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} reports pending={access?.pending} onShare={shareReport} clubName={clubLabel}/> :
+       screenPath === '/reports' ? <ReportsScreen data={data} now={now} clubName={clubLabel} details={sub[0] === 'details'} onNavigate={navigate}/> :
        screenPath === '/settings' ? <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/> :
        <TableBoard tables={tables} durations={data.durations} now={now} offlineNote={!access?.paired} canConfigure={mayConfigureClub(role)}
          dateLabel={new Date(now).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} clubLabel={clubLabel}
