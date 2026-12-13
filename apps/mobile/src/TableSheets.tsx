@@ -1,0 +1,132 @@
+import { useState, type ReactNode } from 'react';
+import DialogFrame from '../../../src/components/club/DialogFrame';
+import { GAME_TYPES, type GameType } from '../../../src/lib/constants';
+import { formatTimer } from '../../../src/core/timer';
+import { rupees, sessionRate, tableClock, type BoardTable } from './TableBoard';
+
+const MAX_GAMES = 99;
+const errorText = (cause: unknown, fallback: string) => cause instanceof Error && cause.message ? cause.message : fallback;
+
+function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  return <DialogFrame title={label} onClose={onClose}><div className="cc-sheet"><span className="cc-handle" aria-hidden/>{children}</div></DialogFrame>;
+}
+const Play = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>;
+const Minus = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>;
+const Plus = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>;
+
+/** Start a table: pick a game type, the timer starts at once. */
+export function StartSheet({ table, durations, start, onClose }: {
+  table: BoardTable; durations: Record<string, number>;
+  start: (tableId: string, gameType: GameType) => Promise<unknown>; onClose: (started?: boolean) => void;
+}) {
+  const [picked, setPicked] = useState<GameType>(GAME_TYPES[0]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const go = async () => {
+    setBusy(true); setError('');
+    try { await start(table.id, picked); onClose(true); }
+    catch (cause) { setError(errorText(cause, 'Could not start the table. Try again.')); setBusy(false); }
+  };
+  return <Sheet label={`Start ${table.name}`} onClose={() => onClose()}>
+    <div className="cc-row mid"><h2>Start {table.name}</h2><button className="cc-cancel" disabled={busy} onClick={() => onClose()}>Cancel</button></div>
+    <p className="cc-help">Choose a game type. The timer starts at once.</p>
+    <div className="cc-games" role="radiogroup" aria-label="Game type">
+      {GAME_TYPES.map(name => {
+        const on = picked === name;
+        return <button key={name} role="radio" aria-checked={on} className={'cc-game' + (on ? ' on' : '')} disabled={busy} onClick={() => setPicked(name)}>
+          <span className="cc-radio" aria-hidden>{on && <span/>}</span>
+          <span className="cc-game-main"><b>{name}</b><small>{Math.round((durations[name] ?? 600) / 60)} min</small></span>
+          <span className="cc-game-rate">{rupees(table.rates?.[name] ?? 0)}</span>
+        </button>;
+      })}
+    </div>
+    {error && <p role="alert" className="cc-error">{error}</p>}
+    <button className="cc-primary" disabled={busy} onClick={() => { void go(); }}><Play/>{busy ? 'Starting…' : `Start ${picked}`}</button>
+  </Sheet>;
+}
+
+/** Bill the games played, record paid-in-full or pay-later, and close the table. */
+export function LogSheet({ table, durations, now, log, onClose, onLogged, onStop }: {
+  table: BoardTable; durations: Record<string, number>; now: number;
+  log: (sessionId: string, gamesCount: number, paidAmount?: number) => Promise<unknown>;
+  onClose: () => void; onLogged: () => void; onStop: () => void;
+}) {
+  const [games, setGames] = useState(1);
+  const [paidNow, setPaidNow] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const rate = sessionRate(table);
+  const bill = rate * games;
+  const clock = tableClock(table, durations, now);
+  const save = async () => {
+    if (!table.sessionId) return;
+    setBusy(true); setError('');
+    try { await log(table.sessionId, games, paidNow ? bill : 0); onLogged(); onClose(); }
+    catch (cause) { setError(errorText(cause, 'Could not record games. Try again.')); setBusy(false); }
+  };
+  return <Sheet label={`Log games for ${table.name}`} onClose={onClose}>
+    <div className="cc-row mid">
+      <div><h2>{table.name} · {table.type}</h2>
+        {clock?.isOvertime ? <div className="cc-note amber">Over time by {formatTimer(clock.remaining)}</div>
+          : clock ? <div className="cc-note">{formatTimer(clock.remaining)} left</div> : null}</div>
+      <button className="cc-cancel" disabled={busy} onClick={onClose}>Cancel</button>
+    </div>
+    <div className="cc-stepper-card">
+      <div><b>Games played</b><small>{rupees(rate)} per game</small></div>
+      <div className="cc-stepper">
+        <button aria-label="Fewer games" disabled={busy || games <= 1} onClick={() => setGames(g => Math.max(1, g - 1))}><Minus/></button>
+        <span aria-live="polite">{games}</span>
+        <button aria-label="More games" disabled={busy || games >= MAX_GAMES} onClick={() => setGames(g => Math.min(MAX_GAMES, g + 1))}><Plus/></button>
+      </div>
+    </div>
+    <div className="cc-bill"><span>Bill</span><b>{rupees(bill)}</b></div>
+    <div className="cc-paid">
+      <div className="cc-help">Paid now</div>
+      <div className="cc-paid-row" role="radiogroup" aria-label="Paid now">
+        <button role="radio" aria-checked={paidNow} className={paidNow ? 'on-full' : ''} disabled={busy} onClick={() => setPaidNow(true)}>Paid in full</button>
+        <button role="radio" aria-checked={!paidNow} className={!paidNow ? 'on-later' : ''} disabled={busy} onClick={() => setPaidNow(false)}>Pay later</button>
+      </div>
+      <div className="cc-help">{paidNow ? 'Nothing left unpaid' : `${rupees(bill)} will be recorded as unpaid`}</div>
+    </div>
+    {error && <p role="alert" className="cc-error">{error}</p>}
+    <button className="cc-primary" disabled={busy} onClick={() => { void save(); }}>{busy ? 'Saving…' : 'Log games and bill'}</button>
+    <button className="cc-link" disabled={busy} onClick={onStop}>Stop without a bill</button>
+  </Sheet>;
+}
+
+/** Last check before a table is closed with no games and no charge. */
+export function StopSheet({ table, onClose, onBack, onConfirm }: {
+  table: BoardTable; onClose: () => void; onBack: () => void; onConfirm: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return <Sheet label={`Stop ${table.name} without a bill`} onClose={onClose}>
+    <div>
+      <h2>Stop {table.name} without a bill?</h2>
+      <p className="cc-body">The {table.type} game ends now and no charge is recorded. You can't log games for it afterwards.</p>
+    </div>
+    <button className="cc-danger" disabled={busy} onClick={() => { setBusy(true); onConfirm(); }}>{busy ? 'Stopping…' : 'Stop table, no bill'}</button>
+    <button className="cc-outline" disabled={busy} onClick={onBack}>Go back and log games</button>
+  </Sheet>;
+}
+
+/** What a running table shows when tapped: live clock, bill it, or close it. */
+export function RunSheet({ table, durations, now, onClose, onLog, onStop }: {
+  table: BoardTable; durations: Record<string, number>; now: number; onClose: () => void; onLog: () => void; onStop: () => void;
+}) {
+  const clock = tableClock(table, durations, now);
+  const started = table.startedAt ? new Date(table.startedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+  const over = !!clock?.isOvertime;
+  return <Sheet label={`${table.name} running`} onClose={onClose}>
+    <div className="cc-row">
+      <div><h2>{table.name} · {table.type}</h2><div className="cc-sub">{rupees(sessionRate(table))} per game{started && ` · started ${started}`}</div></div>
+      <button className="cc-cancel" onClick={onClose}>Cancel</button>
+    </div>
+    {clock && <div className="cc-clock">
+      <div className="cc-clock-top"><span>{over ? 'Over time' : 'Time left'}</span><span>{Math.round(clock.duration / 60)} min game</span></div>
+      <div className={'cc-clock-time' + (over ? ' over' : '')}>{over ? '+' : ''}{formatTimer(clock.remaining)}</div>
+      <div className={'tb-bar' + (over ? ' over' : '')} aria-hidden><span style={{ width: `${over ? 100 : Math.round(clock.elapsedShare * 100)}%` }}/></div>
+    </div>}
+    <button className="cc-primary" onClick={onLog}>Log games and bill</button>
+    <button className="cc-outline" onClick={onStop}>Stop without a bill</button>
+  </Sheet>;
+}
