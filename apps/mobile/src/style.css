@@ -1,22 +1,23 @@
 /* Cue club console — mobile design layer.
    Shared components keep their Tailwind classes for the website; this file is the phone skin. */
 :root {
-  --font-dm-sans: 'DM Sans', 'Inter', Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-dm-sans: 'Inter', 'DM Sans', Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-jetbrains-mono: 'JetBrains Mono', 'Roboto Mono', ui-monospace, 'Courier New', monospace;
-  --felt: #0B4F3A; --felt-2: #0F6B4C; --felt-3: #07382A;
-  --accent: #16A47A; --accent-ink: #0A5C43; --accent-soft: #E3F6EE;
-  --ink: #14181B; --ink-2: #5B6168; --ink-3: #8B9097;
-  --line: #E6E4DE; --line-2: #F0EEE8;
-  --surface: #FFFFFF; --canvas: #F4F5F3;
-  --danger: #D64545; --danger-soft: #FDEDED; --danger-ink: #9B2C2C;
-  --amber: #B7791F; --amber-soft: #FBF1DC;
-  --r-card: 18px; --r-ctl: 14px; --r-sheet: 26px;
-  --shadow-1: 0 1px 2px rgb(17 24 28 / .05), 0 1px 1px rgb(17 24 28 / .03);
-  --shadow-2: 0 18px 38px -24px rgb(11 38 28 / .55);
-  --shadow-3: 0 -10px 40px -12px rgb(11 38 28 / .35);
-  --green: #16A47A; --textSecondary: #5B6168;
+  /* CueCloud dark palette (matches the approved mockups) */
+  --bg: #0A0A0A; --surface: #141414; --surface-2: #1E1E1E; --line: #2C2C2C; --line-2: #1E1E1E;
+  --felt: #0A0A0A; --felt-2: #141414; --felt-3: #0A0A0A;
+  --accent: #2FCB5E; --accent-ink: #7BE29A; --accent-soft: #123D22; --on-accent: #04210F;
+  --ink: #FFFFFF; --ink-2: #A0A0A0; --ink-3: #8A8A8A; --on-ink: #0A0A0A;
+  --canvas: #0A0A0A;
+  --danger: #F0846C; --danger-soft: #3A1F19; --danger-ink: #F5A08B;
+  --amber: #F2A24E; --amber-soft: #3A2A12;
+  --r-card: 16px; --r-ctl: 12px; --r-sheet: 24px;
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: 0 -12px 40px -12px rgb(0 0 0 / .8);
+  --green: #2FCB5E; --textSecondary: #A0A0A0;
   font-family: var(--font-dm-sans);
-  color-scheme: light;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); color: var(--ink); -webkit-font-smoothing: antialiased; }
@@ -33,12 +34,11 @@ input { caret-color: var(--accent); }
 .club-header {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
   padding: 14px 18px 18px; padding-top: max(14px, calc(env(safe-area-inset-top) + 8px));
-  background: radial-gradient(120% 160% at 0% 0%, var(--felt-2) 0%, var(--felt) 55%, var(--felt-3) 100%);
-  border-radius: 0 0 22px 22px; color: #fff; position: relative; overflow: hidden;
-  box-shadow: var(--shadow-2);
+  background: var(--bg); border-bottom: 1px solid var(--line);
+  color: var(--ink); position: relative; overflow: hidden;
 }
 .club-header::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .18;
+  content: none; position: absolute; inset: 0; pointer-events: none; opacity: .18;
   background: repeating-linear-gradient(135deg, rgb(255 255 255 / .22) 0 1px, transparent 1px 16px);
 }
 .club-header .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
@@ -54,7 +54,7 @@ input { caret-color: var(--accent); }
 }
 .club-header .brand-text { min-width: 0; }
 .club-header strong { display: block; font-size: 19px; font-weight: 600; letter-spacing: -.015em; line-height: 1.15; }
-.club-header p { margin: 2px 0 0; font-size: 12px; color: rgb(255 255 255 / .72); letter-spacing: .01em; }
+.club-header p { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); letter-spacing: .01em; }
 .club-header .header-side { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .staff-avatar {
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
@@ -63,8 +63,11 @@ input { caret-color: var(--accent); }
 }
 .demo-tag {
   padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .04em;
-  background: rgb(255 255 255 / .14); color: #EAF7F1; border: 1px solid rgb(255 255 255 / .22);
+  background: var(--accent-soft); color: var(--accent-ink); border: 1px solid #1F5A35;
 }
+
+/* Shared views use website Tailwind colours; on the phone a solid-ink button is white, so its label must be dark. */
+.bg-textPrimary.text-white { color: var(--on-ink); }
 
 /* ---------- Page frame ---------- */
 .club-content { max-width: 1100px; margin: auto; padding: 18px 16px calc(112px + env(safe-area-inset-bottom)); }
@@ -85,7 +88,7 @@ input { caret-color: var(--accent); }
 }
 .stat-value small { font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
 .stat-label { display: block; margin-top: 5px; font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); line-height: 1.3; }
-.stat-live { border-color: #CDEBE0; background: linear-gradient(180deg, var(--accent-soft), #fff 70%); }
+.stat-live { border-color: #1F5A35; background: linear-gradient(180deg, var(--accent-soft), var(--surface) 70%); }
 .stat-live .stat-value { color: var(--accent-ink); }
 .stat-live .stat-label::before {
   content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%;
@@ -93,7 +96,7 @@ input { caret-color: var(--accent); }
 }
 .attention-bar {
   display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 11px 13px;
-  background: var(--danger-soft); border: 1px solid #F6D6D6; border-radius: var(--r-ctl);
+  background: var(--danger-soft); border: 1px solid #5A2A22; border-radius: var(--r-ctl);
   color: var(--danger-ink); font-size: 13px; font-weight: 500; line-height: 1.4;
 }
 .attention-bar svg { flex-shrink: 0; }
@@ -111,8 +114,8 @@ input { caret-color: var(--accent); }
 .club-nav {
   position: fixed; z-index: 50; bottom: 0; left: 0; right: 0; display: flex; gap: 2px;
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-  background: rgb(255 255 255 / .92); backdrop-filter: blur(14px);
-  border-top: 1px solid var(--line); box-shadow: 0 -8px 24px -18px rgb(11 38 28 / .5);
+  background: rgb(20 20 20 / .96); backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line); 
 }
 .club-nav a {
   display: flex; flex: 1; min-width: 0; min-height: 54px; align-items: center; justify-content: center;
@@ -132,10 +135,10 @@ input { caret-color: var(--accent); }
   transition: box-shadow .2s ease-out, border-color .2s ease-out;
 }
 .club-content .table-card .tc-rail { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--line); }
-.club-content .table-card.tc-running { border-color: #CDEBE0; background: linear-gradient(180deg, #F3FBF8, #fff 58%); }
+.club-content .table-card.tc-running { border-color: #1F5A35; background: linear-gradient(180deg, #10241A, var(--surface) 58%); }
 .club-content .table-card.tc-running .tc-rail { background: linear-gradient(180deg, var(--accent), var(--accent-ink)); }
-.club-content .table-card.tc-overtime { border-color: #F3CFCF; background: linear-gradient(180deg, #FEF4F4, #fff 58%); animation: none; }
-.club-content .table-card.tc-overtime .tc-rail { background: linear-gradient(180deg, #E85C5C, var(--danger-ink)); animation: rail-pulse 1.4s ease-in-out infinite; }
+.club-content .table-card.tc-overtime { border-color: #5A2A22; background: linear-gradient(180deg, #2A1612, var(--surface) 58%); animation: none; }
+.club-content .table-card.tc-overtime .tc-rail { background: linear-gradient(180deg, #F0846C, var(--danger-ink)); animation: rail-pulse 1.4s ease-in-out infinite; }
 .club-content .table-card .tc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0; }
 .club-content .table-card .tc-id { min-width: 0; }
 .club-content .table-card .tc-name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; color: var(--ink); }
@@ -162,8 +165,8 @@ input { caret-color: var(--accent); }
 .club-content .table-card .tc-caption { margin: 2px 0 0; font-size: 12px; color: var(--ink-3); }
 .club-content .table-card .tc-ready .tc-caption { margin: 0; font-size: 13px; color: var(--ink-2); }
 .club-content .table-card .tc-bar { margin-top: 10px; height: 6px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
-.club-content .table-card .tc-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #2FC496); transition: width 1s linear; }
-.club-content .table-card.tc-overtime .tc-bar span { background: linear-gradient(90deg, #E85C5C, var(--danger)); }
+.club-content .table-card .tc-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #2FCB5E); transition: width 1s linear; }
+.club-content .table-card.tc-overtime .tc-bar span { background: linear-gradient(90deg, #F0846C, var(--danger)); }
 .club-content .table-card .tc-stats { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .club-content .table-card .tc-stats span {
   margin: 0; font-size: 12px; font-weight: 500; color: var(--ink-2);
@@ -182,11 +185,11 @@ input { caret-color: var(--accent); }
 .club-content .table-card .tc-actions > button svg { width: 17px; height: 17px; }
 .club-content .table-card .tc-actions > button:active { transform: scale(.975); }
 .club-content .table-card .tc-actions > button.tc-btn-start {
-  background: linear-gradient(180deg, #1BB487, var(--accent)); color: #fff; border-color: transparent;
-  box-shadow: 0 10px 22px -14px rgb(11 92 67 / .95);
+  background: var(--accent); color: var(--on-accent); border-color: transparent;
+  
 }
-.club-content .table-card .tc-actions > button.tc-btn-log { background: var(--ink); color: #fff; border-color: transparent; }
-.club-content .table-card.tc-overtime .tc-actions > button.tc-btn-log { background: linear-gradient(180deg, #1BB487, var(--accent)); color: #fff; }
+.club-content .table-card .tc-actions > button.tc-btn-log { background: var(--ink); color: var(--on-ink); border-color: transparent; }
+.club-content .table-card.tc-overtime .tc-actions > button.tc-btn-log { background: var(--accent); color: var(--on-accent); }
 .club-content .table-card .tc-actions > button.tc-btn-ghost {
   background: transparent; color: var(--ink-3); border: 1px solid var(--line);
   min-height: 44px; font-size: 13.5px; font-weight: 500;
@@ -196,7 +199,7 @@ input { caret-color: var(--accent); }
 /* ---------- Empty state ---------- */
 .empty-state {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
-  padding: 34px 22px; background: var(--surface); border: 1px dashed #D8D5CC; border-radius: var(--r-card);
+  padding: 34px 22px; background: var(--surface); border: 1px dashed var(--line); border-radius: var(--r-card);
 }
 .empty-mark {
   width: 54px; height: 54px; border-radius: 50%; margin-bottom: 6px;
@@ -207,18 +210,18 @@ input { caret-color: var(--accent); }
 .empty-state p { margin: 0; font-size: 14px; color: var(--ink-2); max-width: 36ch; line-height: 1.5; }
 .empty-cta {
   margin-top: 12px; display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px;
-  border-radius: var(--r-ctl); background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; text-decoration: none;
+  border-radius: var(--r-ctl); background: var(--ink); color: var(--on-ink); font-size: 15px; font-weight: 600; text-decoration: none;
 }
 
 /* ---------- Toast ---------- */
 .club-toast {
   position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 300; display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 32px);
-  padding: 12px 16px; border-radius: var(--r-ctl); background: var(--ink); color: #fff;
+  padding: 12px 16px; border-radius: var(--r-ctl); background: var(--ink); color: var(--on-ink);
   font-size: 14px; font-weight: 500; box-shadow: 0 16px 34px -18px rgb(0 0 0 / .85);
   animation: toast-in .22s cubic-bezier(.2,.9,.3,1.2);
 }
-.club-toast svg { color: #4ADEA9; flex-shrink: 0; }
+.club-toast svg { color: #2FCB5E; flex-shrink: 0; }
 
 /* ---------- Sheets (start, log, confirm) ---------- */
 .club-dialog {
@@ -253,7 +256,7 @@ input { caret-color: var(--accent); }
 .club-dialog .dlg-option.bg-greenLight > div:last-child { color: var(--accent-ink); }
 .club-dialog .dlg-primary {
   min-height: 54px; border-radius: var(--r-ctl); font-size: 16px; font-weight: 600; margin: 0;
-  background: var(--ink); color: #fff; border: 0; width: 100%;
+  background: var(--ink); color: var(--on-ink); border: 0; width: 100%;
 }
 .club-dialog .dlg-primary:active { transform: scale(.985); }
 .club-dialog .dlg-secondary {
@@ -364,7 +367,7 @@ input { caret-color: var(--accent); }
 }
 .operations-panel button { margin: 4px 6px 4px 0; }
 .staff-panel button.staff-primary, .operations-panel button.staff-primary {
-  background: var(--ink); color: #fff; border-color: var(--ink); min-height: 52px;
+  background: var(--ink); color: var(--on-ink); border-color: var(--ink); min-height: 52px;
 }
 .staff-session { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .staff-session strong { margin-right: 10px; font-weight: 600; overflow-wrap: anywhere; }
@@ -401,7 +404,7 @@ input { caret-color: var(--accent); }
 .account-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 4px 16px 12px; box-shadow: var(--shadow-1); }
 .account-card .staff-session { border-bottom: 1px solid var(--line-2); }
 .staff-panel p.pro-note { font-size: 13.5px; color: var(--ink-2); margin-top: 12px; }
-.report-actions button.share-report { background: #128C4B; border-color: #128C4B; color: #fff; }
+.report-actions button.share-report { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .owner-server summary { color: var(--ink-3); font-size: 13px; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .staff-panel.signup-panel p.signup-notice {
   color: var(--accent-ink); background: var(--accent-soft); border-radius: var(--r-ctl); padding: 10px 14px; margin: 0; font-weight: 500;
