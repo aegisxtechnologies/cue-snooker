@@ -51,15 +51,16 @@ Paths: `mobile/` = `apps/mobile/src/`, `club/` = `src/components/club/` (shared 
 | 34 | Export done | ExportDone | Toast in `ReportsScreen` | DONE (browser) | `saveCsv(name, content)`, new `shareSavedCsv` | Evidence `34-exportdone-*`. Native change made (CueNative.java: `saveCsv` also returns the saved file URI, new `shareCsv` opens the Android share sheet for only that file); not yet exercised on a device. Earlier note: Mockup toast has a "Share" button. `saveCsv` only returns saved true/false and no file link, so **Share for the CSV cannot work without a native Java change** (CueNative.java). Toast "Saved <name>" works. Mockup file name `cuecloud-7-13-dec.csv` is allowed by the native name check. |
 | 35 | Report details | ReportDetails | New `ReportDetails` screen in mobile/ | DONE (browser) | `accountingReport(...).rows`, `movements` (existing) | Evidence `35-reportdetails-*`. Ledger shows newest first, capped at the latest 200 entries (CSV has all). Reasons show as typed (mockup sample is lower case). "By game type" totals are summed in the UI from the report rows. |
 
-## Questions for you before I build
+## Final audit
 
-1. **#3 starter tables.** OK to create two starter tables once, after the first sign-in on a club with no tables, using the existing `saveSettings`?
-2. **#12 address.** Build Club profile with name and city only (address left out), or allow a field added to the account record (touches the store)?
-3. **#20 change password and #30 forgot password.** Leave both BLOCKED (and hide the entry points), or build them? They need new Supabase calls and a non-production project to test.
-4. **#32 WhatsApp text.** Preview the real text, or a phone-only text matching the mockup?
-5. **#34 CSV Share.** Skip the Share button, or allow a small change to the native Android code?
-6. **#11/#19 Pro teaser.** Keep the non-linking "Coming soon" card, or remove it?
-7. **#27 Register.** OK to drop City, Phone and Confirm password from the phone form?
+- **34 of 34** in-scope screens are built and checked in headless Chrome at 390x844. Nothing is BLOCKED. #21 (Pro plan) is out of scope by your instruction.
+- **Independent re-check of 5 random screens** (picked with a random draw: #10 Reports, #12 Club profile, #17 Rates, #18 Durations, #34 Export done). Fresh captures in `design/port-evidence/recheck-*`, taken without reusing earlier output. All five still match their mockups apart from the known font fallback and sample data; text contrast >= 4.5:1 on all (Reports, Club profile, Rates, Durations measured again); no button under 48dp on Reports (including the share sheet). No new differences found.
+- **Only checked against mocked Supabase responses:** #2, #27, #28, #29 (sign-up, code, sign-in errors), #20 (change password), #30 (forgot password). No real account was created, changed or emailed.
+- **#30 needs a Supabase setting before it works for real:** the "Reset password" email template must include the `{{ .Token }}` code. Not changed (production project).
+- **Real Capacitor build on Cue_Free:** installs and starts; the sign-in, register and "enter your details" screens render and the empty-submit message shows. **Everything behind sign-in is still unwalked on the phone** because it needs you to sign in (no passwords in chat).
+- **Not exercised on a device:** CSV Share (native change in `CueNative.java`), real-finger drag-reorder on Tables, the first-run seeding with a real account, and the real WhatsApp hand-off.
+- **Known behaviour to be aware of:** a brief empty-board flash may show for a moment right after the first sign-in while the two starter tables are saved; an account that is signed in but whose email is still unconfirmed gets a text message ("Confirm your email with the code we sent") but no button to re-enter a code.
+- **Removed:** the unused `PaymentsPanel.tsx` (nothing imported it) and `FreeAccountCard`. The old `SignUpPanel.tsx` stays because paired phones still use it.
 
 ## Notes on differences
 
