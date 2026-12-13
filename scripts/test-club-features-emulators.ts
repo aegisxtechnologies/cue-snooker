@@ -33,6 +33,8 @@ async function card(d:any,text:string){
  await d.nav('tables');
  const clicked=await d.evaluate('(()=>{const card=[...document.querySelectorAll(".table-grid>div")].find(e=>e.innerText.includes('+JSON.stringify(fixture.marker)+'));const button=card&&[...card.querySelectorAll("button")].find(e=>e.innerText.trim()==='+JSON.stringify(text)+');if(!button||button.disabled)return false;button.click();return true;})()');
  assert.ok(clicked,'Table action unavailable: '+text);await pause(250);
+ // Stop actions only open the confirmation sheet; confirm it so the session actually ends.
+ if(text.startsWith('Stop')){await d.click('Stop without a bill');await d.wait(async()=>!(await d.text()).includes('Keep the timer running'),10000);}
 }
 async function start(d:any){await card(d,'Start');await d.evaluate('[...document.querySelectorAll("dialog button")].find(b=>b.innerText.startsWith("6 Ball")).click()');await pause(150);await d.click('Start timer');await d.wait(async()=>(await d.checkpoint()).state.sessions.some((s:any)=>s.tableId===fixture.tableId));}
 async function entry(d:any,action:string,value:number,label:string){

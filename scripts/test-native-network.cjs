@@ -28,7 +28,7 @@ async function main(){
   await d.wait(async()=>{await d.sync();return (await d.status()).summary.includes('Connected');},45000);
  }
  if((await b.checkpoint()).state.sessions.length){
-  await b.nav('tables');await b.click((await b.text()).includes('Stop without logging')?'Stop without logging':'Stop');await b.sync();await a.sync();
+  await b.nav('tables');await b.stop((await b.text()).includes('Stop without logging')?'Stop without logging':'Stop');await b.sync();await a.sync();
  }
  const before=await b.checkpoint();
  assert.equal(before.state.tables[0].ownerDeviceId,before.deviceId);assert.equal(before.state.sessions.length,0);
@@ -45,7 +45,7 @@ async function main(){
  await start(b);const started=await b.checkpoint();assert.equal(started.pending.length,1);
  b=await reopen(b,9224);await b.nav('tables');let restored=await b.checkpoint();
  assert.equal(restored.state.sessions[0].id,started.state.sessions[0].id);assert.equal(restored.pending.length,1);
- await b.click('Stop');assert.equal((await b.checkpoint()).pending.length,2);
+ await b.stop();await b.wait(async()=>(await b.checkpoint()).pending.length===2);
  const reconnect=Date.now();await airplane(a,false);await airplane(b,false);
  for(const d of [a,b])await d.wait(async()=>{const c=await d.checkpoint();return (await d.status()).summary.includes('Connected')&&c.pending.length===0;},45000);
  await a.wait(async()=>JSON.stringify((await a.checkpoint()).state)===JSON.stringify((await b.checkpoint()).state),45000);

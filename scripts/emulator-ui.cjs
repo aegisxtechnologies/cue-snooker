@@ -37,13 +37,15 @@ async function connect(serial,port,options={}){
  const text=()=>evaluate('document.body?.innerText || ""');
  async function wait(test,timeout=30000){const until=Date.now()+timeout;do{const value=await test();if(value)return value;await pause(250);}while(Date.now()<until);throw Error('UI condition timed out on '+serial);}
  async function click(label){const found=await evaluate('(()=>{const b=[...document.querySelectorAll("button")].find(e=>e.innerText.trim()==='+JSON.stringify(label)+');if(!b||b.disabled)return false;b.click();return true;})()');if(!found)throw Error('Button unavailable: '+label+' on '+serial);await pause(250);}
+ // Stopping asks for confirmation in a sheet; the card button only opens it. The sheet closes once the stop is stored.
+ async function stop(label='Stop'){await click(label);await click('Stop without a bill');await wait(async()=>!(await text()).includes('Keep the timer running'),10000);}
  async function input(label,value){await evaluate('(()=>{const e=document.querySelector('+JSON.stringify('[aria-label="'+label+'"]')+');if(!e)throw Error("Input missing");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));})()');await pause(150);}
  async function nav(route){await evaluate('location.hash='+JSON.stringify('/'+route));await pause(350);}
  async function status(){return evaluate('(()=>{const s=document.querySelector("main>details");return {summary:s?.querySelector("summary")?.innerText,text:s?.querySelector("p")?.innerText,error:s?.querySelector("[role=status]")?.innerText};})()');}
  async function open(){await evaluate('document.querySelector("main>details").open=true');}
  async function sync(){await open();await click('Sync now');await wait(async()=>!await evaluate('[...document.querySelectorAll("button")].find(b=>b.innerText==="Sync now")?.disabled'));return status();}
  async function checkpoint(){return evaluate('(async()=>{const r=await Capacitor.Plugins.CapacitorSQLite.query({database:"cue_club_v1",statement:"SELECT value FROM cue_checkpoint WHERE id=1",values:[]});const c=JSON.parse(r.values[0].value);return {deviceId:c.deviceId,clubId:c.clubId,revision:c.revision,state:c.state,pending:c.pending,error:c.error,archives:c.archives.length};})()');}
- return {serial,send,evaluate,text,wait,click,input,nav,status,open,sync,checkpoint,dialogs,close:()=>ws.close()};
+ return {serial,send,evaluate,text,wait,click,stop,input,nav,status,open,sync,checkpoint,dialogs,close:()=>ws.close()};
 }
 async function control(route,body){const r=await fetch('http://127.0.0.1:3444/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});if(!r.ok)throw Error('Test control '+r.status);return r.json();}
 module.exports={connect,pause,shell,control};

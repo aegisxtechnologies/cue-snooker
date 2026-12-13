@@ -52,13 +52,13 @@ async function main(){
   const conflict=await b.checkpoint();assert.match(conflict.error,/Conflict/);assert.equal(conflict.pending.length,1);assert.equal(conflict.state.sessions[0].gameType,'10 Ball');
   const reports=await control('report');assert.equal(reports[0].state.sessions.length,1);
   await adopt(b);assert.deepEqual((await a.checkpoint()).state.sessions,(await b.checkpoint()).state.sessions);assert.ok((await b.checkpoint()).archives>=2);
-  await a.nav('tables');await a.click('Stop');await a.sync();await b.sync();
+  await a.nav('tables');await a.stop();await a.sync();await b.sync();
   console.log('PASS: competing starts accept one canonical session; loser retains its change; archive-and-adopt resolves without double counting.');
   console.log(JSON.stringify({revision:(await a.checkpoint()).revision,revenue:revenue(await a.checkpoint()),logs:(await a.checkpoint()).state.logs.length}));
  }else if(mode==='offline'){
   await a.sync();await b.sync();
   // A failed harness run can leave its test session active; stop it through the UI before retrying.
-  if((await a.checkpoint()).state.sessions.length){await a.nav('tables');await a.click('Stop');await a.sync();await b.sync();}
+  if((await a.checkpoint()).state.sessions.length){await a.nav('tables');await a.stop();await a.sync();await b.sync();}
   const base=await a.checkpoint(),bid=(await b.checkpoint()).deviceId;
   assert.equal(base.state.sessions.length,0);assert.equal(base.state.tables[0].ownerDeviceId,base.deviceId);
   await offline(a,true);await offline(b,true);await a.sync();await b.sync();
@@ -69,7 +69,7 @@ async function main(){
   assert.equal(queued.pending.length,1);assert.equal(queued.state.sessions[0].id,sid);assert.equal(queued.state.sessions[0].startedAt,startedAt);assert.ok(Date.now()-Date.parse(startedAt)>5000);
   console.log('PASS: offline owner starts; non-owner is rejected; active session and outbox survive force-stop/reopen with original timestamp.');
   await offline(a,false);await offline(b,false);await a.sync();await b.sync();assert.deepEqual((await a.checkpoint()).state.sessions,(await b.checkpoint()).state.sessions);
-  await a.click('Stop');await a.sync();await b.sync();
+  await a.stop();await a.sync();await b.sync();
   await a.open();await a.evaluate('(()=>{const s=document.querySelector("[aria-label=\\"Table to hand over\\"]");s.value=s.options[1].value;s.dispatchEvent(new Event("change",{bubbles:true}));})()');await a.input('Receiving device ID',bid);await a.click('Hand over idle table');
   await a.wait(async()=>(await a.checkpoint()).state.tables[0].ownerDeviceId===bid);await b.sync();assert.equal((await b.checkpoint()).state.tables[0].ownerDeviceId,bid);
   await offline(a,true);await offline(b,true);await a.sync();await b.sync();
@@ -87,7 +87,7 @@ async function main(){
   shell(b.serial,'shell','am','start','-n','com.aegisx.cue.dev/.MainActivity');await pause(1500);
   const resumed=(await b.checkpoint()).state.sessions[0];assert.equal(resumed.id,original.id);assert.equal(resumed.startedAt,original.startedAt);
   assert.ok(Date.now()-Date.parse(resumed.startedAt)>6000);await b.nav('tables');
-  assert.ok((await b.text()).includes('remaining'));await b.click('Stop');await b.sync();await a.sync();
+  assert.ok((await b.text()).includes('remaining'));await b.stop();await b.sync();await a.sync();
   assert.equal((await a.checkpoint()).state.sessions.length,0);console.log('PASS: native Home/background/resume preserves session identity and elapsed time; Stop synchronizes to A.');
  }else if(mode==='reset-revocation'){
   const checkpoint=await b.checkpoint(),report=await control('report');

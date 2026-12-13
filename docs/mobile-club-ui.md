@@ -4,6 +4,8 @@
 
 **Later update:** Android now uses persistent SQLite and has device-sync infrastructure. See [current implementation and development setup](device-sync-development.md). The memory-only descriptions and reset results below are the historical UI milestone, retained as test evidence.
 
+**Visual refresh — 13 December 2026:** see [Phone UI refresh](#phone-ui-refresh--13-december-2026) at the end of this document. Behaviour, data flow and text labels are unchanged except where listed there.
+
 ## Scope and architecture
 
 The Android frontend now composes the existing CueCloud designs rather than the single-table timer sandbox. Capacitor continues to embed a Vite/React build. The Next.js routes, database, authentication, API routes and desktop shell remain in place.
@@ -64,3 +66,36 @@ Work remains local on cue-v2; existing IDE folders were preserved. Nothing was c
 
 
 The first new UI APK displayed a blank WebView. Vite needed an explicit automatic JSX transform for shared TSX outside the mobile directory. The CSP also needs inline styles for existing Recharts geometry; scripts remain restricted to self. This configuration was corrected before final validation.
+
+## Phone UI refresh — 13 December 2026
+
+Presentation-only pass over the Android shell so the board reads as a club product rather than a form. No repository, sync, accounting, staff or routing behaviour changed, and every label the emulator tests assert on is unchanged.
+
+### What changed
+
+| Area | Change |
+| --- | --- |
+| `apps/mobile/src/style.css` | Rewritten as a design layer: felt-green gradient app bar with a cue-ball mark, tokenised colour/radius/elevation scale, card and sheet styling, bottom-nav pill, animations, and the existing phone layout fixes carried over |
+| `apps/mobile/src/main.tsx` | Live summary strip (running / games today / sales today), overtime attention bar, success toasts after start, log and stop, vibration feedback on primary taps, staff initials in the header, a styled empty state, and a confirmation sheet that replaces the browser `confirm()` on Stop |
+| `src/components/club/TableCardView.tsx` | Status rail element, compact idle layout (the big em dash is gone; `aria-label="No active session"` is retained for screen readers), “ends HH:MM” on running frames, `tc-btn*` class hooks for the mobile skin, and plural-correct “1 game today” |
+
+Dialogs are bottom sheets on phones and stay centred cards from 600px up. Timer, money and count figures use tabular sans figures; the earlier monospace stack fell back to Courier on devices with no bundled font. Card actions are now one solid primary with a quiet ghost secondary. The Settings duration control is pinned to 124px so the unit picker no longer clips at the right edge.
+
+### Validation
+
+Pixel_6 AVD, API 36, emulator-5554.
+
+| Check | Actual result |
+| --- | --- |
+| `pnpm typecheck` (website) and `apps/mobile` `tsc --noEmit` | Both passed |
+| `pnpm test` | 26 passed, 0 failed, including the Android UI import-boundary test |
+| Mobile Vite production build and `cap copy android` | Passed |
+| Debug APK install and launch | Passed; staff sign-in screen rendered with the new app bar, SQLite opened, no app JavaScript errors in logcat |
+| Idle board, start sheet, running card, log sheet, stop sheet, overtime | Each inspected on device; start/log/stop toasts appeared and the summary strip tracked 1/4 running, 1 game, PKR 120 |
+| Overtime state | With 6 Ball temporarily set to 1 minute, the card turned red with `+00:05`, and the attention bar read “VIP Table is in overtime — log the games to bill it” |
+
+Untested: physical devices, landscape and tablet widths, TalkBack, dark mode, and the website’s own rendering of the edited shared card (only its TypeScript was checked).
+
+### Previewing the UI without the durable database
+
+The installed app requires staff sign-in on a provisioned device, so iteration used the Vite dev server in the emulator’s Chrome, where `Capacitor.getPlatform()` is not `android` and the in-memory demo repository runs. Serve it through `adb reverse tcp:5173 tcp:5173` and open `http://localhost:5173`, not `http://10.0.2.2:5173`: the demo repository calls `crypto.randomUUID`, which Chrome only exposes in a secure context, and `localhost` qualifies while `10.0.2.2` does not. Over `10.0.2.2` every start fails with “Error starting session.”
