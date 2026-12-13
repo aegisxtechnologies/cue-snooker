@@ -1,4 +1,5 @@
 import AccountSecurity from './AccountSecurity';
+import SignUpPanel from './SignUpPanel';
 import { useEffect,useState,type FormEvent } from 'react';
 import type { DurableClubRepository } from './durable-club';
 import { mayManageStaff,type StaffRole } from '../../../src/core/staff-access';
@@ -8,11 +9,14 @@ export default function StaffPanel({repository,manage=false}:{repository:Durable
  const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[failed,setFailed]=useState(false);
  const [members,setMembers]=useState<Member[]>([]),[loaded,setLoaded]=useState(false),[selected,setSelected]=useState('');
  const [name,setName]=useState(''),[newUsername,setNewUsername]=useState(''),[newPassword,setNewPassword]=useState(''),[role,setRole]=useState<StaffRole>('staff'),[disabled,setDisabled]=useState(false);
+ const [signingUp,setSigningUp]=useState(false);
  useEffect(()=>{setMembers([]);setLoaded(false);setSelected('');setMessage('');},[user?.id]);
+ const newClub=<p className="signup-switch">New club? <button type="button" className="link-button" onClick={()=>setSigningUp(true)}>Create an account</button></p>;
+ if(!user&&signingUp)return <SignUpPanel onBack={()=>setSigningUp(false)}/>;
  const act=async(fn:()=>Promise<unknown>,done='')=>{setBusy(true);setMessage('');setFailed(false);try{await fn();setMessage(done);}catch(error){setFailed(true);setMessage(error instanceof Error?error.message:'Request failed. Try again.');}finally{setBusy(false);setPassword('');setNewPassword('');}};
  const load=async()=>{setMembers(await repository.listStaff());setLoaded(true);};
  const pick=(id:string)=>{setSelected(id);const member=members.find(m=>m.id===id);setName(member?.name??'');setNewUsername(member?.username??'');setRole((member?.role as StaffRole)??'staff');setDisabled(member?.disabled??false);setNewPassword('');setMessage('');};
- if(!status.staffRequired)return <section className="staff-panel"><p className="text-textSecondary">Staff access isn’t configured for this club yet.</p></section>;
+ if(!status.staffRequired)return <section className="staff-panel"><p className="text-textSecondary">Staff access isn’t configured for this club yet.</p>{newClub}</section>;
  if(!user)return <section className="staff-panel staff-signin" aria-label="Staff sign-in">
   <p>Use the staff account your owner created. Connect for sign-in; an existing session can continue permitted work offline for up to 12 hours.</p>
   <details><summary>Forgot your password?</summary><p>Ask an Owner to reset Staff or Manager access. If all Owners are locked out, the deployment administrator can verify the club and reset an Owner account. There is no automatic email recovery.</p></details>
@@ -25,6 +29,7 @@ export default function StaffPanel({repository,manage=false}:{repository:Durable
   {!status.paired&&<p>Pair this device with your club before signing in.</p>}
   {status.pending>0&&<p>{status.pending} saved changes are waiting. Signing in won’t remove them.</p>}
   {message&&<p role="alert" className="text-redDark">{message}</p>}
+  {newClub}
  </section>;
  return <section className="staff-panel" aria-label="Staff access">
   <div className="staff-session"><div><strong>{user.name}</strong><span className="demo-tag">{user.role}</span><p>Session until {new Date(status.staffExpiresAt!).toLocaleString()}</p></div><button disabled={busy} onClick={()=>void act(()=>repository.signOut())}>Sign out</button></div>
