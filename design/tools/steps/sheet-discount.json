@@ -1,0 +1,6 @@
+[
+  { "clickSel": ".bill-act:nth-child(3)" },
+  { "type": ["Discount amount", "50"] },
+  { "type": ["Reason", "Regular customer"] },
+  { "wait": 300 }
+]

@@ -1,0 +1,6 @@
+[
+  { "clickSel": ".bill-act:nth-child(4)" },
+  { "clickSel": "[aria-label='Fewer games']" },
+  { "type": ["Reason", "Miscounted games"] },
+  { "wait": 300 }
+]

@@ -1,0 +1,4 @@
+[
+  { "clickSel": ".tb-card:not(.tb-run):not(.tb-over)" },
+  { "wait": 500 }
+]

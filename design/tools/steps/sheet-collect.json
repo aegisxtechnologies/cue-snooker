@@ -1,0 +1,5 @@
+[
+  { "clickSel": ".bill-act:nth-child(1)" },
+  { "type": ["Reason", "Customer paid later"] },
+  { "wait": 300 }
+]

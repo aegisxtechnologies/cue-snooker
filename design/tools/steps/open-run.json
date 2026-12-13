@@ -1,0 +1,4 @@
+[
+  { "clickSel": ".tb-card.tb-run" },
+  { "wait": 500 }
+]

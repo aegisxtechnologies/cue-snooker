@@ -1,0 +1,5 @@
+[
+  { "clickSel": ".bill-act:nth-child(2)" },
+  { "type": ["Reason", "Game ended early"] },
+  { "wait": 300 }
+]

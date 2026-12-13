@@ -1,0 +1,4 @@
+[
+  { "clickSel": ".tb-alert" },
+  { "wait": 500 }
+]

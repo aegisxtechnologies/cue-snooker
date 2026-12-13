@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconCircleCheck } from '@tabler/icons-react';
 import AccountingView from './AccountingView';
-import PaymentsPanel from './PaymentsPanel';
+import { BillScreen, HistoryScreen } from './Bills';
 import { bill,clubDay } from '../../../src/core/accounting';
 import { nativeSecrets,saveCsv } from './secure-secrets';
-import LogView from '../../../src/components/club/LogView';
 import SettingsView from '../../../src/components/club/SettingsView';
 import TableBoard from './TableBoard';
 import { LogSheet, RunSheet, StartSheet, StopSheet } from './TableSheets';
@@ -47,7 +46,6 @@ function App() {
   const [startId, setStartId] = useState<string | null>(null);
   const [logId, setLogId] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [billId,setBillId]=useState('');
   const [stopId, setStopId] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -91,12 +89,15 @@ function App() {
   const locked=!!access?.staffRequired&&!access.currentStaff;
   const role=access?.currentStaff?.role??'owner';
   const visibleNavigation=navigation.filter(item=>item.path==='/settings'?mayConfigureClub(role):item.path==='/reports'?mayViewReports(role):true);
-  const screenPath=visibleNavigation.some(item=>item.path===path)||(path===dashboardRoute.path&&mayViewReports(role))?path:'/tables';
+  // "/log/bill/<id>" is the History tab with a detail screen open on top of it.
+  const section='/'+(path.split('/')[1]||'tables'), sub=path.split('/').slice(2).filter(Boolean);
+  const screenPath=visibleNavigation.some(item=>item.path===section)||(section===dashboardRoute.path&&mayViewReports(role))?section:'/tables';
   const title = locked?'Staff sign-in':[...navigation,dashboardRoute].find(n => n.path === screenPath)?.name || 'Tables';
   useEffect(()=>{setStartId(null);setLogId(null);setRunId(null);setError('');setStopId(null);},[access?.currentStaff?.id,locked]);
   const board = screenPath === '/tables' && !locked;
+  const ported = (board || screenPath === '/log') && !locked;
   // One shared tick keeps the live summary honest while the board is open; cards keep their own timers.
-  useEffect(() => { if (!board) return; const id = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [board]);
+  useEffect(() => { if (!ported) return; const id = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [ported]);
   const today = clubDay(now);
   const todayBills = data.logs.filter(l => clubDay(l.timestamp) === today).map(l => bill(l, data.ledger));
   const todayGames = todayBills.reduce((total, b) => total + b.games, 0);
@@ -115,22 +116,24 @@ function App() {
   };
   if (free && !account) return <FreeWelcome repository={durable!}/>;
   // The approved Live tables mockup has no brand bar. Paired (non-Free) devices keep it for the staff avatar.
-  const hideHeader = board && free;
+  const hideHeader = ported && free;
   return <div className="club-app">
     {!hideHeader && <header className="club-header">
       <div className="brand"><span className="brand-mark" aria-hidden/><div className="brand-text"><strong>CueCloud</strong><p>{clubLabel}</p></div></div>
       <div className="header-side">{staffName && <span className="staff-avatar" title={'Signed in as ' + staffName}>{initials(staffName)}</span>}<span className="demo-tag">{free ? 'Free' : 'Cue DEV'}</span></div>
     </header>}
-    {!locked&&<nav aria-label="Club navigation" className="club-nav">{visibleNavigation.map(item => <a key={item.path} href={'#' + item.path} aria-current={screenPath === item.path ? 'page' : undefined}><span className="nav-pill"><item.icon/></span><span>{item.name}</span></a>)}</nav>}
-    <main className={'club-content' + (board ? ' on-board' : '')}>
-      {!board && <div className="screen-title"><h1>{title}</h1><time>{new Date(now).toLocaleDateString('en-PK', { day: 'numeric', month: 'short' })}</time></div>}
+    {!locked&&!(ported&&sub.length)&&<nav aria-label="Club navigation" className="club-nav">{visibleNavigation.map(item => <a key={item.path} href={'#' + item.path} aria-current={screenPath === item.path ? 'page' : undefined}><span className="nav-pill"><item.icon/></span><span>{item.name}</span></a>)}</nav>}
+    <main className={'club-content' + (ported ? ' on-board' : '')}>
+      {!ported && <div className="screen-title"><h1>{title}</h1><time>{new Date(now).toLocaleDateString('en-PK', { day: 'numeric', month: 'short' })}</time></div>}
       {!free&&!locked&&!access?.staffRequired&&<details className="demo-notice"><summary>{durable ? 'Saved on this device' : 'Browser preview'}</summary><p>{durable ? 'Local SQLite storage · Data survives closing the app. Cloud sharing requires device registration and pairing. Only designated devices can manage tables offline. Staff access is a development feature; billing is not implemented.' : 'Browser preview · temporary demo data resets on reload.'}</p></details>}
       {durable && !free && <SyncPanel repository={durable}/ >}
       {durable && !free && <StaffPanel repository={durable} manage={!locked&&screenPath==='/settings'}/>}
       {durable && free && screenPath === '/settings' && <FreeAccountCard repository={durable}/>}
       {!locked&&error && <p role="alert" className="text-redDark mb-3">{error}</p>}
       {locked?null:screenPath === '/dashboard' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} pending={access?.pending} onShare={shareReport} clubName={clubLabel}/> :
-       screenPath === '/log' ? <><LogView initialTables={data.tables} initialLogs={data.logs.map(l=>({...l,gamesCount:bill(l,data.ledger).games,cashAmount:bill(l,data.ledger).sales}))} onRefresh={refresh} accounting onManage={id=>{setBillId(id);requestAnimationFrame(()=>document.querySelector('[aria-label="Bill payments"]')?.scrollIntoView());}} demo/><PaymentsPanel repository={repository} data={data} canAdjust={mayConfigureClub(role)} selected={billId} onSelect={setBillId} onSaved={refresh}/></> :
+       screenPath === '/log' ? (sub[0] === 'bill' && sub[1]
+         ? <BillScreen data={data} logId={sub[1]} canAdjust={mayConfigureClub(role)} repository={repository} now={now} onBack={() => navigate('/log')} onSaved={refresh} onToast={announce}/>
+         : <HistoryScreen data={data} now={now} onOpenBill={id => navigate('/log/bill/' + id)} onGoTables={() => navigate('/tables')}/>) :
        screenPath === '/reports' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} reports pending={access?.pending} onShare={shareReport} clubName={clubLabel}/> :
        screenPath === '/settings' ? <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/> :
        <TableBoard tables={tables} durations={data.durations} now={now} offlineNote={!access?.paired} canConfigure={mayConfigureClub(role)}

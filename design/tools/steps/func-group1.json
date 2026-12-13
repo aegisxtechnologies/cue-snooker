@@ -1,0 +1,17 @@
+[
+  { "clickSel": ".tb-card:not(.tb-run):not(.tb-over)" },
+  { "click": "Start Full Frame" },
+  { "wait": 600 },
+  { "log": "({ afterStart: __repo.state.sessions.map(s => s.tableId + ':' + s.gameType) })" },
+  { "clickSel": ".tb-alert" },
+  { "clickSel": "[aria-label='More games']" },
+  { "click": "Pay later" },
+  { "click": "Log games and bill" },
+  { "wait": 600 },
+  { "log": "({ afterLog: __repo.state.logs.slice(0,1).map(l => ({ table: l.tableName, games: l.gamesCount, cash: l.cashAmount, initialPaid: l.initialPaid })), sessions: __repo.state.sessions.map(s => s.tableId) })" },
+  { "clickSel": ".tb-card.tb-run" },
+  { "click": "Stop without a bill" },
+  { "click": "Stop table, no bill" },
+  { "wait": 600 },
+  { "log": "({ afterStop: __repo.state.sessions.map(s => s.tableId), logCount: __repo.state.logs.length })" }
+]

@@ -7,19 +7,19 @@ import { rupees, sessionRate, tableClock, type BoardTable } from './TableBoard';
 const MAX_GAMES = 99;
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error && cause.message ? cause.message : fallback;
 
-function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   return <DialogFrame title={label} onClose={onClose}><div className="cc-sheet"><span className="cc-handle" aria-hidden/>{children}</div></DialogFrame>;
 }
 const Play = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>;
-const Minus = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>;
-const Plus = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>;
+export const Minus = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>;
+export const Plus = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>;
 
 /** Start a table: pick a game type, the timer starts at once. */
 export function StartSheet({ table, durations, start, onClose }: {
   table: BoardTable; durations: Record<string, number>;
   start: (tableId: string, gameType: GameType) => Promise<unknown>; onClose: (started?: boolean) => void;
 }) {
-  const [picked, setPicked] = useState<GameType>(GAME_TYPES[0]);
+  const [picked, setPicked] = useState<GameType>(GAME_TYPES.includes('Full Frame' as GameType) ? 'Full Frame' as GameType : GAME_TYPES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async () => {

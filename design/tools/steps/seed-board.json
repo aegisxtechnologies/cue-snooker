@@ -1,0 +1,4 @@
+[
+  { "eval": "(() => { const r = __repo, now = Date.now(), rates = { '6 Ball': 100, '10 Ball': 150, 'Full Frame': 250, 'Century': 400 }; r.state.tables = [1,2,3,4,5,6].map(n => ({ id: String(n), name: 'Table ' + n, rates: { ...rates } })); r.state.sessions = [ { id: 's1', tableId: '1', gameType: 'Full Frame', startedAt: new Date(now - 440000).toISOString(), rate: 250, duration: 1200 }, { id: 's3', tableId: '3', gameType: '6 Ball', startedAt: new Date(now - 235000).toISOString(), rate: 100, duration: 420 }, { id: 's4', tableId: '4', gameType: '10 Ball', startedAt: new Date(now - 792000).toISOString(), rate: 150, duration: 600 } ]; r.state.logs = [ { id: 'l1', sessionId: 'old', tableId: '2', tableName: 'Table 2', gameType: '10 Ball', gamesCount: 42, cashAmount: 12600, rate: 300, timestamp: new Date(now - 3600000).toISOString() } ]; return __refresh(); })()" },
+  { "wait": 600 }
+]

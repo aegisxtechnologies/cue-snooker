@@ -1,0 +1,4 @@
+[
+  { "clickSel": "[aria-label='More games']" },
+  { "wait": 300 }
+]
