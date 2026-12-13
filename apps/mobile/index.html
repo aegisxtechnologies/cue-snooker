@@ -4,10 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: ws://127.0.0.1:*; object-src 'none'; base-uri 'none'" />
+    <meta name="theme-color" content="#0A0A0A" />
+    <style>
+      html{background:#0A0A0A}
+      .boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0A0A0A;opacity:0;animation:boot-in .3s ease 400ms forwards;font-family:Inter,system-ui,sans-serif}
+      .boot svg{width:72px;height:72px}
+      .boot b{margin-top:16px;color:#fff;font-size:28px;font-weight:700;line-height:1.2}
+      .boot span{margin-top:6px;color:#A0A0A0;font-size:14px}
+      .boot i{display:block;position:relative;overflow:hidden;width:80px;height:3px;margin-top:24px;border-radius:2px;background:#2C2C2C}
+      .boot i::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:2px;background:#2FCB5E;animation:boot-bar 1.2s ease-in-out infinite}
+      @keyframes boot-in{to{opacity:1}}
+      @keyframes boot-bar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+      @media (prefers-reduced-motion:reduce){.boot{animation:boot-in 1ms linear 400ms forwards}.boot i::after{animation:none;width:40%}}
+    </style>
     <title>Cue DEV — Club management</title>
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="background:#0A0A0A;margin:0">
+    <div id="root"><div class="boot" role="status" aria-label="Opening your club"><svg viewBox="190 190 644 644" aria-hidden="true"><defs><radialGradient id="bootball" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#E8ECE9"/><stop offset="1" stop-color="#B7C0BA"/></radialGradient></defs><g transform="translate(27 0)"><path d="M709 358 A250 250 0 1 0 709 666" fill="none" stroke="#2FCB5E" stroke-width="80" stroke-linecap="round"/><circle cx="560" cy="512" r="96" fill="url(#bootball)"/></g></svg><b>CueCloud</b><span>Opening your club…</span><i></i></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

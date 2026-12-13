@@ -165,6 +165,6 @@ async function boot() {
    if (Capacitor.getPlatform()==='android') { durable=await new DurableClubRepository(await openDatabase(),undefined,async()=>(await Network.getStatus()).connected,nativeSecrets).open(); repository=durable; }
    else repository=new DemoClubRepository();
    root.render(<React.StrictMode><App/></React.StrictMode>);
- } catch { root.render(<main className="p-5"><h1>Local database could not open</h1><p>Your saved data has not been reset. Restart the app and retry.</p><button onClick={()=>location.reload()}>Retry</button></main>); }
+ } catch { root.render(<main className="boot-fail"><h1>Local database could not open</h1><p>Your saved data has not been reset. Restart the app and retry.</p><button onClick={()=>location.reload()}>Retry</button></main>); }
 }
 void boot();
