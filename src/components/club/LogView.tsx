@@ -114,9 +114,9 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
 
   return (
     <div>
-      <div className="text-[15px] font-medium mb-3">Log history</div>
+      <div className="log-title text-[15px] font-medium mb-3">Log history</div>
 
-      <div className="flex gap-[7px] mb-3 items-center flex-wrap">
+      <div className="log-filters flex gap-[7px] mb-3 items-center flex-wrap">
         <select
           value={selTable}
           onChange={(e) => setSelTable(e.target.value)}
@@ -168,7 +168,7 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg mb-[10px] overflow-hidden">
-        <table className="w-full border-collapse text-[12px] table-fixed">
+        <table className="log-table w-full border-collapse text-[12px] table-fixed">
           <thead>
             <tr>
               <th className="w-[20%] text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Table</th>
@@ -188,20 +188,20 @@ export default function LogClient({ initialTables, initialLogs, onRefresh, onNav
             ) : (
               filteredLogs.map((entry, i) => (
                 <tr key={entry.id}>
-                  <td className={`py-[8px] px-[10px] text-textPrimary font-medium ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
+                  <td data-label="Table" className={`py-[8px] px-[10px] text-textPrimary font-medium ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                     {entry.tableName}
                     {entry.loggedBy&&<div className="text-[11px] font-normal text-textSecondary">Logged by {entry.loggedBy.name}</div>}
                   </td>
-                  <td className={`py-[8px] px-[10px] text-textSecondary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
+                  <td data-label="Game" className={`py-[8px] px-[10px] text-textSecondary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                     <Badge color={TYPE_COLORS[entry.gameType]}>{entry.gameType}</Badge>
                   </td>
-                  <td className={`py-[8px] px-[10px] text-textTertiary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
+                  <td data-label="Logged" className={`py-[8px] px-[10px] text-textTertiary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                     {formatTimeStr(entry.timestamp)}
                   </td>
-                  <td className={`py-[8px] px-[10px] text-textSecondary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
+                  <td data-label="Games" className={`py-[8px] px-[10px] text-textSecondary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                     {entry.gamesCount}
                   </td>
-                  <td className={`py-[8px] px-[10px] text-textSecondary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
+                  <td data-label={accounting?'Net sales':'Cash'} className={`py-[8px] px-[10px] text-textSecondary ${i !== filteredLogs.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                     PKR {entry.cashAmount.toLocaleString()}
                     {onManage&&<button className="block border border-border rounded-md px-3 mt-2 min-h-[48px]" onClick={()=>onManage(entry.id)}>Open bill</button>}
                   </td>

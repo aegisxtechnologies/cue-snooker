@@ -40,7 +40,7 @@ export default function LogModal({ table, onClose, onLogged, log,paymentAware=fa
 
   return (
     <DialogFrame title={paymentAware?"Record games and payment":"Log demo game"} onClose={() => onClose()}>
-      <div className="bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border operations-panel">
+      <div className="dialog-card bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border operations-panel">
         <div className="text-[14px] font-medium mb-[3px]">Log game — {table.name}</div>
         <div className="text-[12px] text-textTertiary mb-[14px]">
           {gameType} · PKR {rate}/game
@@ -50,13 +50,15 @@ export default function LogModal({ table, onClose, onLogged, log,paymentAware=fa
           <button
             onClick={() => changeGames(-1)}
             disabled={loading}
-            className="w-[36px] h-[36px] rounded-md border-0.5 border-border bg-transparent text-[20px] cursor-pointer font-sans text-textPrimary flex items-center justify-center hover:bg-secondary disabled:opacity-50"
+            aria-label="Fewer games"
+            className="dlg-step w-[36px] h-[36px] rounded-md border-0.5 border-border bg-transparent text-[20px] cursor-pointer font-sans text-textPrimary flex items-center justify-center hover:bg-secondary disabled:opacity-50"
           >−</button>
-          <div className="text-[28px] font-medium flex-1 text-center">{logCount}</div>
+          <div className="dlg-count text-[28px] font-medium flex-1 text-center" aria-live="polite">{logCount}</div>
           <button
             onClick={() => changeGames(1)}
             disabled={loading}
-            className="w-[36px] h-[36px] rounded-md border-0.5 border-border bg-transparent text-[20px] cursor-pointer font-sans text-textPrimary flex items-center justify-center hover:bg-secondary disabled:opacity-50"
+            aria-label="More games"
+            className="dlg-step w-[36px] h-[36px] rounded-md border-0.5 border-border bg-transparent text-[20px] cursor-pointer font-sans text-textPrimary flex items-center justify-center hover:bg-secondary disabled:opacity-50"
           >+</button>
         </div>
 
@@ -71,14 +73,14 @@ export default function LogModal({ table, onClose, onLogged, log,paymentAware=fa
         <button
           onClick={handleSave}
           disabled={loading}
-          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
+          className="dlg-primary w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
         >
           {loading ? 'Logging games...' : 'Save to log'}
         </button>
         <button
           onClick={onClose}
           disabled={loading}
-          className="w-full p-[7px] rounded-md border-0.5 border-border bg-transparent text-[12px] text-textSecondary cursor-pointer hover:bg-secondary font-sans mt-[5px]"
+          className="dlg-secondary w-full p-[7px] rounded-md border-0.5 border-border bg-transparent text-[12px] text-textSecondary cursor-pointer hover:bg-secondary font-sans mt-[5px]"
         >
           Cancel
         </button>
