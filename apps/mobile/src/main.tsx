@@ -18,6 +18,8 @@ import { DurableClubRepository } from './durable-club';
 import { openDatabase } from './sqlite-store';
 import SyncPanel from './SyncPanel';
 import StaffPanel from './StaffPanel';
+import FreeWelcome, { FreeAccountCard } from './FreeWelcome';
+import { shareReport } from './share-report';
 import { mayConfigureClub,mayViewReports } from '../../../src/core/staff-access';
 import '../../../src/app/globals.css';
 import './style.css';
@@ -116,14 +118,19 @@ function App() {
   const overdue = running.filter(t => t.startedAt && t.type && Date.parse(t.startedAt) + (data.durations[t.type] ?? 600) * 1000 <= now);
   const stopTable = tables.find(t => t.sessionId === stopId);
   const staffName = access?.currentStaff?.name;
+  // Free = this phone runs one club on its own (never paired to a CueCloud server).
+  const free = !!durable && !access?.paired;
+  const account = access?.account;
+  const clubLabel = account?.clubName || (durable ? 'Local club' : 'Browser demo');
   const stopSession = async (sessionId: string) => {
     try { await repository.stop(sessionId); setStopId(null); await refresh(); announce(`${stopTable?.name ?? 'Table'} is free again`); }
     catch (cause) { setStopId(null); setError(String(cause)); }
   };
+  if (free && !account) return <FreeWelcome repository={durable!}/>;
   return <div className="club-app">
     <header className="club-header">
-      <div className="brand"><span className="brand-mark" aria-hidden/><div className="brand-text"><strong>CueCloud</strong><p>{durable ? 'Local club' : 'Browser demo'}</p></div></div>
-      <div className="header-side">{staffName && <span className="staff-avatar" title={'Signed in as ' + staffName}>{initials(staffName)}</span>}<span className="demo-tag">Cue DEV</span></div>
+      <div className="brand"><span className="brand-mark" aria-hidden/><div className="brand-text"><strong>CueCloud</strong><p>{clubLabel}</p></div></div>
+      <div className="header-side">{staffName && <span className="staff-avatar" title={'Signed in as ' + staffName}>{initials(staffName)}</span>}<span className="demo-tag">{free ? 'Free' : 'Cue DEV'}</span></div>
     </header>
     {!locked&&<nav aria-label="Club navigation" className="club-nav">{visibleNavigation.map(item => <a key={item.path} href={'#' + item.path} aria-current={screenPath === item.path ? 'page' : undefined}><item.icon size={20}/><span>{item.name}</span></a>)}</nav>}
     <main className="club-content">
@@ -134,13 +141,14 @@ function App() {
         <div className="stat-tile"><span className="stat-value"><small>PKR</small> {money(todaySales)}</span><span className="stat-label">Sales today</span></div>
       </section>}
       {board && !!overdue.length && <p className="attention-bar" role="status"><IconAlertTriangle size={16} aria-hidden/>{overdue.length === 1 ? `${overdue[0].name} is in overtime — log the games to bill it` : `${overdue.length} tables are in overtime — log the games to bill them`}</p>}
-      {!locked&&!access?.staffRequired&&<details className="demo-notice"><summary>{durable ? 'Saved on this device' : 'Browser preview'}</summary><p>{durable ? 'Local SQLite storage · Data survives closing the app. Cloud sharing requires device registration and pairing. Only designated devices can manage tables offline. Staff access is a development feature; billing is not implemented.' : 'Browser preview · temporary demo data resets on reload.'}</p></details>}
-      {durable && <SyncPanel repository={durable}/ >}
-      {durable&&<StaffPanel repository={durable} manage={!locked&&screenPath==='/settings'}/>}
+      {!free&&!locked&&!access?.staffRequired&&<details className="demo-notice"><summary>{durable ? 'Saved on this device' : 'Browser preview'}</summary><p>{durable ? 'Local SQLite storage · Data survives closing the app. Cloud sharing requires device registration and pairing. Only designated devices can manage tables offline. Staff access is a development feature; billing is not implemented.' : 'Browser preview · temporary demo data resets on reload.'}</p></details>}
+      {durable && !free && <SyncPanel repository={durable}/ >}
+      {durable && !free && <StaffPanel repository={durable} manage={!locked&&screenPath==='/settings'}/>}
+      {durable && free && screenPath === '/settings' && <FreeAccountCard repository={durable}/>}
       {!locked&&error && <p role="alert" className="text-redDark mb-3">{error}</p>}
-      {locked?null:screenPath === '/dashboard' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} pending={access?.pending}/> :
+      {locked?null:screenPath === '/dashboard' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} pending={access?.pending} onShare={shareReport} clubName={clubLabel}/> :
        screenPath === '/log' ? <><LogView initialTables={data.tables} initialLogs={data.logs.map(l=>({...l,gamesCount:bill(l,data.ledger).games,cashAmount:bill(l,data.ledger).sales}))} onRefresh={refresh} accounting onManage={id=>{setBillId(id);requestAnimationFrame(()=>document.querySelector('[aria-label="Bill payments"]')?.scrollIntoView());}} demo/><PaymentsPanel repository={repository} data={data} canAdjust={mayConfigureClub(role)} selected={billId} onSelect={setBillId} onSaved={refresh}/></> :
-       screenPath === '/reports' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} reports pending={access?.pending}/> :
+       screenPath === '/reports' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} reports pending={access?.pending} onShare={shareReport} clubName={clubLabel}/> :
        screenPath === '/settings' ? <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/> :
        <section aria-label="Live tables"><div className="table-grid">{tables.map(table => <TableCard key={table.id} table={table} durations={data.durations} onStartClick={id => { tap(10); setStartId(id); }} onLogClick={id => { tap(10); setLogId(id); }} onStopClick={id => { tap(10); setStopId(id); }}/>)}</div>
        {!tables.length && <div className="empty-state"><span className="empty-mark" aria-hidden/><h2>Your board is empty</h2><p>No tables configured. Add a table in Settings.</p>{mayConfigureClub(role) && <a className="empty-cta" href="#/settings">Add your first table</a>}</div>}</section>}

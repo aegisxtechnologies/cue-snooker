@@ -5,9 +5,10 @@ import styles from './AccountingView.module.css';
 import BarChart from '../dashboard/BarChart';
 import { accountingReport,clubDay,clubTimeZone,dayStart,periodRange,reportCsv,type Period } from '../../core/accounting';
 import type { State } from '../../core/club-sync';
+import { rangeLabel,reportShareText } from '../../core/report-share';
 type ClubSnapshot=Pick<State,'logs'|'ledger'> & {tables:{id:string;name:string}[]};
 async function browserCsv(name:string,content:string){const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;}
-export default function AccountingView({data,reports=false,pending=0,onRefresh,onExport=browserCsv}:{data:ClubSnapshot;reports?:boolean;pending?:number;onRefresh:()=>Promise<void>;onExport?:(name:string,content:string)=>Promise<boolean>}){
+export default function AccountingView({data,reports=false,pending=0,onRefresh,onExport=browserCsv,onShare,clubName=''}:{data:ClubSnapshot;reports?:boolean;pending?:number;onRefresh:()=>Promise<void>;onExport?:(name:string,content:string)=>Promise<boolean>;onShare?:(text:string)=>Promise<void>;clubName?:string}){
  const [period,setPeriod]=useState<Period|'custom'>(reports?'monthly':'daily'),[now,setNow]=useState(Date.now()),[from,setFrom]=useState(clubDay(Date.now())),[to,setTo]=useState(clubDay(Date.now())),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(id);},[]);
  const range=period==='custom'?{start:dayStart(from),end:dayStart(to)+86400000}:periodRange(period,now);
@@ -27,7 +28,11 @@ export default function AccountingView({data,reports=false,pending=0,onRefresh,o
    <div className="report-actions"><button disabled={busy} onClick={async()=>{setBusy(true);try{await onRefresh();setNow(Date.now());}finally{setBusy(false);}}}>Refresh totals</button>
    {reports&&<button disabled={busy||!report} onClick={async()=>{
     setBusy(true);setMessage('');try{const saved=await onExport('cue-report-'+clubDay(now)+'.csv',reportCsv(data,range.start,range.end,now));setMessage(saved?'Report saved.':'Export cancelled. No records changed.');}catch(e){setMessage(e instanceof Error?e.message:'Export failed.');}finally{setBusy(false);}
-   }}>Export CSV</button>}</div>
+   }}>Export CSV</button>}
+   {onShare&&<button className="share-report" disabled={busy||!report} onClick={async()=>{
+    const label=period==='custom'?rangeLabel(from,to):period==='all'?'All time':(()=>{const r=periodRange(period,now);return rangeLabel(r.first,clubDay(dayStart(r.last)-1));})();
+    setBusy(true);setMessage('');try{await onShare(reportShareText({clubName,data,start:range.start,end:range.end,label,now}));}catch(e){setMessage(e instanceof Error?e.message:'Sharing failed.');}finally{setBusy(false);}
+   }}>Share on WhatsApp</button>}</div>
    <p>Club time: {clubTimeZone}. Dates include the selected start and end days. {pending?pending+' local changes are awaiting upload.':'This device’s saved copy.'}</p>
    {message&&<p role="status">{message}</p>}
   </div>

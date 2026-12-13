@@ -395,6 +395,13 @@ input { caret-color: var(--accent); }
   padding-left: .35em; font-variant-numeric: tabular-nums;
 }
 .staff-panel button.owner-cta { width: 100%; margin-top: 12px; }
+
+/* ---------- Free tier ---------- */
+.welcome-screen .club-content { padding-top: 8px; }
+.account-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 4px 16px 12px; box-shadow: var(--shadow-1); }
+.account-card .staff-session { border-bottom: 1px solid var(--line-2); }
+.staff-panel p.pro-note { font-size: 13.5px; color: var(--ink-2); margin-top: 12px; }
+.report-actions button.share-report { background: #128C4B; border-color: #128C4B; color: #fff; }
 .owner-server summary { color: var(--ink-3); font-size: 13px; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .staff-panel.signup-panel p.signup-notice {
   color: var(--accent-ink); background: var(--accent-soft); border-radius: var(--r-ctl); padding: 10px 14px; margin: 0; font-weight: 500;

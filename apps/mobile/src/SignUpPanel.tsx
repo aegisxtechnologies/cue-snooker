@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { MIN_PASSWORD, cleanCode, resendSignUpCode, signUpClub, signUpConfigured, validateSignUp, verifySignUpCode, type ClubSignUp } from './club-signup';
+import { MIN_PASSWORD, cleanCode, resendSignUpCode, signUpClub, signUpConfigured, validateSignUp, verifySignUpCode, type AccountProfile, type ClubSignUp } from './club-signup';
 
 const empty: ClubSignUp = { clubName: '', city: '', fullName: '', phone: '', email: '', password: '' };
 
-export default function SignUpPanel({ onBack }: { onBack: () => void }) {
+export default function SignUpPanel({ onBack, onSignedIn, backLabel = 'Sign in' }: { onBack: () => void; onSignedIn?: (profile: AccountProfile) => Promise<void> | void; backLabel?: string }) {
   const [form, setForm] = useState<ClubSignUp>(empty);
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,11 @@ export default function SignUpPanel({ onBack }: { onBack: () => void }) {
     const verify = async (event: FormEvent) => {
       event.preventDefault();
       setError(''); setNotice(''); setBusy(true);
-      try { await verifySignUpCode(sentTo, code); setConfirmed(true); }
+      try {
+        const profile = await verifySignUpCode(sentTo, code);
+        if (onSignedIn) await onSignedIn({ ...profile, clubName: profile.clubName || form.clubName.trim(), city: profile.city || form.city.trim() });
+        else setConfirmed(true);
+      }
       catch (cause) { setError(cause instanceof Error ? cause.message : 'Couldn’t confirm. Try again.'); }
       finally { setBusy(false); }
     };
@@ -89,6 +93,6 @@ export default function SignUpPanel({ onBack }: { onBack: () => void }) {
       {error && <p role="alert" className="text-redDark">{error}</p>}
       <button className="staff-primary" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
     </form>
-    <p className="signup-switch">Already have staff access? <button type="button" className="link-button" onClick={onBack}>Sign in</button></p>
+    <p className="signup-switch">Already have an account? <button type="button" className="link-button" onClick={onBack}>{backLabel}</button></p>
   </section>;
 }

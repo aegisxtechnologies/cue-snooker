@@ -6,7 +6,12 @@ import type { ClubRepository, ClubTable } from './club-repository';
 import type { SqlDatabase } from './sqlite-store';
 import { mayPerform, type StaffGrant } from '../../../src/core/staff-access';
 import { activeStaff,eventStaff,emptyStaffCache,pruneStaff,type StaffCache } from './staff-session';
+/** Free-tier owner identity: who signed in on this phone. No tokens are kept. */
+export interface LocalAccount { userId:string; email:string; clubName:string; city:string; signedInAt:string }
 export interface Checkpoint {
+ account?:LocalAccount;
+ /** Last Free-tier owner whose club data is on this device (kept after sign-out). */
+ accountUserId?:string;
  secretRef?:string;
  review?:{ownerId:string;ids:string[];revision:number};
  staff?:StaffCache;
@@ -93,7 +98,7 @@ export class DurableClubRepository implements ClubRepository {
  status() {
    const { deviceId,clubId,revision,pending,endpoint,error,lastSync,archives } = this.data;
    const staff=activeStaff(this.data.staff!);
-   return { deviceId,clubId,revision,pending:pending.length,paired:!!endpoint,connected:this.connected,error,lastSync,conflicts:archives.length,staffRequired:this.data.staff!.required,currentStaff:staff?structuredClone(staff.user):null,staffExpiresAt:staff?.expiresAt,legacyPending:pending.filter(e=>!e.actor).length,pendingActors:Array.from(new Set(pending.map(e=>e.actor?.name).filter((name):name is string=>!!name))) };
+   return { account:this.data.account?{...this.data.account}:null,deviceId,clubId,revision,pending:pending.length,paired:!!endpoint,connected:this.connected,error,lastSync,conflicts:archives.length,staffRequired:this.data.staff!.required,currentStaff:staff?structuredClone(staff.user):null,staffExpiresAt:staff?.expiresAt,legacyPending:pending.filter(e=>!e.actor).length,pendingActors:Array.from(new Set(pending.map(e=>e.actor?.name).filter((name):name is string=>!!name))) };
  }
  private change(operation:Operation) {
    return this.serial(async () => {
@@ -180,6 +185,23 @@ export class DurableClubRepository implements ClubRepository {
      await this.persist(next);this.connected=this.canConnect(epoch);
    });
    await this.sync();
+ }
+ /** Records the Free-tier owner on this device. Club data stays as it is. */
+ async setAccount(account:LocalAccount){
+   await this.serial(async()=>{
+     const next=structuredClone(this.data);
+     if(next.accountUserId&&next.accountUserId!==account.userId){
+       // Another owner's club is on this phone: keep it in the local archive, start empty.
+       if(next.state.tables.length||next.state.logs.length||next.pending.length)next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending)});
+       const id=crypto.randomUUID();next.clubId='local-'+id;next.state=emptyState();next.pending=[];next.revision=0;delete next.review;
+     }
+     next.account={...account};next.accountUserId=account.userId;
+     await this.persist(next);
+   });
+ }
+ /** Signs the owner out of this phone. Club data stays on the device for the next sign-in. */
+ async clearAccount(){
+   await this.serial(async()=>{const next=structuredClone(this.data);delete next.account;await this.persist(next);});
  }
  async sync() {
    return this.serial(async()=>{

@@ -81,6 +81,30 @@ async function authPost(path: string, payload: object, fetcher: typeof fetch) {
   return { response, body: await response.json().catch(() => ({})) as Record<string, any> };
 }
 
+/** Who signed in: enough to label the club on this phone. Tokens are not kept. */
+export type AccountProfile = { userId: string; email: string; clubName: string; city: string };
+function profileOf(user: Record<string, any>): AccountProfile {
+  const meta = user.user_metadata ?? {};
+  return { userId: String(user.id), email: String(user.email ?? ''), clubName: String(meta.clubName ?? '').trim(), city: String(meta.city ?? '').trim() };
+}
+
+/** Free-tier sign-in: checks the email and password with Supabase and returns the profile. */
+export async function signInAccount(email: string, password: string, fetcher: typeof fetch = fetch): Promise<AccountProfile> {
+  const { body } = await passwordGrant(email, password, fetcher);
+  return profileOf(body.user ?? {});
+}
+
+async function passwordGrant(email: string, password: string, fetcher: typeof fetch) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Enter the email you registered with.');
+  if (!password) throw new Error('Enter your password.');
+  const { response, body } = await authPost('token?grant_type=password', { email: email.trim().toLowerCase(), password }, fetcher);
+  if (response.ok && typeof body.access_token === 'string' && body.user) return { response, body };
+  const code = body.error_code ?? body.code;
+  if (code === 'email_not_confirmed') throw new Error('Confirm your email with the code we sent before signing in.');
+  if (code === 'invalid_credentials') throw new Error('Email or password is incorrect.');
+  throw new Error(messages[code] ?? 'Sign-in failed. Try again.');
+}
+
 /** Normalises what people paste: spaces, dashes and other non-digits are dropped. */
 export const cleanCode = (value: string) => value.replace(/\D/g, '').slice(0, 10);
 
@@ -88,11 +112,11 @@ export const cleanCode = (value: string) => value.replace(/\D/g, '').slice(0, 10
 // Supabase "Confirm signup" template). The returned session is deliberately discarded:
 // the app's own sign-in is staff accounts, and the club is provisioned on the owner's
 // first website sign-in. Nothing from Supabase is stored on the device.
-export async function verifySignUpCode(email: string, code: string, fetcher: typeof fetch = fetch): Promise<void> {
+export async function verifySignUpCode(email: string, code: string, fetcher: typeof fetch = fetch): Promise<AccountProfile> {
   const token = cleanCode(code);
   if (token.length < 6) throw new Error('Enter the code from the email.');
   const { response, body } = await authPost('verify', { type: 'signup', email: email.trim().toLowerCase(), token }, fetcher);
-  if (response.ok && body.access_token) return;
+  if (response.ok && body.access_token && body.user) return profileOf(body.user);
   const code_ = body.error_code ?? body.code;
   if (code_ === 'otp_expired') throw new Error('That code has expired or is wrong. Check the latest email or send a new code.');
   if (code_ === 'over_request_rate_limit') throw new Error(messages.over_request_rate_limit);
@@ -107,14 +131,7 @@ export const DEFAULT_SERVER_URL = (import.meta.env.VITE_CUE_SERVER_URL as string
  * The token is handed straight to the CueCloud server and is not stored on the device.
  */
 export async function ownerAccessToken(email: string, password: string, fetcher: typeof fetch = fetch): Promise<string> {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Enter the email you registered with.');
-  if (!password) throw new Error('Enter your password.');
-  const { response, body } = await authPost('token?grant_type=password', { email: email.trim().toLowerCase(), password }, fetcher);
-  if (response.ok && typeof body.access_token === 'string') return body.access_token;
-  const code = body.error_code ?? body.code;
-  if (code === 'email_not_confirmed') throw new Error('Confirm your email with the code we sent before signing in.');
-  if (code === 'invalid_credentials') throw new Error('Email or password is incorrect.');
-  throw new Error(messages[code] ?? 'Sign-in failed. Try again.');
+  return (await passwordGrant(email, password, fetcher)).body.access_token;
 }
 
 export async function resendSignUpCode(email: string, fetcher: typeof fetch = fetch): Promise<void> {
