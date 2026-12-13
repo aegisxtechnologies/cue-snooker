@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
+import { GAME_TYPES, type GameType } from '@/lib/constants';
+import { Prisma } from '../../../generated/client';
+
+class SessionError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
 
 /**
  * GET /api/sessions
@@ -42,47 +50,61 @@ export async function POST(req: Request) {
   try {
     const { tableId, gameType } = await req.json();
 
-    if (!tableId || !gameType) {
-      return NextResponse.json({ error: 'Missing tableId or gameType' }, { status: 400 });
+    if (typeof tableId !== 'string' || !tableId) {
+      return NextResponse.json({ error: 'Missing tableId' }, { status: 400 });
+    }
+    if (!GAME_TYPES.includes(gameType as GameType)) {
+      return NextResponse.json({ error: 'Unknown game type' }, { status: 400 });
     }
 
-    // 1. Verify table ownership and active sessions in a single combined query
-    const table = await prisma.table.findUnique({
-      where: { id: tableId },
-      include: {
-        sessions: {
-          where: { state: 'running' },
-          take: 1
+    // Ownership check and the "one running session per table" rule must hold together.
+    // Serializable isolation makes Postgres abort one of two concurrent starts instead
+    // of letting both pass the check and create a duplicate running session.
+    const session = await prisma.$transaction(async (tx) => {
+      const table = await tx.table.findUnique({
+        where: { id: tableId },
+        include: {
+          sessions: {
+            where: { state: 'running' },
+            take: 1
+          }
         }
+      });
+
+      if (!table || table.clubId !== context.clubId) {
+        throw new SessionError('Table not found or access denied', 403);
       }
-    });
 
-    if (!table || table.clubId !== context.clubId) {
-      return NextResponse.json({ error: 'Table not found or access denied' }, { status: 403 });
-    }
-
-    if (table.sessions.length > 0) {
-      return NextResponse.json({ error: 'Table is already running an active session' }, { status: 400 });
-    }
-
-    // 3. Create the session
-    const session = await prisma.session.create({
-      data: {
-        tableId,
-        startedById: context.userId,
-        gameType,
-        state: 'running',
-        startedAt: new Date()
-      },
-      include: {
-        table: true
+      if (table.sessions.length > 0) {
+        throw new SessionError('Table is already running an active session', 409);
       }
-    });
+
+      return tx.session.create({
+        data: {
+          tableId,
+          startedById: context.userId,
+          gameType,
+          state: 'running',
+          startedAt: new Date()
+        },
+        include: {
+          table: true
+        }
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
 
     return NextResponse.json(session);
   } catch (error: any) {
+    if (error instanceof SessionError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    // 40001 is a serialization failure: a concurrent request won the race.
+    if (error?.code === 'P2034' || error?.meta?.code === '40001') {
+      return NextResponse.json({ error: 'Table is already running an active session' }, { status: 409 });
+    }
     console.error('[POST /api/sessions] Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
 
@@ -103,28 +125,32 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: 'Missing sessionId' }, { status: 400 });
     }
 
-    // 1. Verify session exists and belongs to the authenticated club
-    const session = await prisma.session.findUnique({
-      where: { id: sessionId },
-      include: { table: true }
-    });
-
-    if (!session || session.table.clubId !== context.clubId) {
-      return NextResponse.json({ error: 'Session not found or access denied' }, { status: 403 });
-    }
-
-    // 2. End the session without logging
-    const endedSession = await prisma.session.update({
-      where: { id: sessionId },
+    // One conditional write: club ownership and the running state are part of the
+    // WHERE clause, so a second concurrent stop matches no rows instead of
+    // overwriting the first one's endedAt.
+    const ended = await prisma.session.updateMany({
+      where: {
+        id: sessionId,
+        state: 'running',
+        table: { clubId: context.clubId }
+      },
       data: {
         state: 'ended',
         endedAt: new Date()
       }
     });
 
-    return NextResponse.json({ success: true, session: endedSession });
+    if (ended.count === 0) {
+      return NextResponse.json(
+        { error: 'Session not found, already ended, or access denied' },
+        { status: 403 }
+      );
+    }
+
+    const session = await prisma.session.findUnique({ where: { id: sessionId } });
+    return NextResponse.json({ success: true, session });
   } catch (error: any) {
     console.error('[DELETE /api/sessions] Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

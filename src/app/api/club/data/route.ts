@@ -52,6 +52,15 @@ export async function DELETE() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // This erases the club's entire trading history. Only an owner may do it;
+  // previously any signed-in member of the club could.
+  if (context.userRole !== 'owner') {
+    return NextResponse.json(
+      { error: 'Only the club owner can reset club data' },
+      { status: 403 }
+    );
+  }
+
   try {
     await prisma.$transaction(async (tx) => {
       // 1. Delete all game logs for this club

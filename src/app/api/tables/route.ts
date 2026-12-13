@@ -2,6 +2,40 @@ import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
+import { GAME_TYPES } from '@/lib/constants';
+
+const MAX_RATE = 1_000_000;
+
+/** Table names and per-game rates feed every bill, so reject anything unusable. */
+function cleanName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const name = value.trim();
+  return name.length >= 1 && name.length <= 60 ? name : null;
+}
+
+function cleanRates(value: unknown): Record<string, number> | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const rates: Record<string, number> = {};
+  for (const [gameType, amount] of Object.entries(value as Record<string, unknown>)) {
+    if (!GAME_TYPES.includes(gameType as typeof GAME_TYPES[number])) return null;
+    const rate = Number(amount);
+    if (!Number.isInteger(rate) || rate < 0 || rate > MAX_RATE) return null;
+    rates[gameType] = rate;
+  }
+  return rates;
+}
+
+/** Cache busting shared by every write below. */
+function bustCaches() {
+  setTimeout(() => {
+    revalidateTag('tables-tag');
+    revalidateTag('logs-tag');
+    revalidatePath('/settings');
+    revalidatePath('/dashboard');
+    revalidatePath('/log');
+    revalidatePath('/reports');
+  }, 0);
+}
 
 export async function GET() {
   const context = await getClubContext();
@@ -10,9 +44,9 @@ export async function GET() {
   }
 
   const tables = await prisma.table.findMany({
-    where: { 
-      clubId: context.clubId, 
-      isActive: true 
+    where: {
+      clubId: context.clubId,
+      isActive: true
     },
     orderBy: {
       name: 'asc'
@@ -34,29 +68,35 @@ export async function POST(req: Request) {
   try {
     const { name, rates } = await req.json();
 
+    const tableName = name === undefined ? 'New Table' : cleanName(name);
+    if (!tableName) {
+      return NextResponse.json({ error: 'Table name must be 1 to 60 characters' }, { status: 400 });
+    }
+
+    const defaults = { '6 Ball': 100, '10 Ball': 140, 'Full Frame': 250, 'Century': 450 };
+    const tableRates = rates === undefined ? defaults : cleanRates(rates);
+    if (!tableRates) {
+      return NextResponse.json(
+        { error: 'Rates must be whole numbers from 0 upwards, keyed by a known game type' },
+        { status: 400 }
+      );
+    }
+
     const table = await prisma.table.create({
       data: {
         clubId: context.clubId,
-        name: name || 'New Table',
-        rates: rates || { '6 Ball': 100, '10 Ball': 140, 'Full Frame': 250, 'Century': 450 },
+        name: tableName,
+        rates: tableRates,
         isActive: true,
       }
     });
 
-    // Bust cache on settings, dashboard, logs, and reports pages asynchronously (non-blocking)
-    setTimeout(() => {
-      revalidateTag('tables-tag');
-      revalidateTag('logs-tag');
-      revalidatePath('/settings');
-      revalidatePath('/dashboard');
-      revalidatePath('/log');
-      revalidatePath('/reports');
-    }, 0);
+    bustCaches();
 
     return NextResponse.json(table);
   } catch (error: any) {
     console.error('[POST /api/tables] Error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
 
@@ -72,38 +112,49 @@ export async function PUT(req: Request) {
   try {
     const { id, name, rates } = await req.json();
 
-    if (!id) {
+    if (typeof id !== 'string' || !id) {
       return NextResponse.json({ error: 'Missing table id' }, { status: 400 });
     }
 
-    // Verify ownership
-    const existing = await prisma.table.findUnique({ where: { id } });
-    if (!existing || existing.clubId !== context.clubId) {
+    const data: { name?: string; rates?: Record<string, number> } = {};
+
+    if (name !== undefined) {
+      const tableName = cleanName(name);
+      if (!tableName) {
+        return NextResponse.json({ error: 'Table name must be 1 to 60 characters' }, { status: 400 });
+      }
+      data.name = tableName;
+    }
+
+    if (rates !== undefined) {
+      const tableRates = cleanRates(rates);
+      if (!tableRates) {
+        return NextResponse.json(
+          { error: 'Rates must be whole numbers from 0 upwards, keyed by a known game type' },
+          { status: 400 }
+        );
+      }
+      data.rates = tableRates;
+    }
+
+    // Ownership is part of the WHERE clause, so another club's id matches no rows.
+    const changed = await prisma.table.updateMany({
+      where: { id, clubId: context.clubId },
+      data
+    });
+
+    if (changed.count === 0) {
       return NextResponse.json({ error: 'Table not found' }, { status: 404 });
     }
 
-    const updated = await prisma.table.update({
-      where: { id },
-      data: {
-        ...(name !== undefined && { name }),
-        ...(rates !== undefined && { rates }),
-      }
-    });
+    const updated = await prisma.table.findUnique({ where: { id } });
 
-    // Bust cache on settings, dashboard, logs, and reports pages asynchronously (non-blocking)
-    setTimeout(() => {
-      revalidateTag('tables-tag');
-      revalidateTag('logs-tag');
-      revalidatePath('/settings');
-      revalidatePath('/dashboard');
-      revalidatePath('/log');
-      revalidatePath('/reports');
-    }, 0);
+    bustCaches();
 
     return NextResponse.json(updated);
   } catch (error: any) {
     console.error('[PUT /api/tables] Error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
 
@@ -119,33 +170,24 @@ export async function DELETE(req: Request) {
   try {
     const { id } = await req.json();
 
-    if (!id) {
+    if (typeof id !== 'string' || !id) {
       return NextResponse.json({ error: 'Missing table id' }, { status: 400 });
     }
 
-    const existing = await prisma.table.findUnique({ where: { id } });
-    if (!existing || existing.clubId !== context.clubId) {
-      return NextResponse.json({ error: 'Table not found' }, { status: 404 });
-    }
-
-    await prisma.table.update({
-      where: { id },
+    const removed = await prisma.table.updateMany({
+      where: { id, clubId: context.clubId },
       data: { isActive: false }
     });
 
-    // Bust cache on settings, dashboard, logs, and reports pages asynchronously (non-blocking)
-    setTimeout(() => {
-      revalidateTag('tables-tag');
-      revalidateTag('logs-tag');
-      revalidatePath('/settings');
-      revalidatePath('/dashboard');
-      revalidatePath('/log');
-      revalidatePath('/reports');
-    }, 0);
+    if (removed.count === 0) {
+      return NextResponse.json({ error: 'Table not found' }, { status: 404 });
+    }
+
+    bustCaches();
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('[DELETE /api/tables] Error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

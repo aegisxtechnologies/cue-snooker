@@ -3,6 +3,15 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
 
+/** Guards against a typo or hostile client booking an absurd charge in one entry. */
+const MAX_GAMES_PER_LOG = 1000;
+
+class LogError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 /**
  * GET /api/game-logs
  * Returns historical game logs for the authenticated club.
@@ -44,51 +53,52 @@ export async function POST(req: Request) {
   try {
     const { sessionId, gamesCount } = await req.json();
 
-    if (!sessionId || gamesCount === undefined || gamesCount <= 0) {
-      return NextResponse.json({ error: 'Missing or invalid sessionId or gamesCount' }, { status: 400 });
+    if (typeof sessionId !== 'string' || !sessionId) {
+      return NextResponse.json({ error: 'Missing sessionId' }, { status: 400 });
+    }
+    // Number.isInteger rejects fractions, Infinity and NaN, which all slipped past a
+    // bare `gamesCount <= 0` check and produced a corrupt or unsaveable charge.
+    if (!Number.isInteger(gamesCount) || gamesCount < 1 || gamesCount > MAX_GAMES_PER_LOG) {
+      return NextResponse.json(
+        { error: `gamesCount must be a whole number between 1 and ${MAX_GAMES_PER_LOG}` },
+        { status: 400 }
+      );
     }
 
-    // 1. Find session and verify club ownership
-    const session = await prisma.session.findUnique({
-      where: { id: sessionId },
-      include: {
-        table: true
-      }
-    });
-
-    if (!session || session.table.clubId !== context.clubId) {
-      return NextResponse.json({ error: 'Session not found or access denied' }, { status: 403 });
-    }
-
-    if (session.state !== 'running') {
-      return NextResponse.json({ error: 'Session is already closed' }, { status: 400 });
-    }
-
-    // 2. Fetch rate and calculate cash amount
-    const rates = (session.table.rates || {}) as Record<string, number>;
-    const rate = rates[session.gameType] || 100;
-    const cashAmount = Math.round(rate * gamesCount);
-
-    // 3. Close session & create game log in a database transaction
+    // Closing the session is the idempotency guard. updateMany with state:'running'
+    // in the WHERE clause means only one of two concurrent requests can match a row,
+    // so the same session cannot be billed twice.
     const gameLog = await prisma.$transaction(async (tx) => {
-      // a. Close the session
-      await tx.session.update({
+      const session = await tx.session.findUnique({
         where: { id: sessionId },
-        data: {
-          state: 'ended',
-          endedAt: new Date()
-        }
+        include: { table: true }
       });
 
-      // b. Create the game log
-      return await tx.gameLog.create({
+      if (!session || session.table.clubId !== context.clubId) {
+        throw new LogError('Session not found or access denied', 403);
+      }
+
+      const closed = await tx.session.updateMany({
+        where: { id: sessionId, state: 'running' },
+        data: { state: 'ended', endedAt: new Date() }
+      });
+
+      if (closed.count === 0) {
+        throw new LogError('Session is already closed', 409);
+      }
+
+      const rates = (session.table.rates || {}) as Record<string, number>;
+      const configured = Number(rates[session.gameType]);
+      const rate = Number.isFinite(configured) && configured >= 0 ? configured : 100;
+
+      return tx.gameLog.create({
         data: {
           sessionId,
           tableId: session.tableId,
           loggedById: context.userId,
           gameType: session.gameType,
           gamesCount,
-          cashAmount,
+          cashAmount: Math.round(rate * gamesCount),
           loggedAt: new Date()
         },
         include: {
@@ -108,7 +118,10 @@ export async function POST(req: Request) {
 
     return NextResponse.json(gameLog);
   } catch (error: any) {
+    if (error instanceof LogError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error('[POST /api/game-logs] Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
