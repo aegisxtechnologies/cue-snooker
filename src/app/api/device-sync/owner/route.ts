@@ -1,0 +1,103 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+import { accessAudit } from '@/lib/access-audit';
+import { ensureClubUser } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { digest, newDeviceToken } from '@/lib/device-sync';
+import { AccessError, accessResponse, hashPassword, publicGrant, staffHeaders } from '@/lib/staff-auth';
+import { emptyState, type State } from '@/core/club-sync';
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+// Owner sign-in from the phone with the website (Supabase Auth) account.
+//
+// The phone sends the Supabase access token it just obtained with the owner's email and
+// password. This route verifies it with the Auth server, provisions the website club if
+// needed, links (or creates) the device-sync club for it, registers this device and opens
+// an owner staff session. The response has the same shape as pairing + staff login, so the
+// rest of the offline/conflict/staff flow is unchanged. The Supabase token is not stored.
+
+const SESSION_HOURS = 12;
+
+async function verifiedOwner(request: Request) {
+  const token = request.headers.get('authorization')?.replace(/^Bearer /, '');
+  if (!token || token.length > 4096) throw new AccessError(401, 'AUTH_REQUIRED', 'Sign in with your club email and password.');
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new AccessError(503, 'AUTH_UNAVAILABLE', 'Owner sign-in is not configured on this server.');
+  const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data.user) throw new AccessError(401, 'AUTH_REJECTED', 'Your sign-in expired. Sign in again.');
+  if (!data.user.email_confirmed_at) throw new AccessError(403, 'EMAIL_UNCONFIRMED', 'Confirm your email with the code we sent, then sign in.');
+  return data.user;
+}
+
+/** Copies the website club's active tables into a fresh device-sync state. */
+function seedState(tables: { id: string; name: string; rates: unknown }[], deviceId: string): State {
+  const state = emptyState();
+  state.tables = tables.map(t => ({
+    id: t.id,
+    name: t.name,
+    rates: Object.fromEntries(Object.entries((t.rates ?? {}) as Record<string, unknown>).filter(([, v]) => Number.isInteger(v) && (v as number) >= 0)) as Record<string, number>,
+    ownerDeviceId: deviceId,
+  }));
+  return state;
+}
+
+export async function OPTIONS() { return new Response(null, { status: 204, headers: staffHeaders }); }
+
+export async function POST(request: Request) {
+  try {
+    const text = await request.text();
+    if (text.length > 4096) throw new AccessError(413, 'TOO_LARGE', 'Request too large.');
+    const body = JSON.parse(text);
+    if (typeof body.deviceId !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(body.deviceId)) throw new AccessError(400, 'INVALID_DEVICE', 'Invalid device ID.');
+    const authUser = await verifiedOwner(request);
+    const member = await ensureClubUser(authUser);
+    if (!member) throw new AccessError(404, 'NO_CLUB', 'No club is registered to this account. Sign up first.');
+    if (member.role !== 'owner') throw new AccessError(403, 'OWNER_REQUIRED', 'Only the club owner can sign in here. Staff use their username.');
+    const website = await prisma.club.findUniqueOrThrow({ where: { id: member.clubId }, include: { tables: { where: { isActive: true }, orderBy: { createdAt: 'asc' } } } });
+    if (website.suspended) throw new AccessError(403, 'CLUB_SUSPENDED', 'This club is suspended. Contact support.');
+
+    const deviceToken = newDeviceToken(), staffToken = randomBytes(32).toString('base64url');
+    // Owners authenticate through Supabase; this local password is random and never shown.
+    const unusablePassword = await hashPassword(randomBytes(24).toString('base64url'));
+
+    const result = await prisma.$transaction(async tx => {
+      let club = await tx.deviceSyncClub.findUnique({ where: { websiteClubId: website.id } });
+      if (!club) {
+        club = await tx.deviceSyncClub.create({ data: { name: website.name.slice(0, 100), websiteClubId: website.id, staffRequired: true, state: JSON.parse(JSON.stringify(seedState(website.tables, body.deviceId))) } });
+        await accessAudit(tx, club.id, null, body.deviceId, 'club.linked', website.id, { source: 'owner-sign-in' });
+      }
+      await tx.$queryRaw`SELECT id FROM "DeviceSyncClub" WHERE id=${club.id} FOR UPDATE`;
+      if (!club.staffRequired) club = await tx.deviceSyncClub.update({ where: { id: club.id }, data: { staffRequired: true } });
+
+      let owner = await tx.deviceSyncStaff.findUnique({ where: { supabaseId: authUser.id } });
+      if (owner && owner.clubId !== club.id) throw new AccessError(409, 'OWNER_CONFLICT', 'This account is linked to a different club. Contact support.');
+      if (!owner) {
+        let login = 'owner', n = 1;
+        while (await tx.deviceSyncStaff.findUnique({ where: { clubId_username: { clubId: club.id, username: login } } })) login = 'owner' + (++n);
+        owner = await tx.deviceSyncStaff.create({ data: { clubId: club.id, username: login, name: (member.name || 'Owner').slice(0, 80), role: 'owner', passwordHash: unusablePassword, supabaseId: authUser.id } });
+        await accessAudit(tx, club.id, owner.id, body.deviceId, 'owner.provisioned', owner.id, { source: 'owner-sign-in' });
+      }
+      if (owner.disabled) throw new AccessError(403, 'OWNER_DISABLED', 'This owner account is disabled.');
+
+      const existing = await tx.deviceSyncDevice.findUnique({ where: { id: body.deviceId } });
+      if (existing) {
+        // Re-pairing (or moving a device to this club) rotates its token and ends older sessions.
+        if (existing.clubId !== club.id) await tx.$queryRaw`SELECT id FROM "DeviceSyncClub" WHERE id=${existing.clubId} FOR UPDATE`;
+        await tx.deviceSyncStaffSession.updateMany({ where: { deviceId: existing.id }, data: { revoked: true } });
+        await tx.deviceSyncDevice.update({ where: { id: existing.id }, data: { clubId: club.id, tokenHash: digest(deviceToken), revoked: false, loginFailures: 0, loginLockedUntil: null } });
+        if (existing.clubId !== club.id) await accessAudit(tx, existing.clubId, null, existing.id, 'device.moved', existing.id, { toClub: club.id });
+      } else {
+        await tx.deviceSyncDevice.create({ data: { id: body.deviceId, clubId: club.id, tokenHash: digest(deviceToken) } });
+      }
+      await accessAudit(tx, club.id, owner.id, body.deviceId, 'device.registered', body.deviceId, { source: 'owner-sign-in' });
+
+      const session = await tx.deviceSyncStaffSession.create({ data: { id: randomUUID(), staffId: owner.id, deviceId: body.deviceId, tokenHash: digest(staffToken), authVersion: owner.authVersion, expiresAt: new Date(Date.now() + SESSION_HOURS * 3600 * 1000) }, include: { staff: true } });
+      await accessAudit(tx, club.id, owner.id, body.deviceId, 'login.succeeded', session.id, { method: 'supabase' });
+      return { clubId: club.id, clubName: club.name, revision: club.revision, state: club.state, staffRequired: true, session: publicGrant(session) };
+    }, { timeout: 15000 });
+
+    return Response.json({ ...result, deviceToken, staffToken }, { headers: staffHeaders });
+  } catch (error) { return accessResponse(error); }
+}

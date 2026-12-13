@@ -134,6 +134,8 @@ model SupportTicket {
 model DeviceSyncClub {
   id String @id @default(uuid())
   name String
+  // Website Club this projection belongs to; set when its owner signs in on a phone.
+  websiteClubId String? @unique
   staffRequired Boolean @default(false)
   staff DeviceSyncStaff[]
   revision Int @default(0)
@@ -175,6 +177,8 @@ model DeviceSyncStaff {
   passwordHash String
   disabled Boolean @default(false)
   authVersion Int @default(1)
+  // Supabase Auth user for owners who sign in with their website email.
+  supabaseId String? @unique
   createdAt DateTime @default(now())
   sessions DeviceSyncStaffSession[]
   @@unique([clubId,username])

@@ -27,9 +27,28 @@ async function resolveClubContext(): Promise<ClubContext | null> {
   if (authError || !authUser) {
     return null;
   }
+
+  const user = await ensureClubUser(authUser);
+  if (!user) return null;
+
+  return {
+    clubId: user.clubId,
+    userId: user.id,
+    userRole: user.role,
+    userName: user.name,
+  };
+}
+
+/**
+ * Returns the club User linked to a verified Supabase Auth identity, provisioning the
+ * club, two starter tables and the owner record on first sign-in from the sign-up
+ * metadata. Callers must have verified the identity with the Auth server (getUser).
+ * Shared by the website session and the phone's owner sign-in.
+ */
+export async function ensureClubUser(authUser: { id: string; user_metadata?: Record<string, any> }) {
   const session = { user: authUser };
 
-  // 2. Locate the local User linked to this Auth identity
+  // Locate the local User linked to this Auth identity
   let user = await prisma.user.findUnique({
     where: { supabaseId: session.user.id }
   });
@@ -82,18 +101,17 @@ async function resolveClubContext(): Promise<ClubContext | null> {
 
         user = result.user;
       } catch (err) {
-        console.error('Error auto-provisioning club/user:', err);
-        return null;
+        // A concurrent first sign-in may have provisioned the club already.
+        user = await prisma.user.findUnique({ where: { supabaseId: session.user.id } });
+        if (!user) {
+          console.error('Error auto-provisioning club/user:', err);
+          return null;
+        }
       }
     } else {
       return null;
     }
   }
 
-  return {
-    clubId: user.clubId,
-    userId: user.id,
-    userRole: user.role,
-    userName: user.name,
-  };
+  return user;
 }

@@ -24,8 +24,8 @@ export default function SignUpPanel({ onBack }: { onBack: () => void }) {
     <div className="signup-done" aria-hidden>✓</div>
     <h2>Account confirmed</h2>
     <p><strong>{form.clubName.trim()}</strong> is registered to <strong>{sentTo}</strong>.</p>
-    <p>Sign in on the CueCloud website with this email to add your tables and staff accounts, then pair this device.</p>
-    <button type="button" className="staff-primary" onClick={onBack}>Back to sign-in</button>
+    <p>Sign in with this email and your password to open your club on this device.</p>
+    <button type="button" className="staff-primary" onClick={onBack}>Sign in now</button>
   </section>;
 
   if (sentTo) {

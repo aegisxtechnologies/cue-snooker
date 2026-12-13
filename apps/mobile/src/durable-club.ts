@@ -146,6 +146,41 @@ export class DurableClubRepository implements ClubRepository {
      await this.persist(next); this.connected=this.canConnect(epoch);
    });
  }
+ /**
+  * Owner sign-in with the website account: the server verifies the Supabase access token,
+  * links this owner's club, registers the device and opens an owner session in one step.
+  * The Supabase token is used once here and never stored.
+  */
+ async ownerSignIn(endpoint:string,accessToken:string){
+   await this.serial(async()=>{
+     await this.refreshConnectivity();
+     if(this.networkAvailable===false) throw new Error('No network connection. Your local data is saved.');
+     const epoch=this.networkEpoch;
+     const url=new URL(endpoint);
+     if (url.protocol!=='https:' && !['localhost','127.0.0.1','10.0.2.2'].includes(url.hostname)) throw new Error('Use an HTTPS server.');
+     url.pathname='/api/device-sync/owner'; url.search=''; url.hash='';
+     let response:Response;
+     try{response=await this.transport(url.toString(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+accessToken},body:JSON.stringify({deviceId:this.data.deviceId}),signal:AbortSignal.timeout(20000)});}
+     catch{throw new Error('Can’t reach the CueCloud server. Check your connection and try again.');}
+     const remote=await response.json().catch(()=>({}));
+     if(!response.ok)throw new Error(remote.error||'Owner sign-in failed. Try again.');
+     const next=structuredClone(this.data);
+     const sameClub=next.clubId===remote.clubId;
+     if(!sameClub){
+       // Keep everything from the previous club in the local archive before switching.
+       if(next.state.tables.length||next.pending.length)next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending)});
+       next.staff=emptyStaffCache();next.state=remote.state;next.pending=[];delete next.review;
+     }else if(!next.pending.length)next.state=remote.state;
+     url.pathname='/api/device-sync';
+     next.endpoint=url.toString();next.token=remote.deviceToken;next.clubId=remote.clubId;next.revision=remote.revision;
+     const grant=remote.session as StaffGrant;
+     next.staff!.required=true;next.staff!.sessions[grant.id]={...grant,token:remote.staffToken};next.staff!.current=grant.id;
+     pruneStaff(next.staff!,next.pending);
+     next.error='';next.lastSync=new Date().toISOString();
+     await this.persist(next);this.connected=this.canConnect(epoch);
+   });
+   await this.sync();
+ }
  async sync() {
    return this.serial(async()=>{
      if (!this.data.endpoint) return;

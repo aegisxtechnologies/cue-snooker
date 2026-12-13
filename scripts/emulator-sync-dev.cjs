@@ -19,6 +19,8 @@ async function main(){
  run(process.execPath,[path.join(root,'node_modules/prisma/build/index.js'),'generate','--schema','prisma/schema.prisma']);
  stage='development schema update';
  run(process.execPath,[path.join(root,'node_modules/prisma/build/index.js'),'db','execute','--file','prisma/device-sync.sql','--schema','prisma/schema.prisma']);
+ // Website tables (Club/User/Table...) so phone owner sign-in can link a website club. Additive only.
+ run(process.execPath,[path.join(root,'node_modules/prisma/build/index.js'),'db','execute','--file','prisma/website-dev.sql','--schema','prisma/schema.prisma']);
  if(persistent)require('./sync-dev-storage.cjs').markInitialized();
  stage='Next development server';
  next=spawn(process.execPath,[path.join(root,'node_modules/next/dist/bin/next'),'dev','-H','127.0.0.1','-p','3101'],{cwd:root,env,stdio:['ignore','pipe','pipe']});

@@ -39,3 +39,8 @@ CREATE TABLE IF NOT EXISTS "DeviceSyncAccessAudit" (
  "details" JSONB NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS "DeviceSyncAccessAudit_clubId_createdAt_idx" ON "DeviceSyncAccessAudit"("clubId","createdAt");
+-- Owner sign-in with the website (Supabase Auth) account links the two club models.
+ALTER TABLE "DeviceSyncClub" ADD COLUMN IF NOT EXISTS "websiteClubId" TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncClub_websiteClubId_key" ON "DeviceSyncClub"("websiteClubId");
+ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "supabaseId" TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncStaff_supabaseId_key" ON "DeviceSyncStaff"("supabaseId");

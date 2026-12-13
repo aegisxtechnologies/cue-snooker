@@ -99,6 +99,24 @@ export async function verifySignUpCode(email: string, code: string, fetcher: typ
   throw new Error('That code isn’t right. Check the latest email and try again.');
 }
 
+/** CueCloud server the owner signs in through. Build-time; the sign-in form can override it. */
+export const DEFAULT_SERVER_URL = (import.meta.env.VITE_CUE_SERVER_URL as string | undefined) ?? '';
+
+/**
+ * Exchanges the owner's website email and password for a short-lived Supabase access token.
+ * The token is handed straight to the CueCloud server and is not stored on the device.
+ */
+export async function ownerAccessToken(email: string, password: string, fetcher: typeof fetch = fetch): Promise<string> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Enter the email you registered with.');
+  if (!password) throw new Error('Enter your password.');
+  const { response, body } = await authPost('token?grant_type=password', { email: email.trim().toLowerCase(), password }, fetcher);
+  if (response.ok && typeof body.access_token === 'string') return body.access_token;
+  const code = body.error_code ?? body.code;
+  if (code === 'email_not_confirmed') throw new Error('Confirm your email with the code we sent before signing in.');
+  if (code === 'invalid_credentials') throw new Error('Email or password is incorrect.');
+  throw new Error(messages[code] ?? 'Sign-in failed. Try again.');
+}
+
 export async function resendSignUpCode(email: string, fetcher: typeof fetch = fetch): Promise<void> {
   const query = REDIRECT_URL ? '?redirect_to=' + encodeURIComponent(REDIRECT_URL) : '';
   const { response, body } = await authPost('resend' + query, { type: 'signup', email: email.trim().toLowerCase() }, fetcher);

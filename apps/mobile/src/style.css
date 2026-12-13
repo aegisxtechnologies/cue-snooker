@@ -394,6 +394,8 @@ input { caret-color: var(--accent); }
   text-align: center; font-family: var(--font-jetbrains-mono); font-size: 26px; letter-spacing: .35em;
   padding-left: .35em; font-variant-numeric: tabular-nums;
 }
+.staff-panel button.owner-cta { width: 100%; margin-top: 12px; }
+.owner-server summary { color: var(--ink-3); font-size: 13px; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .staff-panel.signup-panel p.signup-notice {
   color: var(--accent-ink); background: var(--accent-soft); border-radius: var(--r-ctl); padding: 10px 14px; margin: 0; font-weight: 500;
 }
