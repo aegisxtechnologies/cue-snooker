@@ -11,7 +11,7 @@ const REDIRECT_URL = import.meta.env.VITE_AUTH_REDIRECT_URL as string | undefine
 export const MIN_PASSWORD = 8;
 
 export type ClubSignUp = { clubName: string; city: string; fullName: string; phone: string; email: string; password: string };
-export type SignUpResult = { status: 'check_inbox' | 'signed_in'; email: string };
+export type SignUpResult = { status: 'check_inbox' | 'signed_in' | 'already_registered'; email: string };
 
 export const signUpConfigured = () => !!SUPABASE_URL && !!SUPABASE_KEY;
 
@@ -59,8 +59,50 @@ export async function signUpClub(input: ClubSignUp, fetcher: typeof fetch = fetc
     const code = body.error_code ?? body.code;
     throw new Error(messages[code] ?? (response.status >= 500 ? 'The sign-up service had a problem. Try again shortly.' : 'Sign-up failed. Check your details and try again.'));
   }
-  // With email confirmation on, Supabase returns the user without a session. If the email is
-  // already registered it returns an obfuscated user with no identities; treat that the same
-  // way so the form never reveals which emails have accounts.
+  // With email confirmation on, Supabase returns the user without a session. For an email
+  // that's already confirmed it returns a placeholder user with no identities and sends
+  // nothing, so waiting for a code would be pointless.
+  if (!body.access_token && Array.isArray(body.identities) && body.identities.length === 0) return { status: 'already_registered', email };
   return { status: body.access_token ? 'signed_in' : 'check_inbox', email };
+}
+
+async function authPost(path: string, payload: object, fetcher: typeof fetch) {
+  if (!signUpConfigured()) throw new Error('Sign-up isn’t available in this build.');
+  let response: Response;
+  try {
+    response = await fetcher(`${SUPABASE_URL}/auth/v1/${path}`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY!, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error('No connection. Connect to the internet and try again.');
+  }
+  return { response, body: await response.json().catch(() => ({})) as Record<string, any> };
+}
+
+/** Normalises what people paste: spaces, dashes and other non-digits are dropped. */
+export const cleanCode = (value: string) => value.replace(/\D/g, '').slice(0, 10);
+
+// Confirms the account with the one-time code from the email ({{ .Token }} in the
+// Supabase "Confirm signup" template). The returned session is deliberately discarded:
+// the app's own sign-in is staff accounts, and the club is provisioned on the owner's
+// first website sign-in. Nothing from Supabase is stored on the device.
+export async function verifySignUpCode(email: string, code: string, fetcher: typeof fetch = fetch): Promise<void> {
+  const token = cleanCode(code);
+  if (token.length < 6) throw new Error('Enter the code from the email.');
+  const { response, body } = await authPost('verify', { type: 'signup', email: email.trim().toLowerCase(), token }, fetcher);
+  if (response.ok && body.access_token) return;
+  const code_ = body.error_code ?? body.code;
+  if (code_ === 'otp_expired') throw new Error('That code has expired or is wrong. Check the latest email or send a new code.');
+  if (code_ === 'over_request_rate_limit') throw new Error(messages.over_request_rate_limit);
+  throw new Error('That code isn’t right. Check the latest email and try again.');
+}
+
+export async function resendSignUpCode(email: string, fetcher: typeof fetch = fetch): Promise<void> {
+  const query = REDIRECT_URL ? '?redirect_to=' + encodeURIComponent(REDIRECT_URL) : '';
+  const { response, body } = await authPost('resend' + query, { type: 'signup', email: email.trim().toLowerCase() }, fetcher);
+  if (response.ok) return;
+  const code = body.error_code ?? body.code;
+  throw new Error(messages[code] ?? 'Couldn’t send a new code. Wait a minute and try again.');
 }

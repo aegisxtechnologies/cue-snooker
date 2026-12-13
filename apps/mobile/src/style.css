@@ -390,6 +390,13 @@ input { caret-color: var(--accent); }
   background: var(--accent-soft); color: var(--accent-ink); font-size: 28px; font-weight: 700;
 }
 .signup-panel strong { color: var(--ink); overflow-wrap: anywhere; }
+.staff-form input.otp-input {
+  text-align: center; font-family: var(--font-jetbrains-mono); font-size: 26px; letter-spacing: .35em;
+  padding-left: .35em; font-variant-numeric: tabular-nums;
+}
+.staff-panel.signup-panel p.signup-notice {
+  color: var(--accent-ink); background: var(--accent-soft); border-radius: var(--r-ctl); padding: 10px 14px; margin: 0; font-weight: 500;
+}
 .staff-review pre, .operations-panel pre { max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: 12px; overflow-wrap: anywhere; }
 .operations-panel details { margin: 16px 0; }
 .operations-panel summary { min-height: 48px; padding: 10px 0; cursor: pointer; font-weight: 500; }
