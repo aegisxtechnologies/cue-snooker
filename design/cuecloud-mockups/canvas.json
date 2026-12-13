@@ -1,0 +1,348 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-13T12:00:00Z"
+ },
+ "title": "CueCloud mobile app mockups",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "1 Sign in",
+   "is_interactive": true
+  },
+  "Verify.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "2 Email code",
+   "is_interactive": true
+  },
+  "FirstRun.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "3 First run",
+   "is_interactive": true
+  },
+  "Tables.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "4 Live tables",
+   "is_interactive": true
+  },
+  "StartSheet.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "5 Start a table",
+   "is_interactive": true
+  },
+  "LogSheet.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "6 Stop and log",
+   "is_interactive": true
+  },
+  "StopConfirm.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "7 Stop without a bill",
+   "is_interactive": true
+  },
+  "History.dc.html": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "8 Log history",
+   "is_interactive": true
+  },
+  "Bill.dc.html": {
+   "x": 940,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "9 Manage bill",
+   "is_interactive": true
+  },
+  "Reports.dc.html": {
+   "x": 1410,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "10 Reports",
+   "is_interactive": true
+  },
+  "Settings.dc.html": {
+   "x": 0,
+   "y": 1928,
+   "w": 390,
+   "h": 844,
+   "title": "11 Settings",
+   "is_interactive": true
+  },
+  "ClubProfile.dc.html": {
+   "x": 470,
+   "y": 1928,
+   "w": 390,
+   "h": 844,
+   "title": "12 Club profile",
+   "is_interactive": true
+  },
+  "TablesList.dc.html": {
+   "x": 940,
+   "y": 1928,
+   "w": 390,
+   "h": 844,
+   "title": "13 Tables",
+   "is_interactive": true
+  },
+  "EditTable.dc.html": {
+   "x": 1410,
+   "y": 1928,
+   "w": 390,
+   "h": 844,
+   "title": "14 Edit table",
+   "is_interactive": true
+  },
+  "AddTable.dc.html": {
+   "x": 1880,
+   "y": 1928,
+   "w": 390,
+   "h": 844,
+   "title": "15 Add table",
+   "is_interactive": true
+  },
+  "RemoveConfirm.dc.html": {
+   "x": 2350,
+   "y": 1928,
+   "w": 390,
+   "h": 844,
+   "title": "16 Remove table",
+   "is_interactive": true
+  },
+  "Rates.dc.html": {
+   "x": 0,
+   "y": 2892,
+   "w": 390,
+   "h": 844,
+   "title": "17 Rates",
+   "is_interactive": true
+  },
+  "Durations.dc.html": {
+   "x": 470,
+   "y": 2892,
+   "w": 390,
+   "h": 844,
+   "title": "18 Game durations",
+   "is_interactive": true
+  },
+  "Account.dc.html": {
+   "x": 940,
+   "y": 2892,
+   "w": 390,
+   "h": 844,
+   "title": "19 Account",
+   "is_interactive": true
+  },
+  "ChangePassword.dc.html": {
+   "x": 1410,
+   "y": 2892,
+   "w": 390,
+   "h": 844,
+   "title": "20 Change password",
+   "is_interactive": true
+  },
+  "ProPlan.dc.html": {
+   "x": 1880,
+   "y": 2892,
+   "w": 390,
+   "h": 844,
+   "title": "21 CueCloud Pro",
+   "is_interactive": true
+  },
+  "RunSheet.dc.html": {
+   "x": 0,
+   "y": 3856,
+   "w": 390,
+   "h": 844,
+   "title": "22 Running table",
+   "is_interactive": true
+  },
+  "CollectSheet.dc.html": {
+   "x": 470,
+   "y": 3856,
+   "w": 390,
+   "h": 844,
+   "title": "23 Collect payment",
+   "is_interactive": true
+  },
+  "RefundSheet.dc.html": {
+   "x": 940,
+   "y": 3856,
+   "w": 390,
+   "h": 844,
+   "title": "24 Refund",
+   "is_interactive": true
+  },
+  "DiscountSheet.dc.html": {
+   "x": 1410,
+   "y": 3856,
+   "w": 390,
+   "h": 844,
+   "title": "25 Discount",
+   "is_interactive": true
+  },
+  "CorrectSheet.dc.html": {
+   "x": 1880,
+   "y": 3856,
+   "w": 390,
+   "h": 844,
+   "title": "26 Correct games",
+   "is_interactive": true
+  },
+  "Register.dc.html": {
+   "x": 0,
+   "y": 4820,
+   "w": 390,
+   "h": 844,
+   "title": "27 Create account",
+   "is_interactive": true
+  },
+  "SignInError.dc.html": {
+   "x": 470,
+   "y": 4820,
+   "w": 390,
+   "h": 844,
+   "title": "28 Sign in error",
+   "is_interactive": true
+  },
+  "VerifyError.dc.html": {
+   "x": 940,
+   "y": 4820,
+   "w": 390,
+   "h": 844,
+   "title": "29 Wrong code",
+   "is_interactive": true
+  },
+  "ForgotPassword.dc.html": {
+   "x": 1410,
+   "y": 4820,
+   "w": 390,
+   "h": 844,
+   "title": "30 Forgot password",
+   "is_interactive": true
+  },
+  "HistoryEmpty.dc.html": {
+   "x": 1880,
+   "y": 4820,
+   "w": 390,
+   "h": 844,
+   "title": "31 History, empty",
+   "is_interactive": true
+  },
+  "WhatsAppPreview.dc.html": {
+   "x": 0,
+   "y": 5784,
+   "w": 390,
+   "h": 844,
+   "title": "32 WhatsApp preview",
+   "is_interactive": true
+  },
+  "DateRange.dc.html": {
+   "x": 470,
+   "y": 5784,
+   "w": 390,
+   "h": 844,
+   "title": "33 Custom range",
+   "is_interactive": true
+  },
+  "ExportDone.dc.html": {
+   "x": 940,
+   "y": 5784,
+   "w": 390,
+   "h": 844,
+   "title": "34 CSV exported",
+   "is_interactive": true
+  },
+  "ReportDetails.dc.html": {
+   "x": 1410,
+   "y": 5784,
+   "w": 390,
+   "h": 844,
+   "title": "35 Report breakdown",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Verify.dc.html",
+  "FirstRun.dc.html",
+  "Tables.dc.html",
+  "StartSheet.dc.html",
+  "LogSheet.dc.html",
+  "StopConfirm.dc.html",
+  "History.dc.html",
+  "Bill.dc.html",
+  "Reports.dc.html",
+  "Settings.dc.html",
+  "ClubProfile.dc.html",
+  "TablesList.dc.html",
+  "EditTable.dc.html",
+  "AddTable.dc.html",
+  "RemoveConfirm.dc.html",
+  "Rates.dc.html",
+  "Durations.dc.html",
+  "Account.dc.html",
+  "ChangePassword.dc.html",
+  "ProPlan.dc.html",
+  "RunSheet.dc.html",
+  "CollectSheet.dc.html",
+  "RefundSheet.dc.html",
+  "DiscountSheet.dc.html",
+  "CorrectSheet.dc.html",
+  "Register.dc.html",
+  "SignInError.dc.html",
+  "VerifyError.dc.html",
+  "ForgotPassword.dc.html",
+  "HistoryEmpty.dc.html",
+  "WhatsAppPreview.dc.html",
+  "DateRange.dc.html",
+  "ExportDone.dc.html",
+  "ReportDetails.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -320,
+   "text": "CueCloud: Free plan screens",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s1": {
+   "x": 0,
+   "y": -130,
+   "w": 440,
+   "text": "Rates, durations and figures are sample data in PKR. Press Play on Sign in or Live tables to tap through start, stop and log.",
+   "fill": "green"
+  }
+ },
+ "designSystems": []
+}
