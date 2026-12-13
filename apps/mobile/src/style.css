@@ -5,6 +5,8 @@
   --font-jetbrains-mono: 'JetBrains Mono', 'Roboto Mono', ui-monospace, 'Courier New', monospace;
   /* CueCloud dark palette (matches the approved mockups) */
   --bg: #0A0A0A; --surface: #141414; --surface-2: #1E1E1E; --line: #2C2C2C; --line-2: #1E1E1E;
+  /* Control outlines (inputs, selects, quiet buttons) sit a step above card borders so fields read as fields. */
+  --line-strong: #4D4D4D; --ink-quiet: #CFCFCF;
   --felt: #0A0A0A; --felt-2: #141414; --felt-3: #0A0A0A;
   --accent: #2FCB5E; --accent-ink: #7BE29A; --accent-soft: #123D22; --on-accent: #04210F;
   --ink: #FFFFFF; --ink-2: #A0A0A0; --ink-3: #8A8A8A; --on-ink: #0A0A0A;
@@ -191,7 +193,7 @@ input { caret-color: var(--accent); }
 .club-content .table-card .tc-actions > button.tc-btn-log { background: var(--ink); color: var(--on-ink); border-color: transparent; }
 .club-content .table-card.tc-overtime .tc-actions > button.tc-btn-log { background: var(--accent); color: var(--on-accent); }
 .club-content .table-card .tc-actions > button.tc-btn-ghost {
-  background: transparent; color: var(--ink-3); border: 1px solid var(--line);
+  background: transparent; color: var(--ink-quiet); border: 1px solid var(--line-strong);
   min-height: 44px; font-size: 13.5px; font-weight: 500;
 }
 .club-content .table-card .tc-actions > button.tc-btn-ghost:active { background: var(--line-2); }
@@ -261,7 +263,7 @@ input { caret-color: var(--accent); }
 .club-dialog .dlg-primary:active { transform: scale(.985); }
 .club-dialog .dlg-secondary {
   min-height: 48px; border-radius: var(--r-ctl); font-size: 14.5px; margin-top: 10px; width: 100%;
-  background: transparent; border: 1px solid var(--line); color: var(--ink-2);
+  background: transparent; border: 1px solid var(--line-strong); color: var(--ink-quiet);
 }
 .club-dialog .dlg-step {
   width: 58px; height: 58px; min-height: 58px; border-radius: 18px; font-size: 26px;
@@ -316,6 +318,22 @@ input { caret-color: var(--accent); }
 .club-content select, .club-content input:not([type=checkbox]):not([type=radio]) { font-size: 16px; border-radius: var(--r-ctl); }
 .club-content select { min-height: 48px; padding: 0 12px; }
 
+/* Field outlines: the shared views draw them with the Tailwind border colour (#2C2C2C), too faint on the dark surface. */
+.club-content input:not([type=checkbox]):not([type=radio]), .club-content select, .club-dialog input:not([type=checkbox]):not([type=radio]),
+.club-content div:has(> input[aria-label$="duration"]) { border-color: var(--line-strong); }
+
+/* The accounting view (Dashboard, Reports) ships its own white controls in AccountingView.module.css. Same look as the other screens here. */
+.club-content .report-controls.operations-panel input,
+.club-content .report-controls.operations-panel select,
+.club-content .report-controls.operations-panel button {
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-ctl);
+  font-size: 16px;
+}
+.club-content .report-controls.operations-panel button { background: var(--surface-2); font-size: 15px; font-weight: 600; }
+.club-content .report-controls.operations-panel button.share-report { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.club-content .report-controls.operations-panel input { caret-color: var(--accent); }
+.club-content .report-controls :focus-visible { outline-color: var(--accent); }
+
 /* ---------- Dashboard and reports ---------- */
 .club-content .report-controls {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
@@ -358,7 +376,7 @@ input { caret-color: var(--accent); }
 .staff-form label > span, .operations-panel span { font-size: 12.5px; font-weight: 400; color: var(--ink-3); }
 .staff-form input:not([type=checkbox]), .staff-form select,
 .operations-panel input, .operations-panel select {
-  min-height: 50px; width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  min-height: 50px; width: 100%; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--r-ctl);
   background: var(--surface); color: var(--ink); padding: 12px 14px; font: inherit; font-size: 16px;
 }
 .staff-panel button, .operations-panel button {
