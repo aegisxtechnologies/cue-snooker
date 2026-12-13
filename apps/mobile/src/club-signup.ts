@@ -3,10 +3,14 @@
 // nothing else: every club table refuses it (RLS + revoked grants). The club itself is
 // provisioned server-side from this metadata the first time the confirmed owner signs in.
 
-const SUPABASE_URL = (import.meta.env.NEXT_PUBLIC_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '');
-const SUPABASE_KEY = import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string | undefined;
+// `env` is optional so the module also loads under the Node test runner, where import.meta.env is not defined.
+const ENV = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+let SUPABASE_URL = ENV.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '');
+let SUPABASE_KEY = ENV.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 // Where the confirmation link lands. Unset means Supabase's configured Site URL.
-const REDIRECT_URL = import.meta.env.VITE_AUTH_REDIRECT_URL as string | undefined;
+const REDIRECT_URL = ENV.VITE_AUTH_REDIRECT_URL;
+/** Tests only: point the auth calls at a mocked endpoint. The real app reads the build-time values above. */
+export function setAuthConfigForTests(url: string, key: string) { SUPABASE_URL = url; SUPABASE_KEY = key; }
 
 export const MIN_PASSWORD = 8;
 
@@ -124,7 +128,7 @@ export async function verifySignUpCode(email: string, code: string, fetcher: typ
 }
 
 /** CueCloud server the owner signs in through. Build-time; the sign-in form can override it. */
-export const DEFAULT_SERVER_URL = (import.meta.env.VITE_CUE_SERVER_URL as string | undefined) ?? '';
+export const DEFAULT_SERVER_URL = ENV.VITE_CUE_SERVER_URL ?? '';
 
 /**
  * Exchanges the owner's website email and password for a short-lived Supabase access token.
@@ -132,6 +136,38 @@ export const DEFAULT_SERVER_URL = (import.meta.env.VITE_CUE_SERVER_URL as string
  */
 export async function ownerAccessToken(email: string, password: string, fetcher: typeof fetch = fetch): Promise<string> {
   return (await passwordGrant(email, password, fetcher)).body.access_token;
+}
+
+/**
+ * Changes the signed-in owner's password. The current password is checked first with a fresh
+ * password sign-in; the short-lived access token it returns is used once for the update and
+ * then dropped. Nothing from Supabase is stored on the device.
+ */
+export async function changeAccountPassword(email: string, current: string, next: string, fetcher: typeof fetch = fetch): Promise<void> {
+  if (!current) throw new Error('Enter your current password.');
+  if (next.length < MIN_PASSWORD) throw new Error(`New password must be at least ${MIN_PASSWORD} characters.`);
+  if (next === current) throw new Error('Choose a password different from the current one.');
+  const grant = await authPost('token?grant_type=password', { email: email.trim().toLowerCase(), password: current }, fetcher);
+  if (!grant.response.ok || typeof grant.body.access_token !== 'string') {
+    const code = grant.body.error_code ?? grant.body.code;
+    if (code === 'invalid_credentials') throw new Error('Current password is incorrect.');
+    throw new Error(messages[code] ?? 'Couldn’t check your current password. Try again.');
+  }
+  let response: Response;
+  try {
+    response = await fetcher(`${SUPABASE_URL}/auth/v1/user`, {
+      method: 'PUT',
+      headers: { apikey: SUPABASE_KEY!, Authorization: `Bearer ${grant.body.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: next }),
+    });
+  } catch {
+    throw new Error('No connection. Connect to the internet and try again.');
+  }
+  if (response.ok) return;
+  const body = await response.json().catch(() => ({})) as Record<string, any>;
+  const code = body.error_code ?? body.code;
+  if (code === 'same_password') throw new Error('Choose a password different from the current one.');
+  throw new Error(messages[code] ?? (response.status >= 500 ? 'The service had a problem. Try again shortly.' : 'Couldn’t change the password. Try again.'));
 }
 
 export async function resendSignUpCode(email: string, fetcher: typeof fetch = fetch): Promise<void> {

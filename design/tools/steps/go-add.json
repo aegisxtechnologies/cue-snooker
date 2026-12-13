@@ -1,0 +1,4 @@
+[
+  { "eval": "__repo.state.tables.pop(); location.hash = '#/settings/tables/new'; __refresh()" },
+  { "wait": 400 }
+]

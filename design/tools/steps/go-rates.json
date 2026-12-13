@@ -1,0 +1,4 @@
+[
+  { "eval": "location.hash = '#/settings/rates'" },
+  { "wait": 400 }
+]

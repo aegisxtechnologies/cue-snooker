@@ -7,11 +7,14 @@ import type { SqlDatabase } from './sqlite-store';
 import { mayPerform, type StaffGrant } from '../../../src/core/staff-access';
 import { activeStaff,eventStaff,emptyStaffCache,pruneStaff,type StaffCache } from './staff-session';
 /** Free-tier owner identity: who signed in on this phone. No tokens are kept. */
-export interface LocalAccount { userId:string; email:string; clubName:string; city:string; signedInAt:string }
+export interface LocalAccount { userId:string; email:string; clubName:string; city:string; address?:string; signedInAt:string }
+/** Club name, city and address the owner edited on this phone. Kept across sign-out so a new sign-in doesn't undo the edit. */
+export interface LocalProfile { userId:string; clubName:string; city:string; address:string }
 export interface Checkpoint {
  account?:LocalAccount;
  /** Last Free-tier owner whose club data is on this device (kept after sign-out). */
  accountUserId?:string;
+ profile?:LocalProfile;
  secretRef?:string;
  review?:{ownerId:string;ids:string[];revision:number};
  staff?:StaffCache;
@@ -196,6 +199,20 @@ export class DurableClubRepository implements ClubRepository {
        const id=crypto.randomUUID();next.clubId='local-'+id;next.state=emptyState();next.pending=[];next.revision=0;delete next.review;
      }
      next.account={...account};next.accountUserId=account.userId;
+     // Edits made on this phone win over the name the sign-in returns.
+     if(next.profile?.userId===account.userId)Object.assign(next.account,{clubName:next.profile.clubName,city:next.profile.city,address:next.profile.address});
+     await this.persist(next);
+   });
+ }
+ /** Club profile edited in Settings. Only touches the local account record, never club events. */
+ async updateProfile(profile:{clubName:string;city:string;address:string}){
+   await this.serial(async()=>{
+     const next=structuredClone(this.data);
+     if(!next.account)throw new Error('Sign in first.');
+     const clubName=profile.clubName.trim(),city=profile.city.trim().slice(0,60),address=profile.address.trim().slice(0,160);
+     if(clubName.length<2||clubName.length>80)throw new Error('Enter your club name (2 to 80 characters).');
+     Object.assign(next.account,{clubName,city,address});
+     next.profile={userId:next.account.userId,clubName,city,address};
      await this.persist(next);
    });
  }

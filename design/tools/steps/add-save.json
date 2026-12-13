@@ -1,0 +1,4 @@
+[
+  { "clickSel": ".set-savebar .cc-primary" },
+  { "wait": 500 }
+]

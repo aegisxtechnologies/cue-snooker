@@ -1,0 +1,6 @@
+[
+  { "eval": "location.hash = '#/settings/tables/6'" },
+  { "wait": 400 },
+  { "click": "Remove this table" },
+  { "wait": 400 }
+]

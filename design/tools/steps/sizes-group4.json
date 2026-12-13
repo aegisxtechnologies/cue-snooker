@@ -1,0 +1,14 @@
+[
+  { "wait": 400 },
+  { "eval": "window.__sz = (name) => { const small = [...document.querySelectorAll('button, a, input, select, [role=radio], [role=button]')].map(b => { const r = b.getBoundingClientRect(); return { t: (b.innerText || b.getAttribute('aria-label') || b.getAttribute('placeholder') || '').trim().slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(x => x.w && x.h && (x.h < 48 || x.w < 48)); return { screen: name, under48: small }; }" },
+  { "log": "__sz('settings')" },
+  { "eval": "location.hash = '#/settings/profile'" }, { "wait": 300 }, { "log": "__sz('profile')" },
+  { "eval": "location.hash = '#/settings/tables'" }, { "wait": 300 }, { "log": "__sz('tables')" },
+  { "eval": "location.hash = '#/settings/tables/4'" }, { "wait": 300 }, { "log": "__sz('edit')" },
+  { "click": "Remove this table" }, { "wait": 300 }, { "log": "(() => { const small = [...document.querySelectorAll('dialog button, [role=dialog] button')].map(b => { const r = b.getBoundingClientRect(); return { t: b.innerText.trim().slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(x => x.w && x.h && (x.h < 48 || x.w < 48)); return { screen: 'remove sheet', under48: small }; })()" },
+  { "eval": "location.hash = '#/settings/tables/new'" }, { "wait": 300 }, { "log": "__sz('add')" },
+  { "eval": "location.hash = '#/settings/rates'" }, { "wait": 300 }, { "log": "__sz('rates')" },
+  { "eval": "location.hash = '#/settings/durations'" }, { "wait": 300 }, { "log": "__sz('durations')" },
+  { "eval": "location.hash = '#/settings/account'" }, { "wait": 300 }, { "log": "__sz('account')" },
+  { "eval": "location.hash = '#/settings/account/password'" }, { "wait": 300 }, { "log": "__sz('password')" }
+]

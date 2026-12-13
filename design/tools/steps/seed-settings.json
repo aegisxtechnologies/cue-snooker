@@ -1,0 +1,4 @@
+[
+  { "eval": "(() => { const r = __repo, rates = { '6 Ball': 100, '10 Ball': 150, 'Full Frame': 250, 'Century': 400 }; r.state.tables = [1,2,3,4,5,6].map(n => ({ id: String(n), name: 'Table ' + n, rates: n === 4 ? { '6 Ball': 120, '10 Ball': 170, 'Full Frame': 280, 'Century': 450 } : { ...rates } })); r.state.sessions = []; r.state.logs = []; r.state.ledger = []; r.state.durations = { '6 Ball': 420, '10 Ball': 600, 'Full Frame': 1200, 'Century': 1800 }; location.hash = '#/settings'; return __refresh(); })()" },
+  { "wait": 600 }
+]

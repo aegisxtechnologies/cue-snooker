@@ -4,6 +4,7 @@ import { IconCircleCheck } from '@tabler/icons-react';
 import AccountingView from './AccountingView';
 import { BillScreen, HistoryScreen } from './Bills';
 import ReportsScreen from './Reports';
+import SettingsScreens from './Settings';
 import { bill,clubDay } from '../../../src/core/accounting';
 import { nativeSecrets,saveCsv } from './secure-secrets';
 import SettingsView from '../../../src/components/club/SettingsView';
@@ -16,7 +17,7 @@ import { DurableClubRepository } from './durable-club';
 import { openDatabase } from './sqlite-store';
 import SyncPanel from './SyncPanel';
 import StaffPanel from './StaffPanel';
-import FreeWelcome, { FreeAccountCard } from './FreeWelcome';
+import FreeWelcome from './FreeWelcome';
 import { shareReport } from './share-report';
 import { mayConfigureClub,mayViewReports } from '../../../src/core/staff-access';
 import '../../../src/app/globals.css';
@@ -96,7 +97,9 @@ function App() {
   const title = locked?'Staff sign-in':[...navigation,dashboardRoute].find(n => n.path === screenPath)?.name || 'Tables';
   useEffect(()=>{setStartId(null);setLogId(null);setRunId(null);setError('');setStopId(null);},[access?.currentStaff?.id,locked]);
   const board = screenPath === '/tables' && !locked;
-  const ported = (board || screenPath === '/log' || screenPath === '/reports') && !locked;
+  // A Free phone (signed in, never paired) uses the phone-only Settings screens; paired devices keep the shared view with sync and staff panels.
+  const settingsNew = screenPath === '/settings' && !!durable && !access?.paired && !!access?.account;
+  const ported = (board || screenPath === '/log' || screenPath === '/reports' || settingsNew) && !locked;
   // One shared tick keeps the live summary honest while the board is open; cards keep their own timers.
   useEffect(() => { if (!ported) return; const id = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [ported]);
   const today = clubDay(now);
@@ -129,14 +132,16 @@ function App() {
       {!free&&!locked&&!access?.staffRequired&&<details className="demo-notice"><summary>{durable ? 'Saved on this device' : 'Browser preview'}</summary><p>{durable ? 'Local SQLite storage · Data survives closing the app. Cloud sharing requires device registration and pairing. Only designated devices can manage tables offline. Staff access is a development feature; billing is not implemented.' : 'Browser preview · temporary demo data resets on reload.'}</p></details>}
       {durable && !free && <SyncPanel repository={durable}/ >}
       {durable && !free && <StaffPanel repository={durable} manage={!locked&&screenPath==='/settings'}/>}
-      {durable && free && screenPath === '/settings' && <FreeAccountCard repository={durable}/>}
       {!locked&&error && <p role="alert" className="text-redDark mb-3">{error}</p>}
       {locked?null:screenPath === '/dashboard' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} pending={access?.pending} onShare={shareReport} clubName={clubLabel}/> :
        screenPath === '/log' ? (sub[0] === 'bill' && sub[1]
          ? <BillScreen data={data} logId={sub[1]} canAdjust={mayConfigureClub(role)} repository={repository} now={now} onBack={() => navigate('/log')} onSaved={refresh} onToast={announce}/>
          : <HistoryScreen data={data} now={now} onOpenBill={id => navigate('/log/bill/' + id)} onGoTables={() => navigate('/tables')}/>) :
        screenPath === '/reports' ? <ReportsScreen data={data} now={now} clubName={clubLabel} details={sub[0] === 'details'} onNavigate={navigate}/> :
-       screenPath === '/settings' ? <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/> :
+       screenPath === '/settings' ? (settingsNew && account
+         ? <SettingsScreens data={data} account={account} repository={repository} sub={sub} onNavigate={navigate} onRefresh={refresh} onToast={announce}
+             onSaveProfile={async profile => { await durable!.updateProfile(profile); await refresh(); }} onSignOut={() => durable!.clearAccount()}/>
+         : <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/>) :
        <TableBoard tables={tables} durations={data.durations} now={now} offlineNote={!access?.paired} canConfigure={mayConfigureClub(role)}
          dateLabel={new Date(now).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} clubLabel={clubLabel}
          runningCount={running.length} gamesToday={todayGames} salesToday={todaySales}

@@ -1,0 +1,12 @@
+[
+  { "wait": 500 },
+  { "log": "({ step: 'locked list', note: document.querySelector('.set-lock')?.innerText, fabDisabled: document.querySelector('.set-fab')?.disabled ?? document.querySelector('.set-fab')?.getAttribute('aria-disabled'), badges: [...document.querySelectorAll('.tl-badge')].map(b => b.innerText).join(',') })" },
+  { "eval": "location.hash = '#/settings/tables/new'" }, { "wait": 300 },
+  { "log": "({ step: 'locked add', note: document.querySelector('.set-lock')?.innerText, addDisabled: [...document.querySelectorAll('button')].filter(b => /^Add table$/.test(b.innerText.trim())).map(b => b.disabled) })" },
+  { "eval": "location.hash = '#/settings/tables/2'" }, { "wait": 300 },
+  { "log": "({ step: 'locked edit', note: document.querySelector('.set-lock')?.innerText, buttons: [...document.querySelectorAll('.pg button, .set-savebar button')].map(b => b.innerText.trim() + ':' + b.disabled).filter(s => /Save|Remove/.test(s)) })" },
+  { "eval": "location.hash = '#/settings/rates'" }, { "wait": 300 },
+  { "log": "({ step: 'locked rates', note: document.querySelector('.set-lock')?.innerText, buttons: [...document.querySelectorAll('button')].map(b => b.innerText.trim() + ':' + b.disabled).filter(s => /Save/.test(s)) })" },
+  { "eval": "location.hash = '#/settings/durations'" }, { "wait": 300 },
+  { "log": "({ step: 'locked durations', note: document.querySelector('.set-lock')?.innerText, buttons: [...document.querySelectorAll('button')].map(b => b.innerText.trim() + ':' + b.disabled).filter(s => /Save/.test(s)) })" }
+]
