@@ -2,7 +2,7 @@
 -- Additive and safe to re-run. DEVELOPMENT DATABASE ONLY: do not run this against production.
 --   psql "<dev database url>" -f prisma/pro.sql
 -- (or: pnpm exec prisma db execute --file prisma/pro.sql --schema prisma/schema.prisma)
--- Not yet executed anywhere: the development Postgres was not running when this was written.
+-- Applied twice to the local development Postgres (container cue-sync-persistent-dev) and found re-runnable.
 
 CREATE TABLE IF NOT EXISTS "ProPlan" (
  "key" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "priceRs" INTEGER NOT NULL CHECK ("priceRs" >= 0),

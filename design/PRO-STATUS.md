@@ -9,7 +9,7 @@ Phase 1 (entitlements and the Pro shell): done and committed. Evidence: `design/
 Phase 2 (several clubs): built, waiting for your "continue". Server rules and routes are tested without a database. The five screens were checked on the Cue_Free emulator in a development build against an in-memory fake, not against a real server. Evidence: `design/evidence/pro/phase2/` (mockup left, app right, `-side.png` has both). Nothing is pushed.
 
 Known limits of Phase 2:
-- Docker was not running, so the new `ProClub` table in `prisma/pro.sql` has not been executed and the `/api/pro/clubs` route handlers have not been run against Postgres. The rules behind them (`src/core/pro-clubs.ts`) are covered by tests.
+- Database: `prisma/pro.sql` (including `ProClub`) was applied twice to the local development Postgres and is re-runnable. The club rules were then run through the real Prisma stores against that database (create, limit of 3, idempotent re-send, other owner refused, archive and restore, cancel keeps the chosen club): 15 checks passed and the test rows were removed. The `/api/pro/clubs` HTTP handlers themselves were not called, because they need a real Supabase sign-in token and no Supabase is configured for development.
 - Club edits, archives and new clubs made on the phone are local until Phase 3 sync. The `PATCH` route exists but the phone does not call it for edits yet. A new club is registered on the server when it is created (that is where the club limit is enforced).
 - Each club is its own SQLite database on the phone. The list of clubs and which one is open are kept in localStorage; the per-club secret references are kept in localStorage too. Clearing app data removes all of it together.
 - Switching clubs reloads the app (it takes a second or two). The old club's data stays untouched.
@@ -20,7 +20,7 @@ Known limits of Phase 2:
 - Dev-only: the boot-failure screen shows the database name and error in development builds only. The release bundle was checked and has no dev fake or trial strings.
 
 Known limits of Phase 1:
-- Docker was not running, so `prisma/pro.sql` has not been executed and the `/api/pro` route handlers have not been run against Postgres or Supabase. The rules behind them (`src/core`) are covered by tests.
+- `prisma/pro.sql` is now applied to the local development Postgres (see Phase 2). The `/api/pro` route handlers have still not been called over HTTP against Supabase, because no development Supabase sign-in is configured. The rules behind them (`src/core`) are covered by tests.
 - No real payments. Release builds show a disabled "Coming soon" button; the 14-day trial button exists only in development builds.
 - The phone learns about Pro only when you subscribe or restore (password asked again each time). A lapsed cache (period end plus 7 days) has no way back to Billing until Phase 3 adds the device-token refresh.
 - Owner sign-in for device sync now needs an active Pro plan (server refuses with 402).
