@@ -1,16 +1,20 @@
 // Every Pro screen lives behind this one lazily loaded module. The Free app never imports it at
 // start-up (see main.tsx), so a Free phone does no Pro work and makes no network call.
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { Entitlement } from '../../../../src/core/entitlements';
 import { cacheIsPro } from '../../../../src/core/entitlements';
 import type { ClubSnapshot } from '../club-repository';
-import { readProCache } from '../pro-gate';
+import { PAYMENT_MANUAL, readProCache } from '../pro-gate';
 import Billing from './Billing';
 import ClubRoutes from './ClubRoutes';
 import { readClubs, visibleClubs } from './club-registry';
 import ProSettings from './ProSettings';
 import ProUpgrade from './ProUpgrade';
 import ProWelcome from './ProWelcome';
+
+// How to pay (P37) exists only in builds made with VITE_PAYMENT_UI="manual". Otherwise this is null at compile time and
+// the screen, its payment accounts and its wording are not part of the app at all.
+const HowToPay = PAYMENT_MANUAL ? lazy(() => import('./HowToPay')) : null;
 
 interface Props {
   account: { userId: string; email: string; clubName: string; city?: string; address?: string };
@@ -42,9 +46,15 @@ export default function ProRoutes({ account, sub, mode = 'settings', data, openD
     if (!active || !entitlement) return null;
     return <ProSettings clubName={account.clubName} email={account.email} entitlement={entitlement} clubCount={Math.max(1, visibleClubs(readClubs(account.userId)).length)} onNavigate={onNavigate}/>;
   }
-  if (!active || !entitlement) {
+  // A manually billed account whose grace ran out is paused, but it pays by sending money, not by buying a plan: it
+  // gets the billing screen (with the payments list and, where this build shows it, How to pay) instead of the upgrade screen.
+  const lapsedManual = !!entitlement && !active && entitlement.provider === 'manual';
+  if (!entitlement || (!active && !lapsedManual)) {
     return <ProUpgrade account={account} paused={entitlement?.state === 'paused'} keptClubId={entitlement?.activeClubId} onNavigate={onNavigate} onEntitlement={changed}/>;
   }
-  if (area === 'welcome') return <ProWelcome clubName={account.clubName} onDone={() => onNavigate('/settings')}/>;
+  if (area === 'welcome' && active) return <ProWelcome clubName={account.clubName} onDone={() => onNavigate('/settings')}/>;
+  if (area === 'how-to-pay' && HowToPay) {
+    return <Suspense fallback={null}><HowToPay account={account} entitlement={entitlement} onBack={() => onNavigate('/settings/pro/billing')} onEntitlement={changed} onToast={onToast}/></Suspense>;
+  }
   return <Billing account={account} entitlement={entitlement} cancelOpen={area === 'cancel'} onNavigate={onNavigate} onEntitlement={changed} onToast={onToast}/>;
 }

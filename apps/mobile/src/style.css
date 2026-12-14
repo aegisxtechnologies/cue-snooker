@@ -947,3 +947,39 @@ input { caret-color: var(--accent); }
 .ov-line .amber { color: var(--amber); }
 .ov-bar { height: 8px; border-radius: 99px; background: var(--surface-2); }
 .ov-bar span { display: block; height: 8px; border-radius: 99px; background: var(--accent); }
+
+/* ---------- Manual payment billing (Pro): plan and billing, How to pay ---------- */
+.bill-alert { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; background: #2A1D0C; border: 1px solid var(--amber); border-radius: 14px; font-size: 14px; line-height: 1.35; }
+.bill-alert > div { flex: 1; }
+.pay-btn, .pay-support { display: flex; align-items: center; justify-content: center; gap: 8px; height: 50px; box-sizing: border-box; text-decoration: none; }
+.pay-support { color: var(--accent); }
+.pay-amber { color: var(--amber); }
+.pay-row { display: flex; align-items: center; gap: 12px; min-height: 56px; border-bottom: 1px solid var(--line); }
+.pay-t { flex: 1; min-width: 0; }
+.pay-t > span { display: block; font-size: 14px; }
+.pay-t > small { display: block; font-size: 12px; color: var(--ink-2); }
+.pay-amt { text-align: right; }
+.pay-amt b { display: block; font-size: 14px; }
+.pay-amt small { display: block; font-size: 12px; color: var(--accent); }
+.pay-pull { display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 12px; color: var(--ink-2); }
+.pay-dev { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.pay-amount { display: flex; justify-content: space-between; align-items: flex-end; }
+.pay-amount small { display: block; font-size: 12px; color: var(--ink-2); }
+.pay-big { font-size: 30px; font-weight: 700; line-height: 1.1; }
+.pay-due { text-align: right; }
+.pay-due > div { font-size: 16px; font-weight: 600; }
+.pay-rule { height: 1px; background: var(--line); }
+.pay-copy { display: flex; align-items: center; gap: 8px; min-height: 56px; }
+.pay-copy-t { flex: 1; min-width: 0; }
+.pay-copy-t small { display: block; font-size: 12px; color: var(--ink-2); }
+.pay-copy-t span { display: block; font-size: 16px; font-weight: 600; letter-spacing: .02em; overflow-wrap: anywhere; }
+.pay-copy-t span.big { font-size: 20px; font-weight: 700; letter-spacing: .08em; }
+.pay-copy-btn { flex: none; width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; border: 1px solid var(--line); background: none; }
+.pay-hint { margin-top: -6px; font-size: 12px; color: var(--ink-2); }
+.pay-account { gap: 2px; }
+.pay-account-h { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+.pay-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pay-steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.35; }
+.pay-steps li > span:first-child { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--accent); }
+.pay-steps li > span:last-child { padding-top: 2px; }
+.pay-link { text-decoration: none; }
