@@ -65,19 +65,41 @@ function periodEndOf(sub: SubscriptionRecord) {
   return Date.parse((sub.status === 'trialing' ? sub.trialEndsAt ?? sub.currentPeriodEnd : sub.currentPeriodEnd) ?? '');
 }
 
+/**
+ * A manually billed owner who has not paid yet keeps Pro for OFFLINE_GRACE_DAYS after the period end (the same
+ * days the phone keeps showing Pro offline). A cancelled or trial period ends exactly on its date.
+ */
+const manualGraceMs = (sub: SubscriptionRecord | null) =>
+  sub && sub.provider === 'manual' && (sub.status === 'active' || sub.status === 'past_due') ? OFFLINE_GRACE_DAYS * DAY : 0;
+
+export interface PaymentLateness { daysLate: number; pausesAt: string }
+/**
+ * How late a manual payment is, from the period end. Null while it is not yet due (or when nothing is owed:
+ * not manual, on a trial, or already cancelled). Pro pauses at the period end plus OFFLINE_GRACE_DAYS.
+ * Pure, so the phone can recompute it offline from its cached entitlement.
+ */
+export function paymentLateness(e: Pick<Entitlement, 'provider' | 'periodEnd' | 'trial' | 'cancelScheduled'>, now: number): PaymentLateness | null {
+  if (e.provider !== 'manual' || e.trial || e.cancelScheduled || !e.periodEnd) return null;
+  const end = Date.parse(e.periodEnd);
+  if (!Number.isFinite(end) || now < end) return null;
+  return { daysLate: Math.floor((now - end) / DAY), pausesAt: new Date(end + OFFLINE_GRACE_DAYS * DAY).toISOString() };
+}
+
 export function entitlementFor(sub: SubscriptionRecord | null, plans: readonly PlanConfig[], now: number, history: PaymentDto[] = []): Entitlement {
   const freePlan = plans.find(p => p.key === 'free') ?? FREE_PLAN;
   const plan = (sub && plans.find(p => p.key === sub.planKey)) || freePlan;
   const end = sub ? periodEndOf(sub) : NaN;
   const everPro = !!sub && sub.planKey !== 'free';
-  const live = everPro && sub!.status !== 'paused' && sub!.status !== 'expired' && Number.isFinite(end) && now < end;
+  const grace = manualGraceMs(sub);
+  const live = everPro && sub!.status !== 'paused' && sub!.status !== 'expired' && Number.isFinite(end) && now < end + grace;
+  const late = live && grace > 0 && now >= end;
   const state: EntitlementState = live ? 'pro' : everPro ? 'paused' : 'free';
   const cancelScheduled = live && sub!.status === 'cancel_scheduled';
   const trial = live && sub!.status === 'trialing';
   const provider = sub?.provider ?? null;
   const billedBy = !sub ? null : provider === 'google_play' ? 'Google Play' : provider === 'manual' ? sub.providerLabel ?? 'Manual payment' : 'Free trial';
   return {
-    state, pro: live, planKey: sub?.planKey ?? 'free', planName: plan.name, status: sub?.status ?? 'none',
+    state, pro: live, planKey: sub?.planKey ?? 'free', planName: plan.name, status: late ? 'past_due' : sub?.status ?? 'none',
     priceRs: sub ? sub.priceSnapshotRs : 0, period: plan.period,
     periodEnd: everPro && Number.isFinite(end) ? new Date(end).toISOString() : null, trial, cancelScheduled, provider, billedBy,
     periodLabel: !everPro ? null : cancelScheduled || !live ? 'Ends' : trial ? 'Trial ends' : provider === 'manual' ? 'Next payment due' : 'Renews',

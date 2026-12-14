@@ -25,7 +25,7 @@ export class InMemoryProStore implements ProStore {
   async payments(ownerId: string) { return [...(this.paymentRows.get(ownerId) ?? [])]; }
 }
 
-const validOwner = (ownerId: unknown): string => {
+export const validOwner = (ownerId: unknown): string => {
   if (typeof ownerId !== 'string' || !ownerId || ownerId.length > 100) throw new ProError(401, 'AUTH_REQUIRED', 'Sign in first.');
   return ownerId;
 };

@@ -38,6 +38,26 @@ CREATE TABLE IF NOT EXISTS "ProClub" (
 );
 CREATE INDEX IF NOT EXISTS "ProClub_owner_createdAt_idx" ON "ProClub"("ownerSupabaseId","createdAt");
 
+-- Manual payments: where clubs send money. The switch is created OFF. The payment numbers are entered in the owner
+-- console (never in git, never in the app); for local development only, prisma/pro-dev-seed.sql adds obviously fake ones.
+CREATE TABLE IF NOT EXISTS "PlatformSwitch" (
+ "key" TEXT PRIMARY KEY, "enabled" BOOLEAN NOT NULL DEFAULT false, "updatedBy" TEXT,
+ "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO "PlatformSwitch" ("key","enabled") VALUES ('manualPayments', false) ON CONFLICT ("key") DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS "PaymentMethodSetting" (
+ "key" TEXT PRIMARY KEY CHECK ("key" IN ('easypaisa','jazzcash','bank','messages')),
+ "enabled" BOOLEAN NOT NULL DEFAULT false, "data" JSONB NOT NULL DEFAULT '{}'::jsonb, "updatedBy" TEXT,
+ "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- One payment code per owner ("CC-" and 4 digits; 5 or 6 if 4 run out). Unique, created once, never changed.
+CREATE TABLE IF NOT EXISTS "ProPaymentCode" (
+ "ownerSupabaseId" TEXT PRIMARY KEY, "code" TEXT NOT NULL UNIQUE CHECK ("code" ~ '^CC-[0-9]{4,6}$'),
+ "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Placeholder prices and limits. The owner console edits these rows; nothing else hard-codes them.
 INSERT INTO "ProPlan" ("key","name","priceRs","period","maxClubs","maxDevices","maxStaff","trialDays") VALUES
  ('free','Free',0,'none',1,1,0,0),
@@ -50,7 +70,7 @@ ON CONFLICT ("key") DO NOTHING;
 DO $$
 DECLARE target text;
 BEGIN
-  FOREACH target IN ARRAY ARRAY['ProPlan','ProSubscription','ProPayment','ProClub'] LOOP
+  FOREACH target IN ARRAY ARRAY['ProPlan','ProSubscription','ProPayment','ProClub','PlatformSwitch','PaymentMethodSetting','ProPaymentCode'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', target);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', target);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN EXECUTE format('REVOKE ALL ON public.%I FROM anon', target); END IF;

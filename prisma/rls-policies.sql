@@ -57,7 +57,10 @@ DECLARE
     'ProPlan',
     'ProSubscription',
     'ProPayment',
-    'ProClub'
+    'ProClub',
+    'PlatformSwitch',
+    'PaymentMethodSetting',
+    'ProPaymentCode'
   ];
 BEGIN
   FOREACH target IN ARRAY tables LOOP

@@ -287,3 +287,29 @@ model ProClub {
 
   @@index([ownerSupabaseId, createdAt])
 }
+
+// Platform-wide on/off switches set in the owner console. Row "manualPayments": when off, the app is told there are no
+// manual payment details at all. Created off by prisma/pro.sql.
+model PlatformSwitch {
+  key       String   @id
+  enabled   Boolean  @default(false)
+  updatedBy String?
+  updatedAt DateTime @default(now())
+}
+
+// Where to send a manual payment. One row per method (easypaisa, jazzcash, bank) plus "messages" (WhatsApp number and
+// message template). The numbers live ONLY here, never in the app bundle or in git.
+model PaymentMethodSetting {
+  key       String   @id
+  enabled   Boolean  @default(false)
+  data      Json     @default("{}")
+  updatedBy String?
+  updatedAt DateTime @default(now())
+}
+
+// The payment code a club writes in its payment message: one per owner, created once, never changed.
+model ProPaymentCode {
+  ownerSupabaseId String   @id
+  code            String   @unique
+  createdAt       DateTime @default(now())
+}

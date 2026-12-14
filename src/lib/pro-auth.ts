@@ -8,9 +8,12 @@ import { digest } from './device-sync';
 import { prismaProStore } from './pro-store';
 import { prismaClubStore } from './pro-club-store';
 import type { ClubDeps } from '../core/pro-clubs';
+import type { PaymentDeps } from '../core/pro-payments';
+import { prismaPaymentStore } from './pro-payment-store';
 
 export const proDeps = (): ProDeps => ({ store: prismaProStore, provider: activeProvider(), now: () => Date.now() });
 export const clubDeps = (): ClubDeps => ({ ...proDeps(), clubs: prismaClubStore });
+export const paymentDeps = (): PaymentDeps => ({ ...proDeps(), settings: prismaPaymentStore });
 
 /**
  * The owner behind a Supabase access token. Identity comes only from supabase.auth.getUser(token),
