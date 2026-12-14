@@ -327,7 +327,7 @@
    "y": 7168,
    "w": 390,
    "h": 844,
-   "title": "P5 Plan and billing",
+   "title": "P5 Plan and billing (Google Play)",
    "is_interactive": true
   },
   "CancelPro.dc.html": {
@@ -657,6 +657,22 @@
    "h": 800,
    "title": "A12 Settings",
    "is_interactive": true
+  },
+  "BillingManual.dc.html": {
+   "x": 1410,
+   "y": 11988,
+   "w": 390,
+   "h": 844,
+   "title": "P35 Billing, manual payment",
+   "is_interactive": true
+  },
+  "BillingOverdue.dc.html": {
+   "x": 1880,
+   "y": 11988,
+   "w": 390,
+   "h": 844,
+   "title": "P36 Billing, payment late",
+   "is_interactive": true
   }
  },
  "order": [
@@ -740,7 +756,9 @@
   "AdminSupport.dc.html",
   "AdminHealth.dc.html",
   "AdminGrowth.dc.html",
-  "AdminSettings.dc.html"
+  "AdminSettings.dc.html",
+  "BillingManual.dc.html",
+  "BillingOverdue.dc.html"
  ],
  "notes": {
   "t1": {
