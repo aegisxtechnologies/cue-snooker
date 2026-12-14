@@ -51,7 +51,13 @@ export class DurableClubRepository implements ClubRepository {
    }
    if(this.data.secretRef){
      if(!this.secrets)throw Error('Secure credential storage is required.');
-     const saved=JSON.parse(await this.secrets.get(this.data.secretRef));
+     let saved:{deviceToken:string;staffTokens:Record<string,string>};
+     try{saved=JSON.parse(await this.secrets.get(this.data.secretRef));}
+     catch(error){
+       // A club that was never paired holds no credentials, so a missing secret loses nothing. A paired club still fails closed.
+       if(this.data.endpoint||Object.keys(this.data.staff?.sessions??{}).length)throw error;
+       saved={deviceToken:'',staffTokens:{}};
+     }
      this.data.token=saved.deviceToken;
      for(const [id,session] of Object.entries(this.data.staff?.sessions??{}))session.token=saved.staffTokens[id]??'';
    }

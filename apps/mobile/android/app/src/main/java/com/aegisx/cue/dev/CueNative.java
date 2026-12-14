@@ -81,6 +81,18 @@ public class CueNative extends Plugin {
             call.resolve();
         }catch(Exception error){call.reject("Credential cleanup unavailable.");}
     }
+    /** Several clubs on one phone each keep one current secret. Keeps every listed reference and removes the rest. */
+    @PluginMethod public synchronized void retainSecrets(PluginCall call) {
+        try {
+            com.getcapacitor.JSArray list=call.getArray("references");
+            if(list==null||list.length()<1||list.length()>64)throw new Exception("Invalid references");
+            java.util.HashSet<String> keep=new java.util.HashSet<>();
+            for(int i=0;i<list.length();i++){String id=list.getString(i);if(id==null||!id.matches("[a-f0-9-]{36}"))throw new Exception("Invalid reference");keep.add(id);}
+            File[] files=directory().listFiles();
+            if(files!=null)for(File file:files)if(file.getName().matches("[a-f0-9-]{36}")&&!keep.contains(file.getName()))new AtomicFile(file).delete();
+            call.resolve();
+        }catch(Exception error){call.reject("Credential cleanup unavailable.");}
+    }
     @PluginMethod public void saveCsv(PluginCall call) {
         String content=call.getString("content"),name=call.getString("name");
         if(pendingReport!=null){call.reject("Finish the current export first.");return;}
