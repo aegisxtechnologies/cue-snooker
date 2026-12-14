@@ -1,0 +1,210 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DurableClubRepository } from '../apps/mobile/src/durable-club';
+import { applyEvent, emptyState, type Event, type State } from '../src/core/club-sync';
+import type { StaffGrant } from '../src/core/staff-access';
+
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as { DatabaseSync: new (path: string) => { exec(s: string): void; prepare(s: string): { run(...v: unknown[]): unknown; all(...v: unknown[]): Record<string, unknown>[] }; close(): void } };
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'cue-upgrade-'));
+  const raw = new DatabaseSync(join(dir, 'club.sqlite'));
+  const driver = { execute: async (s: string) => raw.exec(s), run: async (s: string, v: unknown[] = []) => raw.prepare(s).run(...v), query: async (s: string, v: unknown[] = []) => ({ values: raw.prepare(s).all(...v) }) };
+  return { driver, close: () => { raw.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+const rates = { '6 Ball': 120, '10 Ball': 160, 'Full Frame': 300, Century: 500 };
+const tables = (device: string) => [{ id: 'table-1', name: 'Table 1', ownerDeviceId: device, rates }, { id: 'table-2', name: 'Table 2', ownerDeviceId: device, rates }];
+
+/**
+ * A stand-in for the two routes this flow calls, with the same rules as the real ones: owner sign-in registers the device
+ * (device limit, labels), and /api/device-sync takes one event at a time, wants consecutive baseRevision, and refuses an
+ * event with no staff attribution unless an owner approved it. It applies events with the real reducer.
+ */
+function server(opts: { revision?: number; state?: State; deviceLimit?: number } = {}) {
+  const s = { state: opts.state ?? emptyState(), revision: opts.revision ?? 0, devices: new Map<string, { name: string; model: string; appVersion: string }>(), failAfter: Infinity, sent: 0, offline: false, ownerCalls: 0, approvedCalls: 0 };
+  const ownerToken = 'owner-session-token', deviceToken = 'device-token';
+  const grant: StaffGrant = { id: 'session-1', user: { id: 'owner-1', username: 'owner', name: 'Owner', role: 'owner' }, expiresAt: new Date(Date.now() + 12 * 3600 * 1000).toISOString() };
+  const transport: typeof fetch = async (input, init) => {
+    if (s.offline) throw new Error('Offline');
+    const url = new URL(String(input));
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    const headers = new Headers(init?.headers);
+    if (url.pathname === '/api/device-sync/owner') {
+      s.ownerCalls++;
+      if (headers.get('authorization') !== 'Bearer supabase-access-token') return Response.json({ error: 'Your sign-in expired. Sign in again.', code: 'AUTH_REJECTED' }, { status: 401 });
+      const limit = opts.deviceLimit ?? 5;
+      if (!s.devices.has(body.deviceId) && s.devices.size >= limit) return Response.json({ error: `Your plan allows ${limit} devices.`, code: 'LIMIT_REACHED' }, { status: 402 });
+      s.devices.set(body.deviceId, { name: body.deviceName ?? '', model: body.model ?? '', appVersion: body.appVersion ?? '' });
+      return Response.json({ clubId: 'club-pro', clubName: 'Crystal Cue Club', revision: s.revision, state: s.state, staffRequired: true, session: grant, deviceToken, staffToken: ownerToken });
+    }
+    assert.equal(url.pathname, '/api/device-sync');
+    assert.equal(headers.get('authorization'), 'Bearer ' + deviceToken);
+    const acknowledged: string[] = [];
+    for (const event of body.events as Event[]) {
+      if (headers.get('x-cue-staff-token') !== ownerToken) return Response.json({ error: 'Sign in', code: 'STAFF_REQUIRED' }, { status: 401 });
+      if (!event.actor && body.approveLegacy !== true) return Response.json({ error: 'An owner must review changes queued before staff sign-in.', code: 'LEGACY_REVIEW' }, { status: 403 });
+      if (!event.actor) s.approvedCalls++;
+      if (s.sent >= s.failAfter) throw new Error('Connection lost');
+      if (event.baseRevision !== s.revision) return Response.json({ conflict: true }, { status: 409 });
+      s.state = applyEvent(s.state, { ...event, actor: { id: grant.user.id, name: grant.user.name, sessionId: grant.id } }, body.deviceId);
+      s.revision++; s.sent++; acknowledged.push(event.id);
+    }
+    return Response.json({ clubId: 'club-pro', state: s.state, revision: s.revision, acknowledged, staffRequired: true, staffSession: grant });
+  };
+  return { s, transport };
+}
+
+/** A Free club with some real history, built the way a Free phone builds it: offline, event by event. */
+async function freeClub(repo: DurableClubRepository) {
+  const device = repo.status().deviceId;
+  await repo.saveSettings(tables(device), repo.read().durations);
+  for (let i = 0; i < 4; i++) {
+    const session = await repo.start('table-1', '6 Ball');
+    await repo.log(session.id, 2, i % 2 ? 0 : undefined);
+  }
+  const unpaid = repo.read().logs.find(l => l.cashAmount === 240 && repo.read().ledger?.length === undefined)!;
+  void unpaid;
+  const open = await repo.start('table-2', '10 Ball');
+  await repo.stop(open.id);
+}
+
+test('a Free club moves to the cloud with every saved change kept and uploaded once', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server();
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await freeClub(repo);
+    const total = repo.status().pending, before = repo.read();
+    assert.ok(total >= 11);
+    assert.equal(repo.status().paired, false);
+
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token', { deviceName: 'Counter phone', model: 'Redmi Note 12', appVersion: '1.4.0' });
+
+    const status = repo.status();
+    assert.equal(status.paired, true);
+    assert.equal(status.pending, 0, 'everything uploaded');
+    assert.equal(status.uploadTotal, 0, 'the upload marker is cleared when done');
+    assert.equal(s.revision, total);
+    assert.equal(s.approvedCalls, total, 'each unsigned change was approved by the owner session, none skipped');
+    assert.equal(s.state.logs.length, before.logs.length);
+    assert.equal(s.state.tables.length, 2);
+    assert.equal(repo.read().logs.length, before.logs.length, 'the phone still has all its bills');
+    assert.equal(repo.status().conflicts, 0, 'nothing was archived');
+    assert.deepEqual(s.devices.get(status.deviceId), { name: 'Counter phone', model: 'Redmi Note 12', appVersion: '1.4.0' });
+    assert.equal(status.deviceName, 'Counter phone');
+    assert.deepEqual(repo.settingsBase()?.tables.map(t => t.id), ['table-1', 'table-2']);
+  } finally { f.close(); }
+});
+
+test('an upload cut off half way keeps the rest waiting and carries on by itself', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server();
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await freeClub(repo);
+    const total = repo.status().pending;
+    s.failAfter = 5;
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    assert.equal(repo.status().pending, total - 5);
+    assert.equal(repo.status().uploadTotal, total, 'the total is remembered so progress can be shown');
+    assert.equal(repo.status().connected, false);
+    assert.ok(repo.status().offlineSince, 'offline time is recorded');
+    s.failAfter = Infinity;
+    await repo.sync();
+    assert.equal(repo.status().pending, 0);
+    assert.equal(repo.status().uploadTotal, 0);
+    assert.equal(repo.status().offlineSince, null);
+    assert.equal(s.revision, total);
+  } finally { f.close(); }
+});
+
+test('a cloud club that already has history is never merged with this phone: the phone keeps an archive and adopts the server', async () => {
+  const f = fixture();
+  try {
+    const existing = applyEvent(emptyState(), { id: 'seed-1', deviceId: 'tablet', baseRevision: 0, occurredAt: new Date().toISOString(), offline: false, operation: { kind: 'settings', tables: tables('tablet'), durations: emptyState().durations } }, 'tablet');
+    const { s, transport } = server({ revision: 7, state: existing });
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await freeClub(repo);
+    const savedLogs = repo.read().logs.length;
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    assert.equal(s.sent, 0, 'nothing from this phone was uploaded');
+    assert.equal(repo.status().pending, 0);
+    assert.equal(repo.read().logs.length, 0, 'the screen shows the cloud club');
+    assert.equal(repo.status().conflicts, 1, 'the Free club is kept in the phone archive');
+    assert.ok(savedLogs > 0);
+  } finally { f.close(); }
+});
+
+test('a refused sign-in (device limit) changes nothing on the phone', async () => {
+  const f = fixture();
+  try {
+    const { transport } = server({ deviceLimit: 0 });
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await freeClub(repo);
+    const pending = repo.status().pending, logs = repo.read().logs.length;
+    await assert.rejects(repo.upgradeToCloud('https://dev.example', 'supabase-access-token'), /allows 0 devices/);
+    assert.equal(repo.status().paired, false);
+    assert.equal(repo.status().pending, pending);
+    assert.equal(repo.read().logs.length, logs);
+    assert.equal(repo.status().uploadTotal, 0);
+  } finally { f.close(); }
+});
+
+test('a wrong or expired sign-in token is refused and nothing is uploaded', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server();
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await freeClub(repo);
+    await assert.rejects(repo.upgradeToCloud('https://dev.example', 'stale-token'), /expired/);
+    assert.equal(s.revision, 0);
+    assert.equal(repo.status().paired, false);
+  } finally { f.close(); }
+});
+
+test('unlinking keeps the club and its saved changes on the phone and returns it to local-only', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server();
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await freeClub(repo);
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    const logs = repo.read().logs.length;
+    s.offline = true; await repo.start('table-1', '6 Ball');
+    await repo.unlink();
+    const status = repo.status();
+    assert.equal(status.paired, false);
+    assert.equal(status.currentStaff, null);
+    assert.equal(repo.read().logs.length, logs);
+    assert.equal(repo.read().sessions.length, 1, 'work done offline is still there');
+    assert.equal(status.pending, 1);
+    await repo.nameThisDevice('  Front phone  ');
+    assert.equal(repo.status().deviceName, 'Front phone');
+  } finally { f.close(); }
+});
+
+test('a lost connection is remembered as offline-since and cleared by the next good sync', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server();
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await freeClub(repo);
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    assert.equal(repo.status().offlineSince, null);
+    s.offline = true;
+    await repo.start('table-1', '6 Ball');
+    await repo.sync();
+    const first = repo.status().offlineSince;
+    assert.ok(first);
+    await repo.sync();
+    assert.equal(repo.status().offlineSince, first, 'it keeps the time the connection was first lost');
+    assert.equal(repo.pendingEvents().length, 1);
+    s.offline = false;
+    await repo.sync();
+    assert.equal(repo.status().offlineSince, null);
+    assert.equal(repo.pendingEvents().length, 0);
+  } finally { f.close(); }
+});

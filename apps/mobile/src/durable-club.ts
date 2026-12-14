@@ -6,6 +6,9 @@ import type { ClubRepository, ClubTable } from './club-repository';
 import type { SqlDatabase } from './sqlite-store';
 import { mayPerform, type StaffGrant } from '../../../src/core/staff-access';
 import { activeStaff,eventStaff,emptyStaffCache,pruneStaff,type StaffCache } from './staff-session';
+import type { SettingsBase } from '../../../src/core/sync-view';
+/** Labels the owner sees for this phone on the Devices screens. They never grant access. */
+export interface DeviceLabels { deviceName?:string; model?:string; appVersion?:string }
 /** Free-tier owner identity: who signed in on this phone. No tokens are kept. */
 export interface LocalAccount { userId:string; email:string; clubName:string; city:string; address?:string; signedInAt:string }
 /** Club name, city and address the owner edited on this phone. Kept across sign-out so a new sign-in doesn't undo the edit. */
@@ -18,6 +21,12 @@ export interface Checkpoint {
  secretRef?:string;
  review?:{ownerId:string;ids:string[];revision:number};
  staff?:StaffCache;
+ /** The server's tables and durations as of the last reply this phone saw. Lets a conflict say who changed what. */
+ base?:SettingsBase;
+ /** Set while a Free club is being moved to the cloud: how many saved changes there were to upload. */
+ uploadTotal?:number;
+ /** Name the owner gave this phone. */
+ deviceName?:string;
  deviceId:string; clubId:string; revision:number; state:State; pending:Event[];
  endpoint:string; token:string; error:string; lastSync:string|null; archives: { at:string; clubId?:string; state:State; pending:Event[] }[];
 }
@@ -27,6 +36,8 @@ export class DurableClubRepository implements ClubRepository {
  private connected = false;
  private networkAvailable:boolean|null = null;
  private networkEpoch = 0;
+ /** When this phone last lost the server (in memory only), for "Offline since 6:02 PM". */
+ private offlineSince:string|null = null;
  private listeners = new Set<() => void>();
  constructor(private db:SqlDatabase, private transport:typeof fetch = (input, init) => globalThis.fetch(input, init), private connectivity?:()=>Promise<boolean>,private secrets?:SecretStore) {}
  subscribe(fn:()=>void) { this.listeners.add(fn); return ()=>{ this.listeners.delete(fn); }; }
@@ -89,11 +100,16 @@ export class DurableClubRepository implements ClubRepository {
    if(this.data.staff!.required&&activeStaff(this.data.staff!)?.user.role!=='owner')return [];
    return structuredClone(this.data.pending.filter(e=>!e.actor));
  }
+ /** Records the server's tables and durations from a reply, so a later conflict can tell "only I changed this" from "we both did". */
+ private remember(next:Checkpoint,state:State|null|undefined) { if(state) next.base={tables:structuredClone(state.tables),durations:{...state.durations}}; }
+ /** Saved changes the server has not acknowledged yet (a copy). */
+ pendingEvents() { return structuredClone(this.data.pending); }
+ settingsBase() { return this.data.base?structuredClone(this.data.base):undefined; }
  networkLost() { this.setNetworkAvailable(false); }
  setNetworkAvailable(available:boolean) {
    if(this.networkAvailable!==available) this.networkEpoch++;
    this.networkAvailable=available;
-   if(!available) this.connected=false;
+   if(!available) { this.connected=false; this.offlineSince??=new Date().toISOString(); }
    this.emit();
  }
  private canConnect(epoch=this.networkEpoch) { return this.networkAvailable!==false && epoch===this.networkEpoch; }
@@ -107,7 +123,7 @@ export class DurableClubRepository implements ClubRepository {
  status() {
    const { deviceId,clubId,revision,pending,endpoint,error,lastSync,archives } = this.data;
    const staff=activeStaff(this.data.staff!);
-   return { account:this.data.account?{...this.data.account}:null,deviceId,clubId,revision,pending:pending.length,paired:!!endpoint,connected:this.connected,error,lastSync,conflicts:archives.length,staffRequired:this.data.staff!.required,currentStaff:staff?structuredClone(staff.user):null,staffExpiresAt:staff?.expiresAt,legacyPending:pending.filter(e=>!e.actor).length,pendingActors:Array.from(new Set(pending.map(e=>e.actor?.name).filter((name):name is string=>!!name))) };
+   return { account:this.data.account?{...this.data.account}:null,deviceId,clubId,revision,pending:pending.length,paired:!!endpoint,connected:this.connected,error,lastSync,conflicts:archives.length,conflict:error.startsWith('Conflict'),offlineSince:this.offlineSince,uploadTotal:this.data.uploadTotal??0,deviceName:this.data.deviceName??'',staffRequired:this.data.staff!.required,currentStaff:staff?structuredClone(staff.user):null,staffExpiresAt:staff?.expiresAt,legacyPending:pending.filter(e=>!e.actor).length,pendingActors:Array.from(new Set(pending.map(e=>e.actor?.name).filter((name):name is string=>!!name))) };
  }
  private change(operation:Operation) {
    return this.serial(async () => {
@@ -156,6 +172,7 @@ export class DurableClubRepository implements ClubRepository {
      next.endpoint=url.toString(); next.token=token; next.clubId=remote.clubId;
      if (remote.state&&!seedEmptyClub) { next.state=remote.state; next.pending=[]; }
      else if(!remote.state&&changingClub){next.state=emptyState();next.pending=[];}
+     this.remember(next,remote.state);
      next.revision=remote.revision; next.error=''; next.lastSync=new Date().toISOString();
      await this.persist(next); this.connected=this.canConnect(epoch);
    });
@@ -165,7 +182,7 @@ export class DurableClubRepository implements ClubRepository {
   * links this owner's club, registers the device and opens an owner session in one step.
   * The Supabase token is used once here and never stored.
   */
- async ownerSignIn(endpoint:string,accessToken:string){
+ async ownerSignIn(endpoint:string,accessToken:string,options:DeviceLabels&{keepLocal?:boolean}={}){
    await this.serial(async()=>{
      await this.refreshConnectivity();
      if(this.networkAvailable===false) throw new Error('No network connection. Your local data is saved.');
@@ -174,17 +191,24 @@ export class DurableClubRepository implements ClubRepository {
      if (url.protocol!=='https:' && !['localhost','127.0.0.1','10.0.2.2'].includes(url.hostname)) throw new Error('Use an HTTPS server.');
      url.pathname='/api/device-sync/owner'; url.search=''; url.hash='';
      let response:Response;
-     try{response=await this.transport(url.toString(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+accessToken},body:JSON.stringify({deviceId:this.data.deviceId}),signal:AbortSignal.timeout(20000)});}
+     try{response=await this.transport(url.toString(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+accessToken},body:JSON.stringify({deviceId:this.data.deviceId,...(options.deviceName?{deviceName:options.deviceName}:{}),...(options.model?{model:options.model}:{}),...(options.appVersion?{appVersion:options.appVersion}:{})}),signal:AbortSignal.timeout(20000)});}
      catch{throw new Error('Can’t reach the CueCloud server. Check your connection and try again.');}
      const remote=await response.json().catch(()=>({}));
      if(!response.ok)throw new Error(remote.error||'Owner sign-in failed. Try again.');
      const next=structuredClone(this.data);
      const sameClub=next.clubId===remote.clubId;
-     if(!sameClub){
+     // Moving a Free club to the cloud: the server club is brand new (revision 0), so this phone's saved changes ARE the club.
+     // Keep the state and the outbox and upload them event by event. Anything else (a club that already has history) is never merged here.
+     const keepLocal=!!options.keepLocal&&!sameClub&&remote.revision===0&&next.pending.length>0;
+     if(keepLocal){
+       next.staff=emptyStaffCache();delete next.review;next.uploadTotal=next.pending.length;
+     }else if(!sameClub){
        // Keep everything from the previous club in the local archive before switching.
        if(next.state.tables.length||next.pending.length)next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending)});
        next.staff=emptyStaffCache();next.state=remote.state;next.pending=[];delete next.review;
      }else if(!next.pending.length)next.state=remote.state;
+     if(options.deviceName)next.deviceName=options.deviceName;
+     this.remember(next,remote.state);
      url.pathname='/api/device-sync';
      next.endpoint=url.toString();next.token=remote.deviceToken;next.clubId=remote.clubId;next.revision=remote.revision;
      const grant=remote.session as StaffGrant;
@@ -257,6 +281,9 @@ export class DurableClubRepository implements ClubRepository {
          const remote=await response.json(), next=structuredClone(this.data);
          if (event) { if (!remote.acknowledged?.includes(event.id)) throw new Error('Server did not acknowledge this change'); next.pending.shift(); }
          next.revision=remote.revision;
+         this.remember(next,remote.state);
+         this.offlineSince=null;
+         if(!next.pending.length)delete next.uploadTotal;
          if(next.review){next.review.revision=remote.revision;next.review.ids=next.review.ids.filter(id=>next.pending.some(e=>e.id===id));if(!next.review.ids.length)delete next.review;}
          if (!next.pending.length&&remote.state) next.state=remote.state;
          next.staff!.required=next.staff!.required||remote.staffRequired===true;
@@ -267,7 +294,9 @@ export class DurableClubRepository implements ClubRepository {
        } while(this.data.pending.length && this.canConnect());
      } catch(error) {
        this.connected=false;
-       await this.persist({...this.data,error:error instanceof Error?error.message:'Sync failed. Local data is saved.'});
+       const message=error instanceof Error?error.message:'Sync failed. Local data is saved.';
+       if(!message.startsWith('Access')&&!message.startsWith('Conflict'))this.offlineSince??=new Date().toISOString();
+       await this.persist({...this.data,error:message});
      }
      this.emit();
    });
@@ -341,7 +370,7 @@ export class DurableClubRepository implements ClubRepository {
     await this.staffFetch({action:'record-review',revision,reason:reason.trim(),archivedIds:this.data.pending.filter(e=>!remote.applied.includes(e.id)&&choices[e.id]==='archive').map(e=>e.id),retriedIds:resolved.pending.map(e=>e.id)});
     const next=structuredClone(this.data);
     next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending),review:{by:owner.user.name,reason:reason.trim(),choices,applied:remote.applied}} as Checkpoint['archives'][number]);
-    next.state=resolved.state;next.pending=resolved.pending;next.revision=revision;next.error='';
+    next.state=resolved.state;next.pending=resolved.pending;next.revision=revision;next.error='';this.remember(next,remote.state);
     next.review={ownerId:owner.user.id,ids:resolved.pending.map(e=>e.id),revision};
     pruneStaff(next.staff!,next.pending);await this.persist(next);
    });
@@ -360,6 +389,28 @@ export class DurableClubRepository implements ClubRepository {
    });
    await this.sync();
  }
+ /**
+  * Free to Pro: signs the owner in on this phone with the club's saved changes kept, then uploads them. The owner just proved
+  * who they are and chose to move the club to the cloud, so that is also the review the server asks for before it accepts
+  * changes made before anyone was signed in. Nothing is archived or merged; a club with history on the server is never overwritten.
+  */
+ async upgradeToCloud(endpoint:string,accessToken:string,labels:DeviceLabels={}){
+   await this.ownerSignIn(endpoint,accessToken,{...labels,keepLocal:true});
+   if(this.data.pending.length)await this.approveLegacyChanges();
+ }
+ /** Signs this phone out of the cloud club. Club data and any saved changes stay on the phone; only the server link and sign-ins end. */
+ async unlink(){
+   await this.serial(async()=>{
+     const next=structuredClone(this.data);
+     next.endpoint='';next.token='';next.staff=emptyStaffCache();next.error='';delete next.review;delete next.uploadTotal;
+     this.connected=false;this.offlineSince=null;
+     await this.persist(next);
+   });
+ }
+ /** The name shown for this phone. Only a label on this phone; the server copy is renamed through /api/pro/devices. */
+ async nameThisDevice(name:string){
+   await this.serial(async()=>{const next=structuredClone(this.data);next.deviceName=name.trim().slice(0,40);await this.persist(next);});
+ }
  async adoptServer() {
    return this.serial(async()=>{
      if (!this.data.endpoint) throw new Error('Pair the device first');
@@ -373,6 +424,7 @@ export class DurableClubRepository implements ClubRepository {
      next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending)});
      if(!remote.state)throw new Error('Sign in before adopting server data.');
      next.state=remote.state; next.pending=[]; delete next.review; next.revision=remote.revision; next.error=''; next.lastSync=new Date().toISOString();
+     this.remember(next,remote.state);
      pruneStaff(next.staff!,next.pending);
      await this.persist(next);
    });
