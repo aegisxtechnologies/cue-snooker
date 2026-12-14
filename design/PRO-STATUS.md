@@ -2,16 +2,27 @@
 
 Legend: not started, in progress, built, verified. Updated at the end of every phase. See `PRO-PLAN.md`.
 
-Phase 0 (plan): written, waiting for your answers to the questions in `PRO-PLAN.md` section 9. No code built.
+Phase 0 (plan): done, answers received.
+
+Phase 1 (entitlements and the Pro shell): built, waiting for your "continue". Server rules and routes are tested without a database. The five screens were checked on the Cue_Free emulator in a development build against an in-memory fake, not against a real server. Evidence: `design/evidence/pro/phase1/` (mockup left, app right). Nothing is pushed.
+
+Known limits of Phase 1:
+- Docker was not running, so `prisma/pro.sql` has not been executed and the `/api/pro` route handlers have not been run against Postgres or Supabase. The rules behind them (`src/core`) are covered by tests.
+- No real payments. Release builds show a disabled "Coming soon" button; the 14-day trial button exists only in development builds.
+- The phone learns about Pro only when you subscribe or restore (password asked again each time). A lapsed cache (period end plus 7 days) has no way back to Billing until Phase 3 adds the device-token refresh.
+- Owner sign-in for device sync now needs an active Pro plan (server refuses with 402).
+- Pro hub shows only the plan card and Club settings. Club settings sub-screens go Back to the hub.
+- ProWelcome set-up rows are dimmed "Coming soon" until their phases. The mockup says "is backed up"; the app does not say that yet because backup is Phase 5.
+- Cancel sheet has no "which club stays active" picker yet (needs Phase 2 clubs). The server already accepts `activeClubId`.
 
 | Phase | Screen | Mockup | Status | Commit | Notes |
 |---|---|---|---|---|---|
-| 1 | SettingsPro | P1 | not started | | |
-| 1 | ProUpgrade | P2 | not started | | |
+| 1 | SettingsPro | P1 | built | 9b988ba | Only plan card and Club settings until later phases. Email line says "Pro" without "trial" so it does not wrap |
+| 1 | ProUpgrade | P2 | built | 9b988ba | Prices, trial days and "Save N months" come from `/api/pro/plans`. "Example pricing" copy dropped. Release: disabled "Coming soon" |
 | 3 | ProUploading | P3 | not started | | needs sync |
-| 1 | ProWelcome | P4 | not started | | |
-| 1 | Billing | P5 | not started | | payment provider stubbed |
-| 1 | CancelPro | P6 | not started | | |
+| 1 | ProWelcome | P4 | built | 9b988ba | Rows dimmed "Coming soon"; subtitle differs from mockup (see limits) |
+| 1 | Billing | P5 | built | 9b988ba | Stub and manual providers, Google Play layout ready; no manual payment instructions shown; "Billing history" row replaced by the History list below it |
+| 1 | CancelPro | P6 | built | 9b988ba | Cancel keeps Pro to period end, nothing deleted; Google Play shows "Cancel in Google Play", others ask the password |
 | 2 | TablesPro | P7 | not started | | |
 | 2 | ClubSwitcher | P8 | not started | | |
 | 2 | ClubsOverview | P9 | not started | | |
