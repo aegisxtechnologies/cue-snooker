@@ -49,19 +49,27 @@ function categoryOf(entitlement: Entitlement | undefined): ClubCategory {
   return entitlement.planKey === 'pro_yearly' ? 'pro_yearly' : 'pro_monthly';
 }
 
+/**
+ * Monthly recurring revenue. A trial and a paused owner pay nothing; a yearly plan counts one twelfth of its price each
+ * month. Overview and Revenue both use this so they can never disagree.
+ */
+export function recurringRevenue(entitlements: Iterable<Entitlement>) {
+  let mrr = 0, paying = 0, monthly = 0, yearly = 0;
+  for (const entitlement of entitlements) {
+    if (!entitlement.pro || entitlement.trial) continue;
+    paying++;
+    if (entitlement.period === 'year') { yearly++; mrr += entitlement.priceRs / 12; } else { monthly++; mrr += entitlement.priceRs; }
+  }
+  return { mrr, paying, monthly, yearly };
+}
+
 export function buildAdminOverview(input: AdminOverviewInput, now: number): AdminOverview {
   const plans = input.plans ?? DEFAULT_PLANS;
   const subscriptions = new Map(input.subscriptions.map(sub => [sub.ownerId, sub]));
   const entitlements = new Map([...subscriptions].map(([id, sub]) => [id, entitlementFor(sub, plans, now)]));
   const entitlementOf = (ownerId: string | null) => (ownerId ? entitlements.get(ownerId) : undefined);
 
-  // Money. A trial and a paused owner pay nothing; a yearly plan counts one twelfth of its price each month.
-  let mrr = 0, paying = 0;
-  for (const entitlement of entitlements.values()) {
-    if (!entitlement.pro || entitlement.trial) continue;
-    paying++;
-    mrr += entitlement.period === 'year' ? entitlement.priceRs / 12 : entitlement.priceRs;
-  }
+  const { mrr, paying } = recurringRevenue(entitlements.values());
 
   const thisMonth = monthIndex(now);
   const cancelled = input.subscriptions.filter(sub => sub.cancelledAt && monthIndex(Date.parse(sub.cancelledAt)) === thisMonth).length;

@@ -8,7 +8,7 @@ import { prisma } from './prisma';
  * Super admin only: callers must run checkSuperAdmin() first. Club state is read for totals and the bills-per-day chart
  * only; staff, devices and tokens are not part of these records.
  */
-async function loadRecords(): Promise<AdminClubRecord[]> {
+export async function loadClubRecords(): Promise<AdminClubRecord[]> {
   const [websiteClubs, proClubs, tableCounts, syncRows] = await Promise.all([
     prisma.club.findMany({ select: { id: true, name: true, city: true, suspended: true, createdAt: true,
       users: { where: { role: 'owner' }, orderBy: { createdAt: 'asc' }, take: 1, select: { name: true, phone: true, supabaseId: true } } } }),
@@ -42,13 +42,13 @@ async function loadRecords(): Promise<AdminClubRecord[]> {
 }
 
 export async function adminClubRows(now = Date.now()) {
-  const [records, subscriptions] = await Promise.all([loadRecords(), loadSubscriptionData()]);
+  const [records, subscriptions] = await Promise.all([loadClubRecords(), loadSubscriptionData()]);
   return buildClubRows(records, adminClubContext(subscriptions.records, subscriptions.plans, now));
 }
 
 /** One club for the detail page, or null when the id matches nothing. */
 export async function adminClubDetail(id: string, now = Date.now()) {
-  const [records, subscriptions] = await Promise.all([loadRecords(), loadSubscriptionData()]);
+  const [records, subscriptions] = await Promise.all([loadClubRecords(), loadSubscriptionData()]);
   const club = records.find(row => row.id === id);
   if (!club) return null;
   const [devices, staffAccounts, payments, audits] = await Promise.all([

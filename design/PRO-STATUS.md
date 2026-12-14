@@ -32,6 +32,9 @@ Phase 7 (owner console) decisions: single super admin only (team screen read-onl
 - Left out of A2 and A3 until their data exists: the Area filter and area column (no area is stored until the Map and Areas work), Private notes (needs a notes table), Extend trial (needs an audited write), View as owner (A9 owns the audit-first read-only view), and "sync failed" events (only successful check-ins are stored).
 - The previous Clubs page with Suspend, Delete and Reset password now lives at `/admin/clubs/manage` ("Manage accounts") until those actions are rebuilt. The four admin routes that wrote a hard-coded actor email to the audit log (club update, club delete, reset password, support update) now write the signed-in super admin's address.
 - Verification: typecheck, 140 tests (12 new for these rules) and `pnpm build` pass. The pages have not been opened in a browser or against Postgres.
+- Revenue (A7) and Record payment (A8) are built the same way. `/admin/revenue` shows MRR (the same function the Overview uses), yearly run rate, collected in the chosen month, overdue, a payments table with month navigation, how clubs pay (share of money by method), clubs renewing in the next 7 days and a CSV export. Overdue means a manually billed owner whose paid period has ended and who has not paid again, including owners whose Pro has already paused (marked "Overdue, paused"). The "Rs 25,000 from yearly plans" line in the mockup is replaced by the payment count, because a payment does not store which plan it was for.
+- Record payment (`/admin/revenue?record=<owner>`, POST `/api/admin/payments`): JazzCash, Easypaisa, Bank transfer or Cash, whole rupees up to Rs 1,000,000, a date that is not in the future or older than 400 days, an optional reference of up to 60 characters. The server stores the payment, extends the subscription with the existing `applyManualPayment` rule (one period from the later of the payment date and the current end, price kept) and writes an audit row naming the club, amount and method but not the reference, all in one serializable transaction. The same owner, method, amount and date saved twice within ten minutes is refused. The write checks the super admin, requires JSON and rejects another origin. The dialog previews "Pro will run until" with the same rule. The mockup's "The club is told once you save" is worded as "The club sees it the next time it opens Billing", because no push message exists.
+- Not verified: the transaction has not run against Postgres and the dialog has not been used in a browser. 9 new tests cover the rules; typecheck, 149 tests and `pnpm build` pass. Google Play payments are not recorded here (they renew automatically).
 
 Phase 0 (plan): done, answers received.
 
@@ -128,8 +131,8 @@ Known limits of Phase 1:
 | 7 | AdminMap | A4 | not started | | |
 | 7 | AdminAreas | A5 | not started | | |
 | 7 | AdminPlans | A6 | not started | | |
-| 7 | AdminRevenue | A7 | not started | | |
-| 7 | AdminMarkPaid | A8 | not started | | Must also create the payment record (`ProPayment`) that P35/P36 list. The rule (`applyManualPayment` in `src/core/billing.ts`) exists from Phase 1 and `listOwnerPayments` reads the records; the screen and the write of the record are Phase 7 |
+| 7 | AdminRevenue | A7 | built, not verified | | Payments in the chosen month, overdue clubs and renewals |
+| 7 | AdminMarkPaid | A8 | built, not verified | | Creates the `ProPayment` record that P35/P36 list and extends the subscription with `applyManualPayment`, with an audit row, in one transaction. Not run against Postgres yet |
 | 7 | AdminSupport | A9 | not started | | view as owner is read-only and audited |
 | 7 | AdminHealth | A10 | not started | | |
 | 7 | AdminGrowth | A11 | not started | | |

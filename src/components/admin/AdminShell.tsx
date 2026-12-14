@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  IconActivity, IconBell, IconBrandWhatsapp, IconBuildingStore, IconChartBar, IconDeviceMobile, IconHistory, IconLogout, IconMessage2, IconUserCog, IconUserPlus,
+  IconActivity, IconBell, IconBrandWhatsapp, IconBuildingStore, IconCash, IconChartBar, IconDeviceMobile, IconHistory, IconLogout, IconMessage2, IconUserCog, IconUserPlus,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
@@ -11,6 +11,7 @@ import { isActiveNav, isConsolePath } from '@/core/admin-nav';
 const console_ = [
   { label: 'Overview', path: '/admin', Icon: IconChartBar },
   { label: 'Clubs', path: '/admin/clubs', Icon: IconBuildingStore },
+  { label: 'Revenue', path: '/admin/revenue', Icon: IconCash },
 ];
 const tools = [
   { label: 'Manage accounts', path: '/admin/clubs/manage', Icon: IconUserCog },

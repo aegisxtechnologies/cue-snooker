@@ -56,3 +56,32 @@
 .admin-facts > div:last-child { border-bottom: 0; }
 .admin-facts dt { color: var(--owner-muted); }
 .admin-facts dd { text-align: right; overflow-wrap: anywhere; }
+
+/* Revenue and Record payment */
+.admin-stack { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.admin-month { margin-top: 6px; }
+.admin-month .owner-actions { gap: 4px; color: var(--owner-ink); }
+.admin-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: var(--owner-ink); }
+.admin-icon:hover { background: #1c1c1c; }
+.admin-icon.is-off { color: #4a4a4a; }
+.admin-link { color: var(--owner-green); font-weight: 650; }
+.admin-link:hover { text-decoration: underline; }
+.admin-payments { min-width: 560px; }
+.admin-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--owner-border); border-radius: 18px; background: #141414; color: var(--owner-ink); }
+.admin-dialog::backdrop { background: rgba(0, 0, 0, .66); }
+.admin-dialog form { display: grid; gap: 14px; padding: 20px; }
+.admin-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-dialog h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.admin-dialog label, .admin-dialog legend { display: grid; gap: 6px; color: var(--owner-muted); font-size: 13px; }
+.admin-dialog input:not([type=radio]), .admin-dialog select { min-height: 44px; padding: 0 12px; border: 1px solid var(--owner-border); border-radius: 10px; background: #0f0f0f; color: var(--owner-ink); font-size: 15px; width: 100%; }
+.admin-dialog fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.admin-segments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.admin-segments label { display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--owner-border); border-radius: 10px; color: var(--owner-ink); cursor: pointer; }
+.admin-segments label.is-on { background: #14391f; border-color: var(--owner-green); font-weight: 650; }
+.admin-segments input { position: absolute; opacity: 0; pointer-events: none; }
+.admin-segments label:focus-within { outline: 2px solid var(--owner-green); outline-offset: 2px; }
+.admin-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-preview { padding: 12px 14px; border-radius: 12px; background: #102a18; color: #c9efd5; font-size: 14px; }
+.admin-submit { min-height: 48px; width: 100%; }
+.admin-submit:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 480px) { .admin-two { grid-template-columns: 1fr; } }
