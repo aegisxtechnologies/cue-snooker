@@ -7,6 +7,13 @@ import { cacheIsPro, type Entitlement, type ProCacheEntry } from '../../../src/c
 /** True only in development builds (compile-time). Release builds have this as a constant false. */
 export const DEV_TOOLS: boolean = typeof __CUE_DEV_TOOLS__ !== 'undefined' && __CUE_DEV_TOOLS__;
 
+/**
+ * True only when this build was made with VITE_PAYMENT_UI="manual" (compile-time). With "off", or when the flag is
+ * missing (tests, unknown tools), manual payment instructions are not part of the app. Which value a Google Play
+ * release uses is the owner's decision.
+ */
+export const PAYMENT_MANUAL: boolean = typeof __CUE_PAYMENT_UI__ !== 'undefined' && __CUE_PAYMENT_UI__ === 'manual';
+
 export const proCacheKey = (userId: string) => 'cue.pro.cache.v1.' + userId;
 const storage = (): Storage | undefined => { try { return typeof localStorage === 'undefined' ? undefined : localStorage; } catch { return undefined; } };
 

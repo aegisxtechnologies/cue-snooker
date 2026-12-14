@@ -1,7 +1,8 @@
 // Talks to the CueCloud server's /api/pro routes. Loaded only with the Pro screens (lazy chunk).
 // Nothing here stores a token: the owner types the password again, it is traded for a short-lived
 // Supabase token, the token is used for one request and dropped.
-import type { Entitlement, PlanConfig } from '../../../../src/core/entitlements';
+import type { Entitlement, PaymentDto, PlanConfig } from '../../../../src/core/entitlements';
+import type { PaymentInfoDto } from '../../../../src/core/pro-payments';
 import { DEFAULT_SERVER_URL, ownerAccessToken } from '../club-signup';
 import { DEV_TOOLS } from '../pro-gate';
 
@@ -65,4 +66,18 @@ export async function resumePro(auth: ProAuth): Promise<Entitlement> {
 export async function restorePro(auth: ProAuth): Promise<Entitlement> {
   if (usingFake()) return (await fake()).restore(auth.ownerId);
   return (await call<{ entitlement: Entitlement }>('/api/pro/restore-purchase', 'POST', auth, {})).entitlement;
+}
+/** DEVELOPMENT ONLY (the fake exists only in development builds): puts the fake account on manual billing so the manual screens can be seen. */
+export async function devManualBilling(ownerId: string, mode: 'active' | 'late' | 'paused'): Promise<Entitlement> {
+  return (await fake()).devSimulateManual(ownerId, mode);
+}
+/** This owner's payment records, newest first. */
+export async function fetchPayments(auth: ProAuth): Promise<PaymentDto[]> {
+  if (usingFake()) return (await fake()).paymentList(auth.ownerId);
+  return (await call<{ payments: PaymentDto[] }>('/api/pro/payments', 'GET', auth)).payments;
+}
+/** How to pay: amount, due date, code and the payment accounts. Only called in builds made with VITE_PAYMENT_UI="manual". */
+export async function fetchPaymentInfo(auth: ProAuth): Promise<PaymentInfoDto> {
+  if (usingFake()) return (await fake()).paymentInfo(auth.ownerId);
+  return (await call<{ info: PaymentInfoDto }>('/api/pro/payment-info', 'GET', auth)).info;
 }
