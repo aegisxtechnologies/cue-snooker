@@ -273,3 +273,17 @@ model ProPayment {
 
   @@index([ownerSupabaseId, receivedAt])
 }
+
+// A club an owner runs under CueCloud Pro. Never deleted: archivedAt hides it and keeps its records.
+model ProClub {
+  id              String    @id
+  ownerSupabaseId String
+  name            String
+  city            String    @default("")
+  address         String    @default("")
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now())
+
+  @@index([ownerSupabaseId, createdAt])
+}

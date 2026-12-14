@@ -56,7 +56,8 @@ DECLARE
     'DeviceSyncAccessAudit',
     'ProPlan',
     'ProSubscription',
-    'ProPayment'
+    'ProPayment',
+    'ProClub'
   ];
 BEGIN
   FOREACH target IN ARRAY tables LOOP

@@ -31,6 +31,13 @@ CREATE TABLE IF NOT EXISTS "ProPayment" (
 );
 CREATE INDEX IF NOT EXISTS "ProPayment_owner_receivedAt_idx" ON "ProPayment"("ownerSupabaseId","receivedAt");
 
+CREATE TABLE IF NOT EXISTS "ProClub" (
+ "id" TEXT PRIMARY KEY, "ownerSupabaseId" TEXT NOT NULL, "name" TEXT NOT NULL CHECK (char_length("name") BETWEEN 2 AND 80),
+ "city" TEXT NOT NULL DEFAULT '', "address" TEXT NOT NULL DEFAULT '', "archivedAt" TIMESTAMP(3),
+ "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "ProClub_owner_createdAt_idx" ON "ProClub"("ownerSupabaseId","createdAt");
+
 -- Placeholder prices and limits. The owner console edits these rows; nothing else hard-codes them.
 INSERT INTO "ProPlan" ("key","name","priceRs","period","maxClubs","maxDevices","maxStaff","trialDays") VALUES
  ('free','Free',0,'none',1,1,0,0),
@@ -43,7 +50,7 @@ ON CONFLICT ("key") DO NOTHING;
 DO $$
 DECLARE target text;
 BEGIN
-  FOREACH target IN ARRAY ARRAY['ProPlan','ProSubscription','ProPayment'] LOOP
+  FOREACH target IN ARRAY ARRAY['ProPlan','ProSubscription','ProPayment','ProClub'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', target);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', target);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN EXECUTE format('REVOKE ALL ON public.%I FROM anon', target); END IF;
