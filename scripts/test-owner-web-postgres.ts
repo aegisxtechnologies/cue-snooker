@@ -142,11 +142,13 @@ async function main() {
       const out = resolve('design/evidence/pro/phase6');
       mkdirSync(out, { recursive: true });
       for (const [page, path] of [['overview', '/overview?'], ['reports', '/overview/reports?']]) {
-        const screenshot = spawnSync(process.execPath, ['design/tools/shot.mjs', 'page', origin + path + period, resolve(out, page + '-app.png')], {
+        // Asynchronous on purpose: this process also hosts the fake Supabase auth server the page calls while rendering.
+        const screenshot = spawn(process.execPath, ['design/tools/shot.mjs', 'page', origin + path + period, resolve(out, page + '-app.png')], {
           env: { ...process.env, CUE_SHOT_WIDTH: '1280', CUE_SHOT_HEIGHT: '800', CUE_SHOT_FIXTURE_COOKIE: JSON.stringify({ name: cookieName, value: sessions[0] }) },
           stdio: 'inherit', timeout: 80_000,
         });
-        assert.equal(screenshot.status, 0, 'Capture ' + page);
+        const [status] = await once(screenshot, 'exit');
+        assert.equal(status, 0, 'Capture ' + page);
       }
     }
     console.log('Owner web checks passed: cookie authentication, plan gates, club isolation, filters, pagination, CSV, and workspace pages.');

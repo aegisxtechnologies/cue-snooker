@@ -23,7 +23,7 @@ function BillsChart({ series }: { series: { date: string; bills: number }[] }) {
     {series.map((row, i) => {
       const h = (row.bills / high) * height, x = left + i * band + band / 2;
       return <g key={row.date}>
-        <rect x={x - bar / 2} y={top + height - h} width={bar} height={h} rx={3} className={i === series.length - 1 ? 'owner-bar-peak' : undefined}><title>{row.date}: {row.bills} bills</title></rect>
+        <rect x={x - bar / 2} y={top + height - h} width={bar} height={h} rx={3} className={i === series.length - 1 ? 'owner-bar-peak' : undefined}><title>{`${row.date}: ${row.bills} bills`}</title></rect>
         {i % 2 === 1 && <text x={x} y={top + height + 22} textAnchor="middle">{shortDate.format(new Date(row.date + 'T12:00:00+05:00'))}</text>}
       </g>;
     })}

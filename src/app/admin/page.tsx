@@ -24,7 +24,7 @@ function PaymentsChart({ payments }: { payments: AdminOverview['payments'] }) {
       const h = (row.amountRs / high) * height, x = left + i * band + band / 2;
       return <g key={row.label + i}>
         <rect x={x - bar / 2} y={top + height - h} width={bar} height={h} rx={3} className={i === payments.length - 1 ? 'owner-bar-peak' : undefined}>
-          <title>{row.label}: {rs(row.amountRs)}</title>
+          <title>{`${row.label}: ${rs(row.amountRs)}`}</title>
         </rect>
         <text x={x} y={top + height + 24} textAnchor="middle">{row.label}</text>
       </g>;

@@ -20,7 +20,7 @@ Owners can set a Karachi send time, choose sales, tables and shifts, record each
 
 Phase 5 verification: all 118 tests and both local Postgres integration suites passed. The Pro suite verified club isolation, owner-only access, backup retention, corrupt and stale restore rejection, the pre-restore snapshot, summary consent and duplicate prevention. A SQLite test verified that a failed restore leaves its local archive intact. Android Studio deployed the debug app, and both new screens opened on the emulator. The emulator had no live cloud backend configured. The schema was applied to local development Postgres.
 
-Phase 6 (owner web) is built and committed (c4f50a4): `/overview` and `/overview/reports` on the website domain, `/api/owner/overview`, `/api/owner/reports` and `reports.csv`, Pro owners only. Not yet verified: `scripts/test-owner-web-postgres.ts` has not been run (it needs the dev Postgres password in `DATABASE_URL`) and the pages have not been compared with mockups P33 and P34. Unit tests, typecheck and `pnpm build` pass.
+Phase 6 (owner web) is built and committed (c4f50a4): `/overview` and `/overview/reports` on the website domain, `/api/owner/overview`, `/api/owner/reports` and `reports.csv`, Pro owners only. Verified: `scripts/test-owner-web-postgres.ts` passes against the dev Postgres (cookie sign-in, plan gates, club isolation, filters, pagination, CSV, workspace pages), and the pages were captured at 1280x800 and compared side by side with mockups P33 and P34 (`design/evidence/pro/phase6/*-side.png`). Layout, dark theme, stat cards, bar chart, By club table and bills table match; the differences are fixture data and the screenshot's custom date range, which shows date inputs where the mockup shows preset chips. Unit tests, typecheck and `pnpm build` pass.
 
 Phase 7 (owner console) decisions: single super admin only (team screen read-only), existing `/admin` pages replaced in place, Leaflet approved for the map. Started: the dark console shell and Overview (A1).
 - The shell (`src/app/admin/layout.tsx`, `src/components/admin/AdminShell.tsx`) re-checks `checkSuperAdmin()` besides the middleware. Pages not yet rebuilt (Clubs, Support, System health and the rest) keep their website styling on a light panel inside the shell, listed under "Existing tools". The old `AdminSidebar` is removed.
@@ -123,8 +123,8 @@ Known limits of Phase 1:
 | 5 | AutoSummary | P27 | built | | Karachi schedule and per-club settings |
 | 5 | AddRecipient | P28 | built | | Records consent before scheduling |
 | 5 | AutoPreview | P29 | built | | Shared report text and owner-only stub test |
-| 6 | WebDashboard | P33 | built, not verified | c4f50a4 | Postgres test not run, not compared with the mockup |
-| 6 | WebReport | P34 | built, not verified | c4f50a4 | Same |
+| 6 | WebDashboard | P33 | verified | c4f50a4 | Postgres test passes; side-by-side `overview-side.png` |
+| 6 | WebReport | P34 | verified | c4f50a4 | Postgres test passes; side-by-side `reports-side.png` |
 | 7 | AdminOverview | A1 | built, not verified | | See Phase 7 notes above |
 | 7 | AdminClubs | A2 | built, not verified | | No Area filter yet; Add club opens the existing onboarding page |
 | 7 | AdminClubDetail | A3 | built, not verified | | No private notes, Extend trial or View as owner yet |

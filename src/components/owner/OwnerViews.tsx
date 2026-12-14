@@ -50,7 +50,7 @@ function SalesChart({ report }: { report: OwnerReport }) {
           return <g key={row.date}>
             <rect x={x - bar / 2} y={Math.min(y(0), y(row.sales))} width={bar} height={Math.max(0, Math.abs(y(0) - y(row.sales)))}
               rx={3} className={row.sales < 0 ? 'owner-bar-negative' : row.sales === high ? 'owner-bar-peak' : undefined}>
-              <title>{row.date}{row.last !== row.date ? ' to ' + row.last : ''}: {rupees(row.sales)}</title>
+              <title>{`${row.date}${row.last !== row.date ? ' to ' + row.last : ''}: ${rupees(row.sales)}`}</title>
             </rect>
             {i % labelEvery === 0 && <text x={x} y={234} textAnchor="middle">{label}</text>}
           </g>;

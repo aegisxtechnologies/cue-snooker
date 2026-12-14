@@ -110,10 +110,15 @@ if (mode === 'page' || mode === 'measure') {
       const { name, value } = JSON.parse(process.env.CUE_SHOT_FIXTURE_COOKIE);
       await send('Network.setCookie', { name, value, url });
     }
+    const trace = message => { if (process.env.CUE_SHOT_DEBUG) console.error('[shot]', message); };
+    trace('navigating');
     await send('Page.navigate', { url });
+    trace('navigated');
     await new Promise(r => setTimeout(r, 2500));
+    if (process.env.CUE_SHOT_DEBUG) trace('page ' + JSON.stringify(await evaluate(send, '({ href: location.href, state: document.readyState, text: (document.body?.innerText || "").slice(0, 160) })')));
     if (stepsFile) await runSteps(send, stepsFile.split(',').flatMap(f => JSON.parse(readFileSync(f, 'utf8'))));
     await new Promise(r => setTimeout(r, 400));
+    trace('capturing');
     if (mode === 'page') { await shot(send, resolve(out)); console.log('wrote', out); }
     else console.log(await evaluate(send, `(() => {
       const parse = c => { const m = c.match(/[\\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }; };
