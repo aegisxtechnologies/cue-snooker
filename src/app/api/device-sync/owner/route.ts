@@ -7,6 +7,7 @@ import { digest, newDeviceToken } from '@/lib/device-sync';
 import { AccessError, accessResponse, hashPassword, publicGrant, staffHeaders } from '@/lib/staff-auth';
 import { requireProFeature } from '@/lib/pro-auth';
 import { ProError } from '@/core/entitlements';
+import { assertDeviceSlot, cleanLabel } from '@/core/pro-devices';
 import { emptyState, type State } from '@/core/club-sync';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -55,7 +56,11 @@ export async function POST(request: Request) {
     if (typeof body.deviceId !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(body.deviceId)) throw new AccessError(400, 'INVALID_DEVICE', 'Invalid device ID.');
     const authUser = await verifiedOwner(request);
     // Syncing phones is a Pro feature. The server decides; the phone's cached flag only hides screens.
-    try { await requireProFeature(authUser.id, 'sync'); } catch (error) { if (error instanceof ProError) throw new AccessError(error.status, error.code, error.message); throw error; }
+    let entitlement;
+    try { entitlement = await requireProFeature(authUser.id, 'sync'); } catch (error) { if (error instanceof ProError) throw new AccessError(error.status, error.code, error.message); throw error; }
+    // Labels only (shown on the owner's Devices screen). They never grant access and anything odd is dropped.
+    const label = { model: cleanLabel(body.model, 60), appVersion: cleanLabel(body.appVersion, 20) };
+    const deviceName = cleanLabel(body.deviceName, 40) || label.model;
     const member = await ensureClubUser(authUser);
     if (!member) throw new AccessError(404, 'NO_CLUB', 'No club is registered to this account. Sign up first.');
     if (member.role !== 'owner') throw new AccessError(403, 'OWNER_REQUIRED', 'Only the club owner can sign in here. Staff use their username.');
@@ -85,15 +90,19 @@ export async function POST(request: Request) {
       }
       if (owner.disabled) throw new AccessError(403, 'OWNER_DISABLED', 'This owner account is disabled.');
 
+      // The plan's device limit. A phone that is already signed in to this club signs in again without using a second slot.
+      const active = await tx.deviceSyncDevice.findMany({ where: { clubId: club.id, revoked: false }, select: { id: true } });
+      try { assertDeviceSlot(entitlement, active.length, active.some(d => d.id === body.deviceId)); }
+      catch (error) { if (error instanceof ProError) throw new AccessError(error.status, error.code, error.message); throw error; }
       const existing = await tx.deviceSyncDevice.findUnique({ where: { id: body.deviceId } });
       if (existing) {
         // Re-pairing (or moving a device to this club) rotates its token and ends older sessions.
         if (existing.clubId !== club.id) await tx.$queryRaw`SELECT id FROM "DeviceSyncClub" WHERE id=${existing.clubId} FOR UPDATE`;
         await tx.deviceSyncStaffSession.updateMany({ where: { deviceId: existing.id }, data: { revoked: true } });
-        await tx.deviceSyncDevice.update({ where: { id: existing.id }, data: { clubId: club.id, tokenHash: digest(deviceToken), revoked: false, loginFailures: 0, loginLockedUntil: null } });
+        await tx.deviceSyncDevice.update({ where: { id: existing.id }, data: { clubId: club.id, tokenHash: digest(deviceToken), revoked: false, loginFailures: 0, loginLockedUntil: null, ...(deviceName ? { name: deviceName } : {}), ...(label.model ? { model: label.model } : {}), ...(label.appVersion ? { appVersion: label.appVersion } : {}) } });
         if (existing.clubId !== club.id) await accessAudit(tx, existing.clubId, null, existing.id, 'device.moved', existing.id, { toClub: club.id });
       } else {
-        await tx.deviceSyncDevice.create({ data: { id: body.deviceId, clubId: club.id, tokenHash: digest(deviceToken) } });
+        await tx.deviceSyncDevice.create({ data: { id: body.deviceId, clubId: club.id, tokenHash: digest(deviceToken), name: deviceName, model: label.model, appVersion: label.appVersion } });
       }
       await accessAudit(tx, club.id, owner.id, body.deviceId, 'device.registered', body.deviceId, { source: 'owner-sign-in' });
 

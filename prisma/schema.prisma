@@ -152,6 +152,11 @@ model DeviceSyncDevice {
   revoked Boolean @default(false)
   loginFailures Int @default(0)
   loginLockedUntil DateTime?
+  // Labels shown to the owner on the Pro Devices screens (added by prisma/pro.sql). Never used for access.
+  name String @default("")
+  model String @default("")
+  appVersion String @default("")
+  createdAt DateTime @default(now())
   staffSessions DeviceSyncStaffSession[]
   @@index([clubId])
 }

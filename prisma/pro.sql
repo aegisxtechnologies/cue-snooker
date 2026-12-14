@@ -58,6 +58,17 @@ CREATE TABLE IF NOT EXISTS "ProPaymentCode" (
  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Phones and tablets: labels the owner sees on the Devices screens. Additive, only if the device-sync tables exist.
+DO $$
+BEGIN
+  IF to_regclass('public."DeviceSyncDevice"') IS NOT NULL THEN
+    ALTER TABLE "DeviceSyncDevice" ADD COLUMN IF NOT EXISTS "name" TEXT NOT NULL DEFAULT '';
+    ALTER TABLE "DeviceSyncDevice" ADD COLUMN IF NOT EXISTS "model" TEXT NOT NULL DEFAULT '';
+    ALTER TABLE "DeviceSyncDevice" ADD COLUMN IF NOT EXISTS "appVersion" TEXT NOT NULL DEFAULT '';
+    ALTER TABLE "DeviceSyncDevice" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+  END IF;
+END $$;
+
 -- Placeholder prices and limits. The owner console edits these rows; nothing else hard-codes them.
 INSERT INTO "ProPlan" ("key","name","priceRs","period","maxClubs","maxDevices","maxStaff","trialDays") VALUES
  ('free','Free',0,'none',1,1,0,0),

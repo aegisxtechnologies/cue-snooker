@@ -2,7 +2,7 @@ import { ProError } from '../core/entitlements';
 import { staffHeaders } from './staff-auth';
 
 // Same CORS and no-store headers as the device-sync routes: the Android WebView origin only.
-export const proHeaders = { ...staffHeaders, 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS' };
+export const proHeaders = { ...staffHeaders, 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS' };
 export const proOptions = () => new Response(null, { status: 204, headers: proHeaders });
 
 export function proJson(body: unknown, status = 200, extra: Record<string, string> = {}) {
