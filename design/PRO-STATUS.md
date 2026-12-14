@@ -20,6 +20,14 @@ Owners can set a Karachi send time, choose sales, tables and shifts, record each
 
 Phase 5 verification: all 118 tests and both local Postgres integration suites passed. The Pro suite verified club isolation, owner-only access, backup retention, corrupt and stale restore rejection, the pre-restore snapshot, summary consent and duplicate prevention. A SQLite test verified that a failed restore leaves its local archive intact. Android Studio deployed the debug app, and both new screens opened on the emulator. The emulator had no live cloud backend configured. The schema was applied to local development Postgres.
 
+Phase 6 (owner web) is built and committed (c4f50a4): `/overview` and `/overview/reports` on the website domain, `/api/owner/overview`, `/api/owner/reports` and `reports.csv`, Pro owners only. Not yet verified: `scripts/test-owner-web-postgres.ts` has not been run (it needs the dev Postgres password in `DATABASE_URL`) and the pages have not been compared with mockups P33 and P34. Unit tests, typecheck and `pnpm build` pass.
+
+Phase 7 (owner console) decisions: single super admin only (team screen read-only), existing `/admin` pages replaced in place, Leaflet approved for the map. Started: the dark console shell and Overview (A1).
+- The shell (`src/app/admin/layout.tsx`, `src/components/admin/AdminShell.tsx`) re-checks `checkSuperAdmin()` besides the middleware. Pages not yet rebuilt (Clubs, Support, System health and the rest) keep their website styling on a light panel inside the shell, listed under "Existing tools". The old `AdminSidebar` is removed.
+- Overview figures come from `src/core/admin-overview.ts` (pure, 8 tests): MRR is paying owners' plan price with yearly divided by 12 (trials and paused owners add nothing); clubs take their owner's plan; "Needs attention" lists late manual payments, Pro clubs not synced for 7 days and trials ending in 7 days. `src/lib/admin-overview.ts` reads the rows and `/api/admin/overview` serves them (super admin only).
+- Differences from the mockup: the chart shows payments received per month (the app stores payments, not MRR snapshots), the percentage under MRR is replaced by the number of paying owners (there is no earlier MRR to compare with), the search box and the Open, Record and Message actions are left out until the Clubs, Revenue and Support pages exist, and "4 clubs are on an old app version" waits for A10 (app releases). "Free" clubs are website clubs without a live plan; clubs that only exist on a phone are not visible to the server.
+- Not verified: the Overview was not opened in a browser or run against Postgres (needs the dev DB password and a signed-in super admin). Typecheck, 128 tests and `pnpm build` pass.
+
 Phase 0 (plan): done, answers received.
 
 Phase 1 (entitlements and the Pro shell): done and committed. Evidence: `design/evidence/pro/phase1/` (mockup left, app right).
@@ -107,9 +115,9 @@ Known limits of Phase 1:
 | 5 | AutoSummary | P27 | built | | Karachi schedule and per-club settings |
 | 5 | AddRecipient | P28 | built | | Records consent before scheduling |
 | 5 | AutoPreview | P29 | built | | Shared report text and owner-only stub test |
-| 6 | WebDashboard | P33 | not started | | |
-| 6 | WebReport | P34 | not started | | |
-| 7 | AdminOverview | A1 | not started | | |
+| 6 | WebDashboard | P33 | built, not verified | c4f50a4 | Postgres test not run, not compared with the mockup |
+| 6 | WebReport | P34 | built, not verified | c4f50a4 | Same |
+| 7 | AdminOverview | A1 | built, not verified | | See Phase 7 notes above |
 | 7 | AdminClubs | A2 | not started | | |
 | 7 | AdminClubDetail | A3 | not started | | |
 | 7 | AdminMap | A4 | not started | | |
