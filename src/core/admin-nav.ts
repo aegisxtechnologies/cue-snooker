@@ -1,6 +1,8 @@
 /** Console pages already rebuilt in the dark style. Anything else under /admin still shows its website styling. */
+const REBUILT = new Set(['/admin', '/admin/clubs', '/admin/revenue', '/admin/plans', '/admin/settings', '/admin/settings/payments']);
+
 export function isConsolePath(path: string) {
-  return path === '/admin' || path === '/admin/clubs' || path === '/admin/revenue' || path === '/admin/plans' || /^\/admin\/clubs\/(?!manage$)[^/]+$/.test(path);
+  return REBUILT.has(path) || /^\/admin\/clubs\/(?!manage$)[^/]+$/.test(path);
 }
 
 /** Which sidebar link is the current page. "Clubs" covers the list and each club's page, not the account tools. */

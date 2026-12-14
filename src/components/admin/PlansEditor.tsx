@@ -79,7 +79,7 @@ export default function PlansEditor({ plans, subscribers }: { plans: PlanConfig[
           <small>{PERIOD[plan.period]}</small></label>
         {FIELDS.map(name => field(plan.key, name, PLAN_LIMITS[name].label))}
         <label className="admin-plan-row admin-plan-sale"><span>On sale</span>
-          <input type="checkbox" role="switch" checked={drafts[plan.key].active} onChange={event => set(plan.key, { active: event.target.checked })}/></label>
+          <input type="checkbox" role="switch" className="admin-switch" checked={drafts[plan.key].active} onChange={event => set(plan.key, { active: event.target.checked })}/></label>
         <p className="admin-plan-note">{subscribers[plan.key] ?? 0} club{(subscribers[plan.key] ?? 0) === 1 ? '' : 's'} on this plan now{plan.priceRs !== Number(drafts[plan.key].priceRs) && Number.isFinite(Number(drafts[plan.key].priceRs)) ? ` · ${rupees(plan.priceRs)} becomes ${rupees(Number(drafts[plan.key].priceRs))} for new subscribers` : ''}</p>
       </section>)}
     </div>

@@ -53,6 +53,8 @@ async function main() {
   let output = '';
   const websiteIds: string[] = [], ownerIds = [clubOwner.id, otherOwner.id, lateOwner.id];
   const originalPlans = await prisma.proPlan.findMany();
+  const originalSwitches = await prisma.platformSwitch.findMany();
+  const originalMethods = await prisma.paymentMethodSetting.findMany();
   const startedAt = new Date();
 
   try {
@@ -105,6 +107,7 @@ async function main() {
     for (const [path, heading, mustContain] of [
       ['/admin', 'Overview', ''], ['/admin/clubs', 'Clubs', 'Royal Snooker Lounge'], ['/admin/revenue', 'Revenue', ''],
       ['/admin/plans', 'Plans and pricing', 'Pro monthly'], ['/admin/clubs/' + mainClub, 'Crystal Cue Club', 'Crystal Cue Club'],
+      ['/admin/settings', 'Settings', 'Pro sign-ups open'], ['/admin/settings/payments', 'Payment details', 'Account number'],
     ]) {
       const response = await call(path, { session: adminSession });
       assert.equal(response.status, 200, path);
@@ -146,6 +149,40 @@ async function main() {
     assert.equal((await put({ plans: [{ ...monthly, active: false }, { ...monthly, key: 'pro_yearly', priceRs: 25000, active: false }] })).status, 400);
     assert.equal((await prisma.proPlan.findUniqueOrThrow({ where: { key: 'pro_monthly' } })).active, before.active);
 
+    // Settings: switches are validated, saved and audited; payment details keep numbers out of the audit log.
+    const switchPut = (body: unknown, session = adminSession, extra: Record<string, string> = {}) => call('/api/admin/settings/switches', { ...json(body, extra), method: 'PUT', session });
+    assert.equal((await switchPut({ key: 'proSignups', enabled: false }, ownerSession)).status, 401);
+    assert.equal((await switchPut({ key: 'maintenance', enabled: true })).status, 400);
+    assert.equal((await switchPut({ key: 'proSignups', enabled: 'no' })).status, 400);
+    assert.equal((await switchPut({ key: 'proSignups', enabled: false }, adminSession, { Origin: 'https://evil.example' })).status, 403);
+    assert.equal((await switchPut({ key: 'proSignups', enabled: false })).status, 200);
+    assert.equal((await prisma.platformSwitch.findUniqueOrThrow({ where: { key: 'proSignups' } })).enabled, false);
+    assert.equal((await (await switchPut({ key: 'proSignups', enabled: false })).json()).changed, false, 'Saving the same state writes no second audit row');
+    assert.equal(await prisma.auditLog.count({ where: { action: 'UPDATE_SWITCH', actorEmail: adminEmail, createdAt: { gte: startedAt } } }), 1);
+    assert.equal((await switchPut({ key: 'proSignups', enabled: true })).status, 200);
+    const settingsHtml = await (await call('/admin/settings', { session: adminSession })).text();
+    assert.ok(settingsHtml.includes('Turned Pro sign-ups open'), 'The audit log on Settings lists the change');
+
+    const methods = { enabled: true, number: '03001234567', title: 'Fixture Title' };
+    const details = { whatsappNumber: '03111234567', messageTemplate: 'Hi, I paid Rs {amount} for {club}. Code {code}.',
+      easypaisa: methods, jazzcash: { enabled: false, number: '', title: '' }, bank: { enabled: false, bank: '', title: '', iban: '' } };
+    const payPut = (body: unknown, session = adminSession) => call('/api/admin/payment-settings', { ...json(body), method: 'PUT', session });
+    assert.equal((await payPut(details, ownerSession)).status, 401);
+    assert.equal((await payPut({ ...details, easypaisa: { ...methods, number: '12345' } })).status, 400);
+    assert.equal((await payPut({ ...details, bank: { enabled: true, bank: '', title: '', iban: '' } })).status, 400);
+    assert.equal((await payPut({ ...details, messageTemplate: 'Send {password} now' })).status, 400);
+    const savedDetails = await payPut(details);
+    assert.equal(savedDetails.status, 200, output);
+    assert.ok((await savedDetails.json()).changed > 0);
+    const stored = await prisma.paymentMethodSetting.findUniqueOrThrow({ where: { key: 'easypaisa' } });
+    assert.equal(stored.enabled, true);
+    assert.equal((stored.data as { number: string }).number, '03001234567');
+    const detailAudit = await prisma.auditLog.findFirst({ where: { action: 'UPDATE_PAYMENT_DETAILS', actorEmail: adminEmail, createdAt: { gte: startedAt } } });
+    assert.ok(detailAudit?.details.includes('4567'), 'The audit row names the last 4 digits');
+    assert.ok(!detailAudit?.details.includes('03001234567') && !detailAudit?.details.includes('03111234567'), 'The audit row never holds a whole number');
+    assert.equal((await (await payPut(details)).json()).changed, 0, 'An unchanged save writes nothing');
+    assert.ok((await (await call('/admin/settings/payments', { session: adminSession })).text()).includes('03001234567'), 'The form shows the saved number to the admin');
+
     // Record payment: extends the period, writes the payment and the audit row, refuses a repeat.
     const payment = { ownerId: clubOwner.id, planKey: 'pro_monthly', method: 'jazzcash', amountRs: 2500, receivedDay: clubDay(Date.now()), reference: 'JC-TEST-1' };
     const paid = await call('/api/admin/payments', { ...json(payment), session: adminSession });
@@ -168,7 +205,7 @@ async function main() {
     if (process.argv.includes('--screens')) {
       const out = resolve('design/evidence/pro/phase7');
       mkdirSync(out, { recursive: true });
-      for (const [name, path] of [['overview', '/admin'], ['clubs', '/admin/clubs'], ['plans', '/admin/plans'], ['revenue', '/admin/revenue']]) {
+      for (const [name, path] of [['overview', '/admin'], ['clubs', '/admin/clubs'], ['plans', '/admin/plans'], ['revenue', '/admin/revenue'], ['settings', '/admin/settings'], ['payments', '/admin/settings/payments']]) {
         // Asynchronous on purpose: this process also hosts the fake Supabase auth server the page calls while rendering.
         const shot = spawn(process.execPath, ['design/tools/shot.mjs', 'page', origin + path, resolve(out, name + '-app.png')], {
           env: { ...process.env, CUE_SHOT_WIDTH: '1280', CUE_SHOT_HEIGHT: '800', CUE_SHOT_FIXTURE_COOKIE: JSON.stringify({ name: cookieName, value: adminSession }) },
@@ -178,7 +215,7 @@ async function main() {
         assert.equal(status, 0, 'Capture ' + name);
       }
     }
-    console.log('Admin console checks passed: access, pages, CSV, plan editing with audit, payments, duplicate guard.');
+    console.log('Admin console checks passed: access, pages, CSV, plan editing with audit, switches, payment details, payments, duplicate guard.');
   } catch (error) {
     if (output) console.error(output);
     throw error;
@@ -196,6 +233,11 @@ async function main() {
       prisma.proSubscription.deleteMany({ where: { ownerSupabaseId: { in: ownerIds } } }),
       prisma.user.deleteMany({ where: { supabaseId: { in: ownerIds } } }),
       prisma.club.deleteMany({ where: { id: { in: websiteIds } } }),
+      // Switches and payment details go back exactly as they were.
+      prisma.platformSwitch.deleteMany(),
+      prisma.platformSwitch.createMany({ data: originalSwitches }),
+      prisma.paymentMethodSetting.deleteMany(),
+      prisma.paymentMethodSetting.createMany({ data: originalMethods.map(row => ({ ...row, data: row.data as never })) }),
     ]);
     // The plan table goes back exactly as it was, including who last changed each row.
     if (originalPlans.length) for (const { key, ...data } of originalPlans) await prisma.proPlan.update({ where: { key }, data });
