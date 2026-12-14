@@ -673,6 +673,22 @@
    "h": 844,
    "title": "P36 Billing, payment late",
    "is_interactive": true
+  },
+  "HowToPay.dc.html": {
+   "x": 2350,
+   "y": 11988,
+   "w": 390,
+   "h": 844,
+   "title": "P37 How to pay (manual payment)",
+   "is_interactive": true
+  },
+  "AdminPayMethods.dc.html": {
+   "x": 0,
+   "y": 19692,
+   "w": 1280,
+   "h": 800,
+   "title": "A13 Payment details",
+   "is_interactive": true
   }
  },
  "order": [
@@ -758,7 +774,9 @@
   "AdminGrowth.dc.html",
   "AdminSettings.dc.html",
   "BillingManual.dc.html",
-  "BillingOverdue.dc.html"
+  "BillingOverdue.dc.html",
+  "HowToPay.dc.html",
+  "AdminPayMethods.dc.html"
  ],
  "notes": {
   "t1": {

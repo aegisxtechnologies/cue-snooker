@@ -95,3 +95,18 @@ Build as a web console behind the existing super-admin check (`SUPER_ADMIN_EMAIL
 Rules to keep: opening a club's data ("view as owner") is read-only and written to an audit log; Free clubs are offline, so
 they only appear here once the owner has an account and opts in to share area and basic usage. Maps in the design are
 illustrative; use OpenStreetMap in the real build. All names, prices and numbers are made up.
+
+## Manual payment billing (alternative to Google Play billing, NOT part of the Free port)
+
+Used only if Pro is sold by hand (Easypaisa, JazzCash, bank transfer) instead of Google Play billing. Not decided yet.
+
+| Screen | What it is |
+|---|---|
+| `BillingManual` (P35) | Plan and billing, manual payment, active |
+| `BillingOverdue` (P36) | Same screen when a payment is late (amber banner, Pro pauses after 7 days) |
+| `HowToPay` (P37) | Amount, payment code (CC-xxxx), Easypaisa / JazzCash / Bank details with copy buttons, "I have paid, send screenshot" opens WhatsApp |
+| `AdminPayMethods` (A13) | Owner console: where the platform owner enters the numbers, WhatsApp number and message template that clubs see |
+
+Notes for the build:
+- All numbers, names and amounts are placeholders. The real values come from `AdminPayMethods`, never hard-coded in the app.
+- Google Play's payments policy says Play-distributed apps selling in-app features must use Play billing and must not lead users to other payment methods from inside the app. Pakistan is not in the alternative-billing countries I found. So `HowToPay` should sit behind the manual billing provider and be switchable off per build (a Play build can hide it, a direct APK can show it). Decide before the first Play release.
