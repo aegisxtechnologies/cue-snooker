@@ -44,7 +44,15 @@ test('Android UI import graph excludes Next, Prisma, Supabase, website stores an
     };
     const check = (node: ts.Node): void => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) validate(node.moduleSpecifier.text);
-      if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText(source) === 'require')) assert.fail(`Dynamic import requires boundary review: ${path}`);
+      if (ts.isCallExpression(node)) {
+        if (node.expression.getText(source) === 'require') assert.fail(`require() requires boundary review: ${path}`);
+        if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+          // Lazy loading (the Pro screens) is allowed, but only with a string literal, so the target is checked exactly like a static import.
+          const [argument] = node.arguments;
+          if (!argument || !ts.isStringLiteralLike(argument)) assert.fail(`Dynamic import needs a string-literal path: ${path}`);
+          validate(argument.text);
+        }
+      }
       ts.forEachChild(node, check);
     };
     check(source);
