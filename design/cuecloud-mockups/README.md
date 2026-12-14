@@ -86,3 +86,12 @@ Do not build them into the Free app. Build them behind a server-checked Pro flag
 
 Placeholders to confirm before building: prices (Rs 2,500 per month, Rs 25,000 per year), plan limits, and the downgrade
 behaviour (assumed: extra clubs, phones, staff and cloud backup pause on cancel, nothing is deleted).
+
+## Owner console (platform admin, web, NOT part of the phone app)
+
+12 desktop screens (A1 to A12 on the canvas, 1280x800) for the platform owner: AdminOverview, AdminClubs, AdminClubDetail,
+AdminMap, AdminAreas, AdminPlans, AdminRevenue, AdminMarkPaid, AdminSupport, AdminHealth, AdminGrowth, AdminSettings.
+Build as a web console behind the existing super-admin check (`SUPER_ADMIN_EMAIL`), never in the phone app.
+Rules to keep: opening a club's data ("view as owner") is read-only and written to an audit log; Free clubs are offline, so
+they only appear here once the owner has an account and opts in to share area and basic usage. Maps in the design are
+illustrative; use OpenStreetMap in the real build. All names, prices and numbers are made up.

@@ -561,6 +561,102 @@
    "h": 800,
    "title": "P34 Web reports",
    "is_interactive": false
+  },
+  "AdminOverview.dc.html": {
+   "x": 0,
+   "y": 14172,
+   "w": 1280,
+   "h": 800,
+   "title": "A1 Overview",
+   "is_interactive": true
+  },
+  "AdminClubs.dc.html": {
+   "x": 1360,
+   "y": 14172,
+   "w": 1280,
+   "h": 800,
+   "title": "A2 Clubs",
+   "is_interactive": true
+  },
+  "AdminClubDetail.dc.html": {
+   "x": 0,
+   "y": 15092,
+   "w": 1280,
+   "h": 800,
+   "title": "A3 Club detail",
+   "is_interactive": true
+  },
+  "AdminMap.dc.html": {
+   "x": 1360,
+   "y": 15092,
+   "w": 1280,
+   "h": 800,
+   "title": "A4 Map",
+   "is_interactive": true
+  },
+  "AdminAreas.dc.html": {
+   "x": 0,
+   "y": 16012,
+   "w": 1280,
+   "h": 800,
+   "title": "A5 Areas and territories",
+   "is_interactive": true
+  },
+  "AdminPlans.dc.html": {
+   "x": 1360,
+   "y": 16012,
+   "w": 1280,
+   "h": 800,
+   "title": "A6 Plans and pricing",
+   "is_interactive": true
+  },
+  "AdminRevenue.dc.html": {
+   "x": 0,
+   "y": 16932,
+   "w": 1280,
+   "h": 800,
+   "title": "A7 Revenue",
+   "is_interactive": true
+  },
+  "AdminMarkPaid.dc.html": {
+   "x": 1360,
+   "y": 16932,
+   "w": 1280,
+   "h": 800,
+   "title": "A8 Record a payment",
+   "is_interactive": true
+  },
+  "AdminSupport.dc.html": {
+   "x": 0,
+   "y": 17852,
+   "w": 1280,
+   "h": 800,
+   "title": "A9 Support",
+   "is_interactive": true
+  },
+  "AdminHealth.dc.html": {
+   "x": 1360,
+   "y": 17852,
+   "w": 1280,
+   "h": 800,
+   "title": "A10 App health",
+   "is_interactive": true
+  },
+  "AdminGrowth.dc.html": {
+   "x": 0,
+   "y": 18772,
+   "w": 1280,
+   "h": 800,
+   "title": "A11 Growth",
+   "is_interactive": true
+  },
+  "AdminSettings.dc.html": {
+   "x": 1360,
+   "y": 18772,
+   "w": 1280,
+   "h": 800,
+   "title": "A12 Settings",
+   "is_interactive": true
   }
  },
  "order": [
@@ -632,7 +728,19 @@
   "Customers.dc.html",
   "TopUp.dc.html",
   "WebDashboard.dc.html",
-  "WebReport.dc.html"
+  "WebReport.dc.html",
+  "AdminOverview.dc.html",
+  "AdminClubs.dc.html",
+  "AdminClubDetail.dc.html",
+  "AdminMap.dc.html",
+  "AdminAreas.dc.html",
+  "AdminPlans.dc.html",
+  "AdminRevenue.dc.html",
+  "AdminMarkPaid.dc.html",
+  "AdminSupport.dc.html",
+  "AdminHealth.dc.html",
+  "AdminGrowth.dc.html",
+  "AdminSettings.dc.html"
  ],
  "notes": {
   "t1": {
@@ -661,6 +769,20 @@
    "y": 7038,
    "w": 640,
    "text": "Pro screens for several clubs, sync, staff, backup, web dashboard and the daily WhatsApp summary. Prices, limits and the downgrade behaviour are examples to confirm. Alerts, Customers and Top up are ideas, not in the plan yet.",
+   "fill": "green"
+  },
+  "t3": {
+   "x": 0,
+   "y": 13852,
+   "text": "CueCloud Admin: your owner console (web)",
+   "kind": "title1",
+   "maxW": 2640
+  },
+  "s3": {
+   "x": 0,
+   "y": 14042,
+   "w": 640,
+   "text": "For you as the platform owner: see every club, where they are, what they pay, and how healthy the app is. Prices, names and numbers are made up. Maps are illustrative; the real build uses OpenStreetMap.",
    "fill": "green"
   }
  },
