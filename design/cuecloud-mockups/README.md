@@ -67,3 +67,22 @@ Primary buttons are white with dark text; the green button is the table Start ac
 3. Reports (+ date range, CSV export, WhatsApp preview, per-table breakdown)
 4. Settings (club profile, tables list, edit/add/remove table, rates, durations, account, change password)
 5. Sign-in screens (sign in, email code, register, forgot password, error states)
+
+## Pro screens (later, paid tier, NOT part of the Free port)
+
+These 34 screens (P1 to P34 on the canvas, below the Free screens) design the Pro plan from `docs/free-vs-pro.md`.
+Do not build them into the Free app. Build them behind a server-checked Pro flag when Pro starts.
+
+| Area | Screens |
+|---|---|
+| Hub and billing | SettingsPro, ProUpgrade, ProUploading, ProWelcome, Billing, CancelPro |
+| Several clubs | TablesPro, ClubSwitcher, ClubsOverview, AddClub, MyClubs |
+| Sync and devices | SyncStatus, SyncOffline, AddDevice, DeviceDetail, Conflicts, ConflictDetail |
+| Staff and roles | Staff, AddStaff, StaffDetail, RemoveStaff, Roles, StaffSignIn, ShiftReport |
+| Cloud backup | Backup, Restore |
+| WhatsApp summary | AutoSummary, AddRecipient, AutoPreview |
+| Web (1280x800) | WebDashboard, WebReport |
+| Ideas, not in the plan yet | Alerts, Customers, TopUp |
+
+Placeholders to confirm before building: prices (Rs 2,500 per month, Rs 25,000 per year), plan limits, and the downgrade
+behaviour (assumed: extra clubs, phones, staff and cloud backup pause on cancel, nothing is deleted).

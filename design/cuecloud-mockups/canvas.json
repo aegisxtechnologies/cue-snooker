@@ -289,6 +289,278 @@
    "h": 844,
    "title": "35 Report breakdown",
    "is_interactive": true
+  },
+  "SettingsPro.dc.html": {
+   "x": 0,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "P1 Settings (Pro)",
+   "is_interactive": true
+  },
+  "ProUpgrade.dc.html": {
+   "x": 470,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "P2 Upgrade to Pro",
+   "is_interactive": true
+  },
+  "ProUploading.dc.html": {
+   "x": 940,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "P3 Moving your club",
+   "is_interactive": true
+  },
+  "ProWelcome.dc.html": {
+   "x": 1410,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "P4 Welcome to Pro",
+   "is_interactive": true
+  },
+  "Billing.dc.html": {
+   "x": 1880,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "P5 Plan and billing",
+   "is_interactive": true
+  },
+  "CancelPro.dc.html": {
+   "x": 2350,
+   "y": 7168,
+   "w": 390,
+   "h": 844,
+   "title": "P6 Cancel Pro",
+   "is_interactive": true
+  },
+  "TablesPro.dc.html": {
+   "x": 0,
+   "y": 8132,
+   "w": 390,
+   "h": 844,
+   "title": "P7 Live tables (Pro)",
+   "is_interactive": true
+  },
+  "ClubSwitcher.dc.html": {
+   "x": 470,
+   "y": 8132,
+   "w": 390,
+   "h": 844,
+   "title": "P8 Switch club",
+   "is_interactive": true
+  },
+  "ClubsOverview.dc.html": {
+   "x": 940,
+   "y": 8132,
+   "w": 390,
+   "h": 844,
+   "title": "P9 All clubs",
+   "is_interactive": true
+  },
+  "AddClub.dc.html": {
+   "x": 1410,
+   "y": 8132,
+   "w": 390,
+   "h": 844,
+   "title": "P10 Add a club",
+   "is_interactive": true
+  },
+  "MyClubs.dc.html": {
+   "x": 1880,
+   "y": 8132,
+   "w": 390,
+   "h": 844,
+   "title": "P11 My clubs",
+   "is_interactive": true
+  },
+  "SyncStatus.dc.html": {
+   "x": 0,
+   "y": 9096,
+   "w": 390,
+   "h": 844,
+   "title": "P12 Devices and sync",
+   "is_interactive": true
+  },
+  "SyncOffline.dc.html": {
+   "x": 470,
+   "y": 9096,
+   "w": 390,
+   "h": 844,
+   "title": "P13 Sync, offline",
+   "is_interactive": true
+  },
+  "AddDevice.dc.html": {
+   "x": 940,
+   "y": 9096,
+   "w": 390,
+   "h": 844,
+   "title": "P14 Add another phone",
+   "is_interactive": true
+  },
+  "DeviceDetail.dc.html": {
+   "x": 1410,
+   "y": 9096,
+   "w": 390,
+   "h": 844,
+   "title": "P15 Device",
+   "is_interactive": true
+  },
+  "Conflicts.dc.html": {
+   "x": 1880,
+   "y": 9096,
+   "w": 390,
+   "h": 844,
+   "title": "P16 Needs review",
+   "is_interactive": true
+  },
+  "ConflictDetail.dc.html": {
+   "x": 2350,
+   "y": 9096,
+   "w": 390,
+   "h": 844,
+   "title": "P17 Review a change",
+   "is_interactive": true
+  },
+  "Staff.dc.html": {
+   "x": 0,
+   "y": 10060,
+   "w": 390,
+   "h": 844,
+   "title": "P18 Staff and roles",
+   "is_interactive": true
+  },
+  "AddStaff.dc.html": {
+   "x": 470,
+   "y": 10060,
+   "w": 390,
+   "h": 844,
+   "title": "P19 Add staff",
+   "is_interactive": true
+  },
+  "StaffDetail.dc.html": {
+   "x": 940,
+   "y": 10060,
+   "w": 390,
+   "h": 844,
+   "title": "P20 Staff member",
+   "is_interactive": true
+  },
+  "RemoveStaff.dc.html": {
+   "x": 1410,
+   "y": 10060,
+   "w": 390,
+   "h": 844,
+   "title": "P21 Remove staff",
+   "is_interactive": true
+  },
+  "Roles.dc.html": {
+   "x": 1880,
+   "y": 10060,
+   "w": 390,
+   "h": 844,
+   "title": "P22 Roles",
+   "is_interactive": true
+  },
+  "StaffSignIn.dc.html": {
+   "x": 2350,
+   "y": 10060,
+   "w": 390,
+   "h": 844,
+   "title": "P23 Staff sign-in (PIN)",
+   "is_interactive": true
+  },
+  "ShiftReport.dc.html": {
+   "x": 0,
+   "y": 11024,
+   "w": 390,
+   "h": 844,
+   "title": "P24 Shift report",
+   "is_interactive": true
+  },
+  "Backup.dc.html": {
+   "x": 470,
+   "y": 11024,
+   "w": 390,
+   "h": 844,
+   "title": "P25 Cloud backup",
+   "is_interactive": true
+  },
+  "Restore.dc.html": {
+   "x": 940,
+   "y": 11024,
+   "w": 390,
+   "h": 844,
+   "title": "P26 Restore",
+   "is_interactive": true
+  },
+  "AutoSummary.dc.html": {
+   "x": 1410,
+   "y": 11024,
+   "w": 390,
+   "h": 844,
+   "title": "P27 WhatsApp summary",
+   "is_interactive": true
+  },
+  "AddRecipient.dc.html": {
+   "x": 1880,
+   "y": 11024,
+   "w": 390,
+   "h": 844,
+   "title": "P28 Add a number",
+   "is_interactive": true
+  },
+  "AutoPreview.dc.html": {
+   "x": 2350,
+   "y": 11024,
+   "w": 390,
+   "h": 844,
+   "title": "P29 Summary preview",
+   "is_interactive": true
+  },
+  "Alerts.dc.html": {
+   "x": 0,
+   "y": 11988,
+   "w": 390,
+   "h": 844,
+   "title": "P30 Alerts (idea)",
+   "is_interactive": true
+  },
+  "Customers.dc.html": {
+   "x": 470,
+   "y": 11988,
+   "w": 390,
+   "h": 844,
+   "title": "P31 Customers (idea)",
+   "is_interactive": true
+  },
+  "TopUp.dc.html": {
+   "x": 940,
+   "y": 11988,
+   "w": 390,
+   "h": 844,
+   "title": "P32 Top up (idea)",
+   "is_interactive": true
+  },
+  "WebDashboard.dc.html": {
+   "x": 0,
+   "y": 12952,
+   "w": 1280,
+   "h": 800,
+   "title": "P33 Web dashboard",
+   "is_interactive": false
+  },
+  "WebReport.dc.html": {
+   "x": 1360,
+   "y": 12952,
+   "w": 1280,
+   "h": 800,
+   "title": "P34 Web reports",
+   "is_interactive": false
   }
  },
  "order": [
@@ -326,7 +598,41 @@
   "WhatsAppPreview.dc.html",
   "DateRange.dc.html",
   "ExportDone.dc.html",
-  "ReportDetails.dc.html"
+  "ReportDetails.dc.html",
+  "SettingsPro.dc.html",
+  "ProUpgrade.dc.html",
+  "ProUploading.dc.html",
+  "ProWelcome.dc.html",
+  "Billing.dc.html",
+  "CancelPro.dc.html",
+  "TablesPro.dc.html",
+  "ClubSwitcher.dc.html",
+  "ClubsOverview.dc.html",
+  "AddClub.dc.html",
+  "MyClubs.dc.html",
+  "SyncStatus.dc.html",
+  "SyncOffline.dc.html",
+  "AddDevice.dc.html",
+  "DeviceDetail.dc.html",
+  "Conflicts.dc.html",
+  "ConflictDetail.dc.html",
+  "Staff.dc.html",
+  "AddStaff.dc.html",
+  "StaffDetail.dc.html",
+  "RemoveStaff.dc.html",
+  "Roles.dc.html",
+  "StaffSignIn.dc.html",
+  "ShiftReport.dc.html",
+  "Backup.dc.html",
+  "Restore.dc.html",
+  "AutoSummary.dc.html",
+  "AddRecipient.dc.html",
+  "AutoPreview.dc.html",
+  "Alerts.dc.html",
+  "Customers.dc.html",
+  "TopUp.dc.html",
+  "WebDashboard.dc.html",
+  "WebReport.dc.html"
  ],
  "notes": {
   "t1": {
@@ -341,6 +647,20 @@
    "y": -130,
    "w": 440,
    "text": "Rates, durations and figures are sample data in PKR. Press Play on Sign in or Live tables to tap through start, stop and log.",
+   "fill": "green"
+  },
+  "t2": {
+   "x": 0,
+   "y": 6848,
+   "text": "CueCloud Pro: later, paid tier",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s2": {
+   "x": 0,
+   "y": 7038,
+   "w": 640,
+   "text": "Pro screens for several clubs, sync, staff, backup, web dashboard and the daily WhatsApp summary. Prices, limits and the downgrade behaviour are examples to confirm. Alerts, Customers and Top up are ideas, not in the plan yet.",
    "fill": "green"
   }
  },
