@@ -872,3 +872,47 @@ input { caret-color: var(--accent); }
 .tb-first ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #CFE8D8; }
 .tb-first-btn { display: flex; align-items: center; justify-content: center; height: 48px; width: 100%; border-radius: 12px; border: 1px solid #1F7A44; background: none; color: var(--ink); font: inherit; font-weight: 500; font-size: 14px; }
 .tb-first-note { font-size: 12px; color: var(--ink-2); text-align: center; padding: 4px 16px; }
+
+/* Pro screens (lazy chunk, but the rules are tiny and shared) */
+.set-pill.pro { background: var(--accent); color: #0A0A0A; border-color: var(--accent); font-weight: 700; padding: 3px 10px; }
+.set-pro[role="button"] { cursor: pointer; }
+.pro-who { width: 100%; text-align: left; color: var(--ink); font: inherit; }
+.pro-ring { border: 2px solid var(--accent); width: 48px; height: 48px; }
+.pro-hero { border-radius: 18px; padding: 16px; background: linear-gradient(135deg, #0E5A2B, #12301F); border: 1px solid #1F7A44; }
+.pro-hero-t { font-size: 22px; font-weight: 700; line-height: 1.15; }
+.pro-hero-s { font-size: 14px; color: #CFE8D8; margin-top: 6px; }
+.pro-plans { display: flex; gap: 10px; }
+.pro-plan { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 104px; box-sizing: border-box; padding: 12px; text-align: left; font: inherit; color: var(--ink); border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+.pro-plan.on { border: 1.5px solid var(--accent); background: #10261A; }
+.pro-plan-top { display: flex; justify-content: space-between; align-items: center; }
+.pro-plan-top b { font-size: 14px; font-weight: 600; }
+.pro-plan-price { font-size: 22px; font-weight: 700; line-height: 1; }
+.pro-plan-per { font-size: 12px; color: var(--ink-2); }
+.pro-plan-extra { font-size: 12px; color: var(--accent); font-weight: 600; min-height: 16px; }
+.pro-feats { display: flex; flex-direction: column; gap: 12px; }
+.pro-feat { display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.pro-feat b { font-weight: 600; }
+.pro-feat-sub { color: var(--ink-2); }
+.pro-feat-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; }
+.pro-welcome { padding: 32px 0 112px; display: flex; flex-direction: column; gap: 8px; }
+.pro-welcome-top { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; padding: 24px 8px 8px; }
+.pro-welcome-top h1 { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; }
+.pro-check { width: 80px; height: 80px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; }
+.pro-next { padding-top: 16px; }
+.pro-next .set-row { min-height: 64px; }
+.set-row.static { cursor: default; }
+.pro-dim { opacity: .5; }
+.pro-soon { flex: none; font-size: 12px; color: var(--ink-2); }
+.pro-plan-card { gap: 12px; }
+.pro-plan-name { font-size: 18px; font-weight: 700; }
+.pro-status { font-size: 12px; font-weight: 600; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.pro-status.warn { border-color: var(--amber); color: var(--amber); }
+.pro-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.pro-kv > span:first-child { color: var(--ink-2); }
+.pro-h { padding-top: 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--ink-2); text-transform: uppercase; }
+.pro-pay { min-height: 64px; }
+.pro-cancel { display: flex; align-items: center; justify-content: center; height: 52px; margin-top: 4px; background: none; border: 0; color: var(--danger); font: inherit; font-size: 16px; font-weight: 500; }
+.pro-after { gap: 12px; }
+.pro-after > div { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink-2); }
+.pro-after svg { margin-top: 1px; }
+.pro-coral, .pro-play-cancel { color: var(--danger); display: flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }

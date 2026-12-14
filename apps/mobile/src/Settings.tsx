@@ -3,6 +3,7 @@ import { GAME_DURATIONS, GAME_TYPES } from '../../../src/lib/constants';
 import type { ClubRepository, ClubSnapshot, ClubTable } from './club-repository';
 import { changeAccountPassword, MIN_PASSWORD } from './club-signup';
 import type { LocalAccount } from './durable-club';
+import { DEV_TOOLS } from './pro-gate';
 import { rupees } from './TableBoard';
 import { Sheet } from './TableSheets';
 
@@ -11,9 +12,9 @@ const GREEN = '#2FCB5E';
 const MAX_NAME = 100, MAX_RATE = 1000000, MAX_TABLES = 100;
 const LOCKED = 'Stop the running tables first. Settings can’t change while a game is running.';
 
-const Icon = ({ size = 22, color, children }: { size?: number; color?: string; children: ReactNode }) =>
+export const Icon = ({ size = 22, color, children }: { size?: number; color?: string; children: ReactNode }) =>
   <svg style={{ flex: 'none' }} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? 'currentColor'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
-const Chevron = () => <Icon size={18} color="#A0A0A0"><path d="M9 6l6 6-6 6"/></Icon>;
+export const Chevron = () => <Icon size={18} color="#A0A0A0"><path d="M9 6l6 6-6 6"/></Icon>;
 const Lock = ({ size = 18 }: { size?: number }) => <Icon size={size} color="#A0A0A0"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></Icon>;
 const CopyIcon = ({ color = GREEN }: { color?: string }) => <Icon size={20} color={color}><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></Icon>;
 
@@ -33,7 +34,7 @@ const friendly = (cause: unknown) => {
   return text || 'Could not save. Try again.';
 };
 
-function TopBar({ title, onBack }: { title: string; onBack: () => void }) {
+export function TopBar({ title, onBack }: { title: string; onBack: () => void }) {
   return <div className="bill-bar">
     <button className="bill-back" aria-label="Back" onClick={onBack}><Icon size={24}><path d="M15 6l-6 6 6 6"/></Icon></button>
     <div className="bill-bar-title">{title}</div>
@@ -47,7 +48,7 @@ function SaveBar({ label, busy, disabled, error, onSave }: { label: string; busy
   </div>;
 }
 
-function Field({ label, value, onChange, hint, readOnly, maxLength, autoComplete, type, placeholder, inputMode }: {
+export function Field({ label, value, onChange, hint, readOnly, maxLength, autoComplete, type, placeholder, inputMode }: {
   label: string; value: string; onChange?: (v: string) => void; hint?: string; readOnly?: boolean; maxLength?: number;
   autoComplete?: string; type?: string; placeholder?: string; inputMode?: 'numeric' | 'text' | 'email';
 }) {
@@ -71,6 +72,10 @@ interface Props {
   data: ClubSnapshot; account: LocalAccount; repository: ClubRepository; sub: string[];
   onNavigate: (path: string) => void; onRefresh: () => Promise<void>; onToast: (message: string) => void;
   onSaveProfile: (profile: { clubName: string; city: string; address: string }) => Promise<void>; onSignOut: () => Promise<void>;
+  /** Pro phones: the plan pill reads Pro and the promo card is hidden. Free phones leave both unset. */
+  proActive?: boolean;
+  /** Development builds only: makes the Free "CueCloud Pro" card open the upgrade screen. Never set in release. */
+  onOpenPro?: () => void;
 }
 
 /** Settings tab and everything under it. One component so the Undo toast survives moving between screens. */
@@ -90,7 +95,7 @@ export default function SettingsScreens(props: Props) {
   const [area, a] = sub;
   const ctx = { ...props, locked, save, offerUndo };
   let screen: ReactNode;
-  if (!area) screen = <Home {...ctx}/>;
+  if (!area || area === 'club') screen = <Home {...ctx}/>;
   else if (area === 'profile') screen = <Profile {...ctx}/>;
   else if (area === 'tables' && a === 'new') screen = <AddTable {...ctx}/>;
   else if (area === 'tables' && a) screen = <EditTable key={a} {...ctx} tableId={a}/>;
@@ -105,16 +110,16 @@ export default function SettingsScreens(props: Props) {
 
 type Ctx = Props & { locked: boolean; save: (tables: ClubTable[], durations?: Record<string, number>) => Promise<void>; offerUndo: (text: string, previous: ClubTable[]) => void };
 
-function Home({ data, account, onNavigate }: Ctx) {
+function Home({ data, account, onNavigate, proActive, onOpenPro }: Ctx) {
   const row = (path: string, icon: ReactNode, title: string, sub: string) =>
     <button className="set-row" onClick={() => onNavigate(path)}>{icon}<span className="set-row-t"><span>{title}</span><small>{sub}</small></span><Chevron/></button>;
   const durations = GAME_TYPES.map(g => minutes(data.durations[g] ?? GAME_DURATIONS[g])).join(' · ') + ' min';
   return <div className="pg g14" role="region" aria-label="Settings">
-    <h1 className="set-h1">Settings</h1>
+    {proActive ? <TopBar title="Club settings" onBack={() => onNavigate('/settings')}/> : <h1 className="set-h1">Settings</h1>}
     <div className="bill-card set-who">
       <span className="set-avatar" aria-hidden>{initials(account.clubName)}</span>
       <div className="set-who-t"><div className="set-name">{account.clubName}</div><div className="pg-meta">{account.email}</div></div>
-      <span className="set-pill">Free</span>
+      <span className={'set-pill' + (proActive ? ' pro' : '')}>{proActive ? 'Pro' : 'Free'}</span>
     </div>
     <div className="set-list">
       {row('/settings/profile', <Icon color="#A0A0A0"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></Icon>, 'Club profile', 'Name, address and city')}
@@ -123,12 +128,12 @@ function Home({ data, account, onNavigate }: Ctx) {
       {row('/settings/durations', <Icon color="#A0A0A0"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></Icon>, 'Game durations', durations)}
       {row('/settings/account', <Icon color="#A0A0A0"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></Icon>, 'Account', account.email)}
     </div>
-    <div className="set-pro">
-      <div className="set-pro-top"><span><Icon size={20} color="#F2C14E"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon>CueCloud Pro</span><span className="set-pro-soon">Coming soon</span></div>
+    {!proActive && <div className="set-pro" {...(onOpenPro ? { role: 'button', tabIndex: 0, onClick: onOpenPro, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') onOpenPro(); } } : {})}>
+      <div className="set-pro-top"><span><Icon size={20} color="#F2C14E"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon>CueCloud Pro</span><span className="set-pro-soon">{DEV_TOOLS && onOpenPro ? 'Dev preview' : 'Coming soon'}</span></div>
       <div className="set-pro-li"><Icon size={18} color={GREEN}><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></Icon>Several clubs in one account</div>
       <div className="set-pro-li"><Icon size={18} color={GREEN}><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></Icon>Sync between phones and tablets</div>
       <div className="set-pro-li"><Icon size={18} color={GREEN}><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 20a7 7 0 0 0-3-5.7"/></Icon>Staff accounts with roles</div>
-    </div>
+    </div>}
   </div>;
 }
 
@@ -394,17 +399,17 @@ function Durations({ data, locked, save, onNavigate, onToast }: Ctx) {
   </div>;
 }
 
-function Account({ account, onNavigate, onSignOut }: Ctx) {
+function Account({ account, onNavigate, onSignOut, proActive }: Ctx) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   return <div className="pg g16" role="region" aria-label="Account">
     <TopBar title="Account" onBack={() => onNavigate('/settings')}/>
     <div className="set-intro"><span className="set-avatar md" aria-hidden>{initials(account.clubName)}</span>
-      <div className="set-who-t"><div className="set-name">{account.clubName}</div><div className="set-note">Owner</div></div><span className="set-pill">Free</span></div>
+      <div className="set-who-t"><div className="set-name">{account.clubName}</div><div className="set-note">Owner</div></div><span className={'set-pill' + (proActive ? ' pro' : '')}>{proActive ? 'Pro' : 'Free'}</span></div>
     <Field label="Email" value={account.email} readOnly/>
     <div className="set-list">
       <button className="set-row" onClick={() => onNavigate('/settings/account/password')}><Lock size={22}/><span className="set-row-t"><span>Change password</span><small>At least {MIN_PASSWORD} characters</small></span><Chevron/></button>
-      <div className="set-row static"><Icon color="#A0A0A0"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon><span className="set-row-t"><span>CueCloud Pro</span><small>Multi-club, sync and staff, coming later</small></span></div>
+      <div className="set-row static"><Icon color="#A0A0A0"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon><span className="set-row-t"><span>CueCloud Pro</span><small>{proActive ? 'Active on this account' : 'Multi-club, sync and staff, coming later'}</small></span></div>
     </div>
     <div className="bill-card set-offline"><Icon color={GREEN}><path d="M3 3l18 18M2 9a15 15 0 0 1 5-3M22 9a15 15 0 0 0-8-4M5 12.5a10 10 0 0 1 3-2M19 12.5a10 10 0 0 0-3-2M8.5 16a5 5 0 0 1 7 0"/></Icon>
       <div className="set-note">Your tables, bills and reports are saved on this phone and work without internet. Nothing is sent to a server.</div></div>

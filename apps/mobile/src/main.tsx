@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconCircleCheck } from '@tabler/icons-react';
 import AccountingView from './AccountingView';
@@ -19,11 +19,14 @@ import SyncPanel from './SyncPanel';
 import StaffPanel from './StaffPanel';
 import FreeWelcome from './FreeWelcome';
 import { starterKey } from './starter-tables';
+import { DEV_TOOLS, proActiveFor } from './pro-gate';
 import { shareReport } from './share-report';
 import { mayConfigureClub,mayViewReports } from '../../../src/core/staff-access';
 import '../../../src/app/globals.css';
 import './style.css';
 
+// Pro screens are a separate chunk, fetched only when a Pro route is opened. Free start-up never touches it.
+const ProRoutes = React.lazy(() => import('./pro/ProRoutes'));
 let repository: ClubRepository;
 let durable: DurableClubRepository | undefined;
 const NavIcon = ({ children }: { children: React.ReactNode }) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
@@ -53,6 +56,7 @@ function App() {
   const [runId, setRunId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [now, setNow] = useState(() => Date.now());
+  const [proVersion, setProVersion] = useState(0);
   const refresh = async () => setData(repository.read());
   const announce = (message: string) => { setToast(message); tap(12); };
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 3600); return () => clearTimeout(timer); }, [toast]);
@@ -114,6 +118,8 @@ function App() {
   // Free = this phone runs one club on its own (never paired to a CueCloud server).
   const free = !!durable && !access?.paired;
   const account = access?.account;
+  // Cached on this phone, fail-closed (Free) and re-read once a minute so the offline grace can lapse. No network.
+  const proActive = useMemo(() => proActiveFor(account?.userId, Date.now()), [account?.userId, proVersion, Math.floor(now / 60000)]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nothing played yet on a signed-in Free phone: the board shows the three-step intro.
   const firstRun = free && !!account && !data.logs.length && !data.sessions.length;
   const starterAdded = !!account && (() => { try { return localStorage.getItem(starterKey(account.userId)) === '1'; } catch { return false; } })();
@@ -143,7 +149,9 @@ function App() {
          : <HistoryScreen data={data} now={now} onOpenBill={id => navigate('/log/bill/' + id)} onGoTables={() => navigate('/tables')}/>) :
        screenPath === '/reports' ? <ReportsScreen data={data} now={now} clubName={clubLabel} details={sub[0] === 'details'} onNavigate={navigate}/> :
        screenPath === '/settings' ? (settingsNew && account
-         ? <SettingsScreens data={data} account={account} repository={repository} sub={sub} onNavigate={navigate} onRefresh={refresh} onToast={announce}
+         ? (sub[0] === 'pro' || (proActive && !sub.length))
+           ? <Suspense fallback={null}><ProRoutes account={account} sub={sub} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>
+           : <SettingsScreens data={data} account={account} repository={repository} sub={sub} onNavigate={navigate} onRefresh={refresh} onToast={announce} proActive={proActive} onOpenPro={DEV_TOOLS && !proActive ? () => navigate('/settings/pro') : undefined}
              onSaveProfile={async profile => { await durable!.updateProfile(profile); await refresh(); }} onSignOut={() => durable!.clearAccount()}/>
          : <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/>) :
        <TableBoard tables={tables} durations={data.durations} now={now} offlineNote={!access?.paired} canConfigure={mayConfigureClub(role)}

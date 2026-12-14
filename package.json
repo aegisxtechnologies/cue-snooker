@@ -12,7 +12,9 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "mobile:dev": "pnpm --filter @cue/mobile dev",
     "mobile:build": "pnpm --filter @cue/mobile build",
-    "mobile:sync": "pnpm mobile:build && pnpm --filter @cue/mobile exec cap sync android"
+    "mobile:build:dev": "pnpm --filter @cue/mobile build:dev",
+    "mobile:sync": "pnpm mobile:build && pnpm --filter @cue/mobile exec cap sync android",
+    "mobile:sync:dev": "pnpm mobile:build:dev && pnpm --filter @cue/mobile exec cap sync android"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

@@ -14,7 +14,10 @@ const phoneColors = {
 };
 const phoneTheme = { ...theme, theme: { ...theme.theme, extend: { ...theme.theme?.extend, colors: phoneColors } } };
 
-export default defineConfig({
+// `vite build` is a production build (mode "production"): dev tools are compiled out. Only the dev server and
+// `vite build --mode development` (pnpm mobile:build:dev) switch them on. Never a runtime setting.
+export default defineConfig(({ mode }) => ({
+  define: { __CUE_DEV_TOOLS__: JSON.stringify(mode === 'development') },
   esbuild: { jsx: 'automatic' },
   // Read the repo-root .env.local so the app and website share one Supabase config.
   // Only the public URL and publishable key are exposed; server secrets in the same file
@@ -26,4 +29,4 @@ export default defineConfig({
     fileURLToPath(new URL('./src/**/*.{ts,tsx}', import.meta.url)),
     fileURLToPath(new URL('../../src/components/**/*.{ts,tsx}', import.meta.url)),
   ] })] } },
-});
+}));

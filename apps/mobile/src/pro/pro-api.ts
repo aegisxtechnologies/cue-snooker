@@ -1,0 +1,63 @@
+// Talks to the CueCloud server's /api/pro routes. Loaded only with the Pro screens (lazy chunk).
+// Nothing here stores a token: the owner types the password again, it is traded for a short-lived
+// Supabase token, the token is used for one request and dropped.
+import type { Entitlement, PlanConfig } from '../../../../src/core/entitlements';
+import { DEFAULT_SERVER_URL, ownerAccessToken } from '../club-signup';
+import { DEV_TOOLS } from '../pro-gate';
+
+export class ProApiError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message); }
+}
+/** Who is asking. `token` is the short-lived Supabase access token (or 'dev-fake' in dev builds with no server). */
+export interface ProAuth { token: string; ownerId: string }
+
+/** Dev builds with no VITE_CUE_SERVER_URL run the Pro flow against an in-memory fake so the screens can be seen. */
+export const usingFake = () => DEV_TOOLS && !DEFAULT_SERVER_URL;
+
+export async function authorize(email: string, password: string, ownerId: string): Promise<ProAuth> {
+  if (usingFake()) return { token: 'dev-fake', ownerId };
+  return { token: await ownerAccessToken(email, password), ownerId };
+}
+
+async function call<T>(path: string, method: 'GET' | 'POST', auth?: ProAuth, body?: object): Promise<T> {
+  const base = DEFAULT_SERVER_URL.replace(/\/+$/, '');
+  if (!base) throw new ProApiError(0, 'NO_SERVER', 'The CueCloud server isn’t set up in this build.');
+  let response: Response;
+  try {
+    response = await fetch(base + path, {
+      method, cache: 'no-store',
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(auth ? { Authorization: `Bearer ${auth.token}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw new ProApiError(0, 'OFFLINE', 'No connection. Connect to the internet and try again.'); }
+  const json = await response.json().catch(() => ({})) as { error?: string; code?: string } & Record<string, unknown>;
+  if (!response.ok) throw new ProApiError(response.status, json.code ?? 'REJECTED', json.error ?? 'Something went wrong. Try again.');
+  return json as T;
+}
+
+async function fake() {
+  // The only place the fake is loaded, behind the compile-time flag, so release bundles cannot contain it.
+  if (typeof __CUE_DEV_TOOLS__ === 'undefined' || !__CUE_DEV_TOOLS__) throw new ProApiError(0, 'NO_SERVER', 'The CueCloud server isn’t set up in this build.');
+  return import('./pro-dev-fake');
+}
+
+export async function fetchPlans(): Promise<PlanConfig[]> {
+  if (usingFake()) return (await fake()).plans();
+  return (await call<{ plans: PlanConfig[] }>('/api/pro/plans', 'GET')).plans;
+}
+export async function subscribePlan(auth: ProAuth, planKey: string): Promise<Entitlement> {
+  if (usingFake()) return (await fake()).subscribe(auth.ownerId, planKey);
+  return (await call<{ entitlement: Entitlement }>('/api/pro/subscribe', 'POST', auth, { planKey })).entitlement;
+}
+export async function cancelPro(auth: ProAuth, activeClubId?: string): Promise<Entitlement> {
+  if (usingFake()) return (await fake()).cancel(auth.ownerId, activeClubId);
+  return (await call<{ entitlement: Entitlement }>('/api/pro/cancel', 'POST', auth, activeClubId ? { activeClubId } : {})).entitlement;
+}
+export async function resumePro(auth: ProAuth): Promise<Entitlement> {
+  if (usingFake()) return (await fake()).resume(auth.ownerId);
+  return (await call<{ entitlement: Entitlement }>('/api/pro/resume', 'POST', auth, {})).entitlement;
+}
+export async function restorePro(auth: ProAuth): Promise<Entitlement> {
+  if (usingFake()) return (await fake()).restore(auth.ownerId);
+  return (await call<{ entitlement: Entitlement }>('/api/pro/restore-purchase', 'POST', auth, {})).entitlement;
+}
