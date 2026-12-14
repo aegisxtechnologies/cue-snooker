@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { checkSuperAdmin } from '@/lib/adminAuth';
+import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 import bcrypt from 'bcryptjs';
 
 // POST: Reset password of the club's owner user
@@ -44,7 +44,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       // Write audit log
       await tx.auditLog.create({
         data: {
-          actorEmail: 'abdullah@gmail.com',
+          actorEmail: superAdminEmail() ?? 'super-admin',
           action: 'RESET_PASSWORD',
           targetClubId: clubId,
           details: `Reset password for club owner "${owner.name}" (${owner.phone}).`

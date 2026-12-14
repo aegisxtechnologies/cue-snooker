@@ -2,17 +2,18 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  IconActivity, IconBell, IconBrandWhatsapp, IconBuildingStore, IconChartBar, IconDeviceMobile, IconHistory, IconLogout, IconMessage2, IconUserPlus,
+  IconActivity, IconBell, IconBrandWhatsapp, IconBuildingStore, IconChartBar, IconDeviceMobile, IconHistory, IconLogout, IconMessage2, IconUserCog, IconUserPlus,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
+import { isActiveNav, isConsolePath } from '@/core/admin-nav';
 
-/** Pages already rebuilt in the dark console. Every other /admin page still has its website styling and shows on a light panel. */
-export const CONSOLE_PATHS: readonly string[] = ['/admin'];
-
-const console_ = [{ label: 'Overview', path: '/admin', Icon: IconChartBar }];
-const tools = [
+const console_ = [
+  { label: 'Overview', path: '/admin', Icon: IconChartBar },
   { label: 'Clubs', path: '/admin/clubs', Icon: IconBuildingStore },
+];
+const tools = [
+  { label: 'Manage accounts', path: '/admin/clubs/manage', Icon: IconUserCog },
   { label: 'Onboard a club', path: '/admin/onboard', Icon: IconUserPlus },
   { label: 'Support tickets', path: '/admin/support', Icon: IconMessage2 },
   { label: 'WhatsApp logs', path: '/admin/whatsapp', Icon: IconBrandWhatsapp },
@@ -26,9 +27,8 @@ const tools = [
 export default function AdminShell({ email, children }: { email: string; children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const rebuilt = CONSOLE_PATHS.includes(path);
-  const link = ({ label, path: href, Icon }: typeof tools[number]) => <Link key={href} href={href}
-    aria-current={href === '/admin' ? path === href ? 'page' : undefined : path === href || path.startsWith(href + '/') ? 'page' : undefined}>
+  const rebuilt = isConsolePath(path);
+  const link = ({ label, path: href, Icon }: typeof tools[number]) => <Link key={href} href={href} aria-current={isActiveNav(href, path) ? 'page' : undefined}>
     <Icon size={20} stroke={1.7} aria-hidden="true"/>{label}
   </Link>;
   const signOut = async () => { await createSupabaseBrowserClient().auth.signOut(); router.push('/login'); };

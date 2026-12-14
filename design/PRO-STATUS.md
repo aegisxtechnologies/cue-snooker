@@ -27,6 +27,11 @@ Phase 7 (owner console) decisions: single super admin only (team screen read-onl
 - Overview figures come from `src/core/admin-overview.ts` (pure, 8 tests): MRR is paying owners' plan price with yearly divided by 12 (trials and paused owners add nothing); clubs take their owner's plan; "Needs attention" lists late manual payments, Pro clubs not synced for 7 days and trials ending in 7 days. `src/lib/admin-overview.ts` reads the rows and `/api/admin/overview` serves them (super admin only).
 - Differences from the mockup: the chart shows payments received per month (the app stores payments, not MRR snapshots), the percentage under MRR is replaced by the number of paying owners (there is no earlier MRR to compare with), the search box and the Open, Record and Message actions are left out until the Clubs, Revenue and Support pages exist, and "4 clubs are on an old app version" waits for A10 (app releases). "Free" clubs are website clubs without a live plan; clubs that only exist on a phone are not visible to the server.
 - Not verified: the Overview was not opened in a browser or run against Postgres (needs the dev DB password and a signed-in super admin). Typecheck, 128 tests and `pnpm build` pass.
+- Clubs list (A2) and Club detail (A3) are built on the same basis. `/admin/clubs` lists every website club and extra Pro club with tabs (All, Pro, Trial, Free, At risk), a city filter, 25 per page and a CSV export of the filtered list (`/api/admin/clubs/export`, spreadsheet-formula safe). `/admin/clubs/[id]` shows health, bills per day (this week against last week), last sync and device, plan and renewal, a 14-day bills chart, owner and devices, staff count and recent activity (payments, console changes, device check-ins). Message owner opens WhatsApp with the owner's number; Suspend and Reactivate ask to confirm and write the audit row.
+- Health is a score out of 100 that the screen explains: 60 off for no sync in 7 days or never, 25 off for 2 to 7 days, 15 off for no bills in 7 days after syncing, 30 to 40 off for a late payment. 70 and over is Healthy, 40 to 69 Watch, below 40 At risk. Free clubs work offline and show "Not tracked". The mockup's "down from 82 two weeks ago" is left out because no score history is stored.
+- Left out of A2 and A3 until their data exists: the Area filter and area column (no area is stored until the Map and Areas work), Private notes (needs a notes table), Extend trial (needs an audited write), View as owner (A9 owns the audit-first read-only view), and "sync failed" events (only successful check-ins are stored).
+- The previous Clubs page with Suspend, Delete and Reset password now lives at `/admin/clubs/manage` ("Manage accounts") until those actions are rebuilt. The four admin routes that wrote a hard-coded actor email to the audit log (club update, club delete, reset password, support update) now write the signed-in super admin's address.
+- Verification: typecheck, 140 tests (12 new for these rules) and `pnpm build` pass. The pages have not been opened in a browser or against Postgres.
 
 Phase 0 (plan): done, answers received.
 
@@ -118,8 +123,8 @@ Known limits of Phase 1:
 | 6 | WebDashboard | P33 | built, not verified | c4f50a4 | Postgres test not run, not compared with the mockup |
 | 6 | WebReport | P34 | built, not verified | c4f50a4 | Same |
 | 7 | AdminOverview | A1 | built, not verified | | See Phase 7 notes above |
-| 7 | AdminClubs | A2 | not started | | |
-| 7 | AdminClubDetail | A3 | not started | | |
+| 7 | AdminClubs | A2 | built, not verified | | No Area filter yet; Add club opens the existing onboarding page |
+| 7 | AdminClubDetail | A3 | built, not verified | | No private notes, Extend trial or View as owner yet |
 | 7 | AdminMap | A4 | not started | | |
 | 7 | AdminAreas | A5 | not started | | |
 | 7 | AdminPlans | A6 | not started | | |

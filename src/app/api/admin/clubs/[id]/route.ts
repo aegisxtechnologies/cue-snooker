@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { checkSuperAdmin } from '@/lib/adminAuth';
+import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 
 // PUT: Update club status (suspend, unsuspend, change plan, or details)
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -57,7 +57,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
       await tx.auditLog.create({
         data: {
-          actorEmail: 'abdullah@gmail.com',
+          actorEmail: superAdminEmail() ?? 'super-admin',
           action: suspended !== undefined && currentClub.suspended !== suspended
             ? (suspended ? 'SUSPEND_CLUB' : 'UNSUSPEND_CLUB')
             : 'UPDATE_CLUB',
@@ -137,7 +137,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     // 4. Create an orphaned audit log to record this deletion
     await prisma.auditLog.create({
       data: {
-        actorEmail: 'abdullah@gmail.com',
+        actorEmail: superAdminEmail() ?? 'super-admin',
         action: 'DELETE_CLUB',
         details: `Completely deleted club "${club.name}" in city "${club.city}" and all its users/tables.`
       }

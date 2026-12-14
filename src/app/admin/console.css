@@ -30,3 +30,29 @@
 .admin-grid-wide { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
 .admin-unavailable { padding: 24px 16px; color: var(--owner-muted); }
 @media (max-width: 1000px) { .admin-grid-wide { grid-template-columns: 1fr; } }
+
+/* Clubs list and club detail */
+.admin-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.admin-tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--owner-border); border-radius: 99px; color: var(--owner-muted); background: var(--owner-panel); }
+.admin-tabs a span { font-size: 12px; }
+.admin-tabs a:hover { color: var(--owner-ink); border-color: #636363; }
+.admin-tabs a[aria-current] { color: var(--owner-ink); background: #14391f; border-color: #1f5a31; font-weight: 650; }
+.admin-risk { background: #4a2118; color: #ffb4a3; }
+.owner-muted { color: var(--owner-muted); }
+.admin-red { color: #f0846c; }
+.admin-clubs { min-width: 860px; }
+.admin-club-link { display: inline-flex; align-items: center; gap: 12px; font-weight: 600; }
+.admin-club-link:hover { text-decoration: underline; }
+.admin-back { display: inline-flex; align-items: center; gap: 4px; width: fit-content; min-height: 32px; color: var(--owner-muted); }
+.admin-back:hover { color: var(--owner-ink); }
+.admin-club-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.admin-club-title h1 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.admin-club-title h1 .owner-status { font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.admin-avatar-large { width: 52px; height: 52px; font-size: 16px; }
+.admin-club-actions { justify-content: flex-end; }
+.admin-error { color: #f0846c; margin: 0; }
+.admin-facts { display: grid; padding: 0 16px 8px; }
+.admin-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--owner-border); }
+.admin-facts > div:last-child { border-bottom: 0; }
+.admin-facts dt { color: var(--owner-muted); }
+.admin-facts dd { text-align: right; overflow-wrap: anywhere; }

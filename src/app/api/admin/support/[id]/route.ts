@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { checkSuperAdmin } from '@/lib/adminAuth';
+import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 
 // PUT: Update support ticket status and administrative comments
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -41,7 +41,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       // Write system audit log
       await tx.auditLog.create({
         data: {
-          actorEmail: 'abdullah@gmail.com',
+          actorEmail: superAdminEmail() ?? 'super-admin',
           action: 'UPDATE_TICKET',
           targetClubId: ticket.clubId,
           details: `Updated support ticket "${ticket.subject}" status to "${status}". Notes: ${notes || 'None'}`
