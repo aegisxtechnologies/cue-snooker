@@ -50,7 +50,7 @@ function SaveBar({ label, busy, disabled, error, onSave }: { label: string; busy
 
 export function Field({ label, value, onChange, hint, readOnly, maxLength, autoComplete, type, placeholder, inputMode }: {
   label: string; value: string; onChange?: (v: string) => void; hint?: string; readOnly?: boolean; maxLength?: number;
-  autoComplete?: string; type?: string; placeholder?: string; inputMode?: 'numeric' | 'text' | 'email';
+  autoComplete?: string; type?: string; placeholder?: string; inputMode?: 'numeric' | 'text' | 'email' | 'tel';
 }) {
   return <label className="cc-field">{label}
     <span className={'cc-field-box' + (readOnly ? ' ro' : '')}>

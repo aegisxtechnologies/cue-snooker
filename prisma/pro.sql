@@ -69,6 +69,75 @@ BEGIN
   END IF;
 END $$;
 
+-- Additional club projections and owner credentials are scoped by club.
+DO $$
+BEGIN
+  IF to_regclass('public."DeviceSyncClub"') IS NOT NULL THEN
+    ALTER TABLE "DeviceSyncClub" ADD COLUMN IF NOT EXISTS "proClubId" TEXT REFERENCES "ProClub"("id") ON DELETE RESTRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncClub_proClubId_key" ON "DeviceSyncClub"("proClubId");
+  END IF;
+  IF to_regclass('public."DeviceSyncStaff"') IS NOT NULL THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncStaff_clubId_supabaseId_key" ON "DeviceSyncStaff"("clubId", "supabaseId");
+    CREATE INDEX IF NOT EXISTS "DeviceSyncStaff_supabaseId_idx" ON "DeviceSyncStaff"("supabaseId");
+    ALTER TABLE "DeviceSyncStaff" DROP CONSTRAINT IF EXISTS "DeviceSyncStaff_supabaseId_key";
+    DROP INDEX IF EXISTS "DeviceSyncStaff_supabaseId_key";
+  END IF;
+END $$;
+
+-- Shared-phone PIN controls and shifts for owner-registered clubs.
+DO $$
+BEGIN
+  IF to_regclass('public."DeviceSyncStaff"') IS NOT NULL THEN
+    ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "phone" TEXT NOT NULL DEFAULT '';
+    ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "teamGroupId" TEXT;
+    CREATE INDEX IF NOT EXISTS "DeviceSyncStaff_teamGroupId_idx" ON "DeviceSyncStaff"("teamGroupId");
+    ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "pinHash" TEXT;
+    ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "pinFailures" INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "pinLockedUntil" TIMESTAMP(3);
+    ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "pinLockLevel" INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE "DeviceSyncDevice" ADD COLUMN IF NOT EXISTS "pinFailures" INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE "DeviceSyncDevice" ADD COLUMN IF NOT EXISTS "pinLockedUntil" TIMESTAMP(3);
+    ALTER TABLE "DeviceSyncDevice" ADD COLUMN IF NOT EXISTS "pinLockLevel" INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE IF NOT EXISTS "DeviceSyncShift" (
+      "id" TEXT PRIMARY KEY, "clubId" TEXT NOT NULL REFERENCES "DeviceSyncClub"("id"),
+      "staffId" TEXT NOT NULL REFERENCES "DeviceSyncStaff"("id"),
+      "deviceId" TEXT NOT NULL REFERENCES "DeviceSyncDevice"("id"),
+      "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "endedAt" TIMESTAMP(3), "cashHandedOver" INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS "DeviceSyncShift_clubId_startedAt_idx" ON "DeviceSyncShift"("clubId","startedAt");
+    CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncShift_one_open_per_device_staff" ON "DeviceSyncShift"("clubId","staffId","deviceId") WHERE "endedAt" IS NULL;
+    ALTER TABLE "DeviceSyncShift" ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE "DeviceSyncShift" FORCE ROW LEVEL SECURITY;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON "DeviceSyncShift" FROM anon; END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON "DeviceSyncShift" FROM authenticated; END IF;
+  END IF;
+END $$;
+
+-- Cloud snapshots and summary settings belong to the device-sync club, including additional clubs.
+DO $$ BEGIN
+IF to_regclass('public."DeviceSyncClub"') IS NOT NULL THEN
+CREATE TABLE IF NOT EXISTS "ProCloudBackup" (
+  "id" TEXT PRIMARY KEY, "clubId" TEXT NOT NULL REFERENCES "DeviceSyncClub"("id") ON DELETE CASCADE,
+  "kind" TEXT NOT NULL CHECK ("kind" IN ('auto','manual','pre_restore')), "dayKey" TEXT,
+  "revision" INTEGER NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "sizeBytes" INTEGER NOT NULL, "billCount" INTEGER NOT NULL, "dayCount" INTEGER NOT NULL,
+  "checksum" TEXT NOT NULL, "payload" BYTEA NOT NULL, UNIQUE ("clubId","dayKey")
+);
+CREATE INDEX IF NOT EXISTS "ProCloudBackup_clubId_kind_createdAt_idx" ON "ProCloudBackup"("clubId","kind","createdAt");
+CREATE TABLE IF NOT EXISTS "ProSummarySetting" (
+  "clubId" TEXT PRIMARY KEY REFERENCES "DeviceSyncClub"("id") ON DELETE CASCADE,
+  "enabled" BOOLEAN NOT NULL DEFAULT false, "revision" INTEGER NOT NULL DEFAULT 0,
+  "config" JSONB NOT NULL, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS "ProSummaryDelivery" (
+  "id" TEXT PRIMARY KEY, "clubId" TEXT NOT NULL REFERENCES "DeviceSyncClub"("id") ON DELETE CASCADE,
+  "dayKey" TEXT, "recipientKey" TEXT NOT NULL, "status" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE ("clubId","dayKey","recipientKey")
+);
+CREATE INDEX IF NOT EXISTS "ProSummaryDelivery_clubId_createdAt_idx" ON "ProSummaryDelivery"("clubId","createdAt");
+END IF;
+END $$;
+
 -- Placeholder prices and limits. The owner console edits these rows; nothing else hard-codes them.
 INSERT INTO "ProPlan" ("key","name","priceRs","period","maxClubs","maxDevices","maxStaff","trialDays") VALUES
  ('free','Free',0,'none',1,1,0,0),
@@ -81,7 +150,8 @@ ON CONFLICT ("key") DO NOTHING;
 DO $$
 DECLARE target text;
 BEGIN
-  FOREACH target IN ARRAY ARRAY['ProPlan','ProSubscription','ProPayment','ProClub','PlatformSwitch','PaymentMethodSetting','ProPaymentCode'] LOOP
+  FOREACH target IN ARRAY ARRAY['ProPlan','ProSubscription','ProPayment','ProClub','PlatformSwitch','PaymentMethodSetting','ProPaymentCode','ProCloudBackup','ProSummarySetting','ProSummaryDelivery'] LOOP
+    IF to_regclass(format('public.%I', target)) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', target);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', target);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN EXECUTE format('REVOKE ALL ON public.%I FROM anon', target); END IF;

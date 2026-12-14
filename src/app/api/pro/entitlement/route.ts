@@ -8,5 +8,5 @@ export const runtime = 'nodejs';
 // the server re-checks on every Pro action regardless.
 export const OPTIONS = proOptions;
 export async function GET(request: Request) {
-  try { return proJson({ entitlement: await currentEntitlement(proDeps(), await ownerIdForDevice(request)) }); } catch (error) { return proError(error); }
+  try { return proJson({ entitlement: await currentEntitlement(proDeps(), await ownerIdForDevice(request), false) }); } catch (error) { return proError(error); }
 }

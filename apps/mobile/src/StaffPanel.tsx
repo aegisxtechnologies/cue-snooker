@@ -1,21 +1,23 @@
 import AccountSecurity from './AccountSecurity';
 import SignUpPanel from './SignUpPanel';
 import OwnerSignIn from './OwnerSignIn';
+import StaffPinSignIn from './StaffPinSignIn';
 import { useEffect,useState,type FormEvent } from 'react';
 import type { DurableClubRepository } from './durable-club';
 import { mayManageStaff,type StaffRole } from '../../../src/core/staff-access';
 type Member={id:string;username:string;name:string;role:string;disabled:boolean};
-export default function StaffPanel({repository,manage=false}:{repository:DurableClubRepository;manage?:boolean}){
+export default function StaffPanel({repository,manage=false,onShift}:{repository:DurableClubRepository;manage?:boolean;onShift?:()=>void}){
  const status=repository.status(),user=status.currentStaff;
  const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[failed,setFailed]=useState(false);
  const [members,setMembers]=useState<Member[]>([]),[loaded,setLoaded]=useState(false),[selected,setSelected]=useState('');
  const [name,setName]=useState(''),[newUsername,setNewUsername]=useState(''),[newPassword,setNewPassword]=useState(''),[role,setRole]=useState<StaffRole>('staff'),[disabled,setDisabled]=useState(false);
- const [signingUp,setSigningUp]=useState(false),[ownerMode,setOwnerMode]=useState(false);
+ const [signingUp,setSigningUp]=useState(false),[ownerMode,setOwnerMode]=useState(false),[pinMode,setPinMode]=useState(false);
  useEffect(()=>{setMembers([]);setLoaded(false);setSelected('');setMessage('');},[user?.id]);
  const newClub=<p className="signup-switch">New club? <button type="button" className="link-button" onClick={()=>setSigningUp(true)}>Create an account</button></p>;
  if(!user&&signingUp)return <SignUpPanel onBack={()=>{setSigningUp(false);setOwnerMode(true);}}/>;
  const toOwner=<p className="signup-switch">Club owner? <button type="button" className="link-button" onClick={()=>setOwnerMode(true)}>Sign in with email</button></p>;
  const toStaff=status.paired&&status.staffRequired?<p className="signup-switch">Staff member? <button type="button" className="link-button" onClick={()=>setOwnerMode(false)}>Sign in with username</button></p>:<p className="signup-switch"><button type="button" className="link-button" onClick={()=>setOwnerMode(false)}>Not now</button></p>;
+ if(!user&&pinMode)return <StaffPinSignIn repository={repository} onBack={()=>setPinMode(false)}/>;
  if(!user&&ownerMode)return <OwnerSignIn repository={repository} footer={<>{toStaff}{newClub}</>}/>;
  const act=async(fn:()=>Promise<unknown>,done='')=>{setBusy(true);setMessage('');setFailed(false);try{await fn();setMessage(done);}catch(error){setFailed(true);setMessage(error instanceof Error?error.message:'Request failed. Try again.');}finally{setBusy(false);setPassword('');setNewPassword('');}};
  const load=async()=>{setMembers(await repository.listStaff());setLoaded(true);};
@@ -33,11 +35,13 @@ export default function StaffPanel({repository,manage=false}:{repository:Durable
   {!status.paired&&<p>Pair this device with your club before signing in.</p>}
   {status.pending>0&&<p>{status.pending} saved changes are waiting. Signing in won’t remove them.</p>}
   {message&&<p role="alert" className="text-redDark">{message}</p>}
+  {status.paired&&<button className="staff-primary" onClick={()=>setPinMode(true)}>Use staff PIN</button>}
   {toOwner}
   {newClub}
  </section>;
  return <section className="staff-panel" aria-label="Staff access">
   <div className="staff-session"><div><strong>{user.name}</strong><span className="demo-tag">{user.role}</span><p>Session until {new Date(status.staffExpiresAt!).toLocaleString()}</p></div><button disabled={busy} onClick={()=>void act(()=>repository.signOut())}>Sign out</button></div>
+  {onShift&&<button className="staff-primary" onClick={onShift}>My shift</button>}
   <AccountSecurity key={user.id+'-'+(manage?selected:'')} repository={repository} manage={manage&&user.role==='owner'} staffId={manage?selected:undefined} members={members}/>
   {message&&<p role={failed?'alert':'status'} className={failed?'text-redDark':'text-greenDark'}>{message}</p>}
   {user.role==='owner'&&status.legacyPending>0&&<details className="staff-review">

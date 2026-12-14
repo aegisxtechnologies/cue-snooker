@@ -14,18 +14,22 @@ import { readClubs, visibleClubs } from './club-registry';
 import ProSettings from './ProSettings';
 import ProUpgrade from './ProUpgrade';
 import ProWelcome from './ProWelcome';
+import ShiftReport from './ShiftReport';
+import Team from './Team';
+import Backup from './Backup';
+import AutoSummary from './AutoSummary';
 
 // How to pay (P37) exists only in builds made with VITE_PAYMENT_UI="manual". Otherwise this is null at compile time and
 // the screen, its payment accounts and its wording are not part of the app at all.
 const HowToPay = PAYMENT_MANUAL ? lazy(() => import('./HowToPay')) : null;
 
 interface Props {
-  account: LocalAccount;
+  account?: LocalAccount;
   repository?: DurableClubRepository;
   /** The path after /settings, for example ['pro', 'billing']. Empty is the Pro settings hub. */
   sub: string[];
   /** What to draw: the Settings area (default), the "Switch club" sheet over the board, or the all-clubs overview. */
-  mode?: 'settings' | 'switcher' | 'overview';
+  mode?: 'settings' | 'switcher' | 'overview' | 'shift';
   /** The club that is open: its saved data and the database it lives in. */
   data: ClubSnapshot; openDb: string; now: number;
   onNavigate: (path: string) => void;
@@ -35,20 +39,37 @@ interface Props {
   onClose?: () => void;
 }
 
-export default function ProRoutes({ repository, account, sub, mode = 'settings', data, openDb, now, onNavigate, onToast, onEntitlement, onClose }: Props) {
+export default function ProRoutes(props: Props) {
+  if (props.mode === 'shift' && props.repository) {
+    const owner = props.repository.status().currentStaff?.role === 'owner';
+    return <ShiftReport repository={props.repository} onBack={() => props.onNavigate(owner ? '/settings/pro/staff' : '/tables')} onToast={props.onToast}/>;
+  }
+  return props.account ? <OwnerRoutes {...props} account={props.account}/> : null;
+}
+
+function OwnerRoutes({ repository, account, sub, mode = 'settings', data, openDb, now, onNavigate, onToast, onEntitlement, onClose }: Props & { account: LocalAccount }) {
   const [, bump] = useState(0);
   const cache = readProCache(account.userId);
   const entitlement = cache?.entitlement;
   const active = cacheIsPro(cache, Date.now());
   const changed = (_: Entitlement) => { bump(n => n + 1); onEntitlement(); };
   const [, area, detail, item] = sub;
-  const cloud = !!repository && openDb === DEFAULT_CLUB_DB;
+  const current = openDb === DEFAULT_CLUB_DB ? undefined : readClubs(account.userId).find(club => club.dbName === openDb && !club.archivedAt);
+  const cloud = !!repository && (openDb === DEFAULT_CLUB_DB || !!current);
+  if (mode === 'shift') return null;
   if (active && entitlement && (mode !== 'settings' || sub[0] === 'clubs')) {
     return <ClubRoutes area={{ account, data, openDb, now, limit: entitlement.limits.clubs }} mode={mode === 'settings' ? 'settings' : mode} area2={area} onNavigate={onNavigate} onToast={onToast} onClose={onClose}/>;
   }
   if (mode !== 'settings') return null;
+  if (active && sub[0] === 'pro' && area === 'staff' && repository) {
+    return <Team repository={repository} clubName={account.clubName} area={detail} onNavigate={onNavigate} onToast={onToast}/>;
+  }
+  if (active && sub[0] === 'pro' && repository) {
+    if (area === 'backups') return <Backup repository={repository} restore={detail === 'restore'} onNavigate={onNavigate} onToast={onToast}/>;
+    if (area === 'summary') return <AutoSummary repository={repository} preview={detail === 'preview'} onNavigate={onNavigate} onToast={onToast}/>;
+  }
   if (sub[0] === 'pro' && area === 'sync' && cloud) {
-    return <Devices repository={repository!} account={account} entitlement={entitlement} area={detail} item={item} now={now} onNavigate={onNavigate} onEntitlement={changed} onToast={onToast}/>;
+    return <Devices repository={repository!} account={account} club={current} entitlement={entitlement} area={detail} item={item} now={now} onNavigate={onNavigate} onEntitlement={changed} onToast={onToast}/>;
   }
   if (sub[0] !== 'pro') {
     if (!active || !entitlement) return null;
@@ -60,7 +81,7 @@ export default function ProRoutes({ repository, account, sub, mode = 'settings',
   if (!entitlement || (!active && !lapsedManual)) {
     return <ProUpgrade account={account} paused={entitlement?.state === 'paused'} keptClubId={entitlement?.activeClubId} onNavigate={onNavigate} onEntitlement={changed}/>;
   }
-  if (area === 'welcome' && active) return <ProWelcome clubName={account.clubName} onDone={() => onNavigate('/settings')} onDevices={cloud ? () => onNavigate('/settings/pro/sync') : undefined}/>;
+  if (area === 'welcome' && active) return <ProWelcome clubName={account.clubName} onDone={() => onNavigate('/settings')} onStaff={repository ? () => onNavigate('/settings/pro/staff') : undefined} onSummary={repository ? () => onNavigate('/settings/pro/summary') : undefined} onDevices={cloud ? () => onNavigate('/settings/pro/sync') : undefined}/>;
   if (area === 'how-to-pay' && HowToPay) {
     return <Suspense fallback={null}><HowToPay account={account} entitlement={entitlement} onBack={() => onNavigate('/settings/pro/billing')} onEntitlement={changed} onToast={onToast}/></Suspense>;
   }

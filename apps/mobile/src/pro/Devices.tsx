@@ -6,8 +6,11 @@ import type { ProDeviceDto } from '../../../../src/core/pro-devices';
 import { DEFAULT_SERVER_URL, signUpConfigured } from '../club-signup';
 import type { DurableClubRepository, LocalAccount } from '../durable-club';
 import { Chevron, Field, TopBar } from '../Settings';
-import { writeProCache } from '../pro-gate';
-import { fetchDevices, renameDevice, restorePro, revokeDevice, type ProAuth } from './pro-api';
+import { setActiveClub, writeProCache } from '../pro-gate';
+import { addClub, dbNameFor, ensureFirstClub, readClubs, type RegistryClub } from './club-registry';
+import { createClubDb } from './club-db';
+import type { ProClubDto } from '../../../../src/core/pro-clubs';
+import { fetchCloudClubs, fetchDevices, registerClub, renameDevice, restorePro, revokeDevice, type ProAuth } from './pro-api';
 import { longDate, messageOf, PasswordSheet, planLabel } from './ProUi';
 import Conflicts from './Conflicts';
 
@@ -15,15 +18,17 @@ const SYNC = '/settings/pro/sync';
 const INSTALL_URL = (import.meta.env.VITE_ANDROID_INSTALL_URL as string | undefined)?.trim();
 
 type Props = {
-  repository: DurableClubRepository; account: LocalAccount; entitlement?: Entitlement;
+  repository: DurableClubRepository; account: LocalAccount; entitlement?: Entitlement; club?: RegistryClub;
   area?: string; item?: string; now: number; onNavigate: (path: string) => void;
   onEntitlement: (value: Entitlement) => void; onToast: (message: string) => void;
 };
 
-export default function Devices({ repository, account, entitlement, area, item, now, onNavigate, onEntitlement, onToast }: Props) {
+export default function Devices({ repository, account, entitlement, club, area, item, now, onNavigate, onEntitlement, onToast }: Props) {
   const status = repository.status();
   const [devices, setDevices] = useState<ProDeviceDto[] | null>(null);
-  const [ask, setAsk] = useState<'link' | 'list' | 'rename' | 'revoke' | null>(null);
+  const [ask, setAsk] = useState<'link' | 'list' | 'rename' | 'revoke' | 'clubs' | null>(null);
+  const [cloudClubs, setCloudClubs] = useState<ProClubDto[]>([]);
+  const [clubsLoaded, setClubsLoaded] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -48,8 +53,9 @@ export default function Devices({ repository, account, entitlement, area, item, 
     }
     // Keep the local outbox when this is the first device. Joining a club with
     // cloud history follows the repository's existing archive-and-adopt flow.
+    if (club) await registerClub(auth, club);
     const upload = !!status.pending;
-    const linking = repository.upgradeToCloud(DEFAULT_SERVER_URL, auth.token, { deviceName: name.trim() });
+    const linking = repository.upgradeToCloud(DEFAULT_SERVER_URL, auth.token, { deviceName: name.trim(), proClubId: club?.id });
     setAsk(null);
     setBusy(true);
     onEntitlement(current);
@@ -60,13 +66,38 @@ export default function Devices({ repository, account, entitlement, area, item, 
     if (!upload && repository.status().paired && !repository.status().error && location.hash === '#' + SYNC + '/upload') go(SYNC);
   };
 
+  const openCloudClub = (selected: ProClubDto) => void run(async () => {
+    if (!entitlement?.pro) throw new Error('Check your plan again before opening another club.');
+    const existing = readClubs(account.userId).find(row => row.id === selected.id);
+    if (existing?.archivedAt) throw new Error('Restore this club in My clubs before opening it.');
+    if (existing && existing.id === club?.id) return;
+    if (!existing) {
+      ensureFirstClub(account.userId, { name: account.clubName, city: account.city, address: account.address ?? '' }, now);
+      const local = readClubs(account.userId).filter(row => !row.archivedAt);
+      if (local.length >= entitlement.limits.clubs) throw new Error('Archive a club before adding this one to the phone.');
+      await createClubDb(dbNameFor(selected.id), { account: { ...account, clubName: selected.name, city: selected.city, address: selected.address } });
+      addClub(account.userId, selected, entitlement.limits.clubs, now);
+    }
+    setActiveClub(account.userId, existing?.dbName ?? dbNameFor(selected.id));
+    location.hash = SYNC;
+    location.reload();
+  });
+
   if (area === 'conflicts') return <Conflicts repository={repository} selected={item} onNavigate={go} onToast={onToast}/>;
 
   const sheet = ask && <PasswordSheet email={account.email} ownerId={account.userId} title="Confirm it’s you"
-    body="Enter the password for your CueCloud account." cta={{ link: 'Connect this phone', list: 'Load devices', rename: 'Save name', revoke: 'Sign out device' }[ask]}
+    body="Enter the password for your CueCloud account." cta={{ link: 'Connect this phone', list: 'Load devices', rename: 'Save name', revoke: 'Sign out device', clubs: 'Load clubs' }[ask]}
     danger={ask === 'revoke'} onClose={() => setAsk(null)} onDone={async auth => {
       if (ask === 'link') { await link(auth); return; }
-      if (ask === 'list') setDevices((await fetchDevices(auth)).devices);
+      if (ask === 'list') setDevices((await fetchDevices(auth)).devices.filter(row => row.clubId === status.clubId));
+      if (ask === 'clubs') {
+        const current = await restorePro(auth);
+        if (!current.pro) throw new Error('An active Pro plan is required to load cloud clubs.');
+        setCloudClubs(await fetchCloudClubs(auth));
+        setClubsLoaded(true);
+        writeProCache(account.userId, current);
+        onEntitlement(current);
+      }
       if (ask === 'rename' && device) {
         const updated = await renameDevice(auth, device.id, name);
         if (device.id === status.deviceId) await repository.nameThisDevice(updated.name);
@@ -89,7 +120,7 @@ export default function Devices({ repository, account, entitlement, area, item, 
     <ol className="set-list pro-sync-steps">
       <li className="set-row static"><span className="cs-ava">1</span><span className="set-row-t"><span>Install CueCloud</span><small>Open the app on the other device</small></span></li>
       <li className="set-row static"><span className="cs-ava">2</span><span className="set-row-t"><span>Sign in as the owner</span><small>Use the same email and password</small></span></li>
-      <li className="set-row static"><span className="cs-ava">3</span><span className="set-row-t"><span>Connect under Settings</span><small>Open Devices and sync and name the device</small></span></li>
+      <li className="set-row static"><span className="cs-ava">3</span><span className="set-row-t"><span>Connect under Settings</span><small>{club ? 'Find this club under Devices and sync, then connect the phone' : 'Open Devices and sync and name the device'}</small></span></li>
     </ol>
     <div className="bill-card pro-sync-card">
       <div><b>Sign in with</b><p className="pg-meta break-all">{account.email}</p></div>
@@ -174,6 +205,11 @@ export default function Devices({ repository, account, entitlement, area, item, 
       </div>
       <button className="cc-outline" onClick={() => go(SYNC + '/add')}>Add another phone</button>
     </>}
+    {canConnect && <button className="cc-outline" disabled={busy} onClick={() => setAsk('clubs')}>Find other cloud clubs</button>}
+    {clubsLoaded && <div className="set-list">
+      {cloudClubs.filter(row => row.id !== club?.id).map(row => <button className="set-row" key={row.id} disabled={busy} onClick={() => openCloudClub(row)}><span className="set-row-t"><span>{row.name}</span>{row.city && <small>{row.city}</small>}</span><Chevron/></button>)}
+      {!cloudClubs.some(row => row.id !== club?.id) && <p className="pro-sync-card pg-meta">No other cloud clubs are connected.</p>}
+    </div>}
     {!!status.conflicts && status.currentStaff?.role === 'owner' && <button className="cc-outline" onClick={() => go(SYNC + '/conflicts')}>Saved club archives</button>}
     {error && <p role="alert" className="cc-error">{error}</p>}
     {sheet}

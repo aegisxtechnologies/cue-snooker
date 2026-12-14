@@ -3,6 +3,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { digest } from '@/lib/device-sync';
 import { AccessError,accessResponse,deviceFor,staffFor,publicStaff,publicGrant,username,displayName,hashPassword,verifyPassword,staffHeaders } from '@/lib/staff-auth';
+import { cloudStaffAccess, handleProStaff, isProStaffAction } from '@/lib/pro-staff';
 import { isStaffRole } from '@/core/staff-access';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -20,10 +21,14 @@ export async function POST(request:Request){
   const text=await request.text();if(text.length>65536)throw new AccessError(413,'TOO_LARGE','Request is too large.');
   const body=JSON.parse(text),device=await deviceFor(request,body.deviceId);
   const result=await prisma.$transaction(async tx=>{
+   // A team creation can lock several clubs. Serialize those writes before taking any club row lock.
+   if(body.action==='team-create')await tx.$executeRaw`SELECT pg_advisory_xact_lock(1926231081)`;
    await tx.$queryRaw`SELECT id FROM "DeviceSyncClub" WHERE id=${device.clubId} FOR UPDATE`;
    const currentDevice=await tx.deviceSyncDevice.findUniqueOrThrow({where:{id:device.id}});
-   if(currentDevice.revoked)throw new AccessError(401,'DEVICE_REQUIRED','Device access was revoked.');
+   if(currentDevice.revoked||currentDevice.clubId!==device.clubId||currentDevice.tokenHash!==device.tokenHash)throw new AccessError(401,'DEVICE_REQUIRED','Device access was revoked.');
+   if(isProStaffAction(body.action))return handleProStaff(tx,currentDevice,request,body);
    if(body.action==='login'){
+    await cloudStaffAccess(tx,device.clubId);
     if(currentDevice.loginLockedUntil&&currentDevice.loginLockedUntil.getTime()>Date.now())return {status:429,data:{code:'LOGIN_LIMIT',error:'Too many attempts. Wait one minute and try again.'}};
     const login=username(body.username),user=await tx.deviceSyncStaff.findUnique({where:{clubId_username:{clubId:device.clubId,username:login}}});
     const valid=await verifyPassword(body.password,user?.passwordHash);
@@ -85,6 +90,10 @@ export async function POST(request:Request){
     if(body.beforeId&&!await tx.deviceSyncAccessAudit.findFirst({where:{id:String(body.beforeId),clubId:device.clubId}}))throw new AccessError(404,'NOT_FOUND','Audit cursor was not found.');
     const audit=await tx.deviceSyncAccessAudit.findMany({where:{clubId:device.clubId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:51,...(body.beforeId?{cursor:{id:String(body.beforeId)},skip:1}:{})});
     return {status:200,data:{audit:audit.slice(0,50),hasMore:audit.length>50}};
+   }
+   if(body.action==='create'||body.action==='update'){
+    const club=await tx.deviceSyncClub.findUniqueOrThrow({where:{id:device.clubId},select:{websiteClubId:true,proClubId:true}});
+    if(club.websiteClubId||club.proClubId)throw new AccessError(403,'USE_PRO_STAFF','Open Staff and roles to manage this club’s team.');
    }
    if(body.action==='create'){
     if(!isStaffRole(body.role))throw new AccessError(400,'INVALID_ROLE','Choose Owner, Manager or Staff.');

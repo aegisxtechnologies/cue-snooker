@@ -19,7 +19,7 @@ import SyncPanel from './SyncPanel';
 import StaffPanel from './StaffPanel';
 import FreeWelcome from './FreeWelcome';
 import { starterKey } from './starter-tables';
-import { activeDbName, clearActiveClub, DEFAULT_CLUB_DB, DEV_TOOLS, proActiveFor, readProCache } from './pro-gate';
+import { activeDbName, clearActiveClub, DEFAULT_CLUB_DB, DEV_TOOLS, proActiveFor, readProCache, retainedDbName, setActiveClub } from './pro-gate';
 import { DEFAULT_SERVER_URL, signUpConfigured } from './club-signup';
 import { shareReport } from './share-report';
 import { mayConfigureClub,mayViewReports } from '../../../src/core/staff-access';
@@ -107,7 +107,7 @@ function App() {
   useEffect(()=>{setStartId(null);setLogId(null);setRunId(null);setError('');setStopId(null);},[access?.currentStaff?.id,locked]);
   const board = screenPath === '/tables' && !locked;
   // The standalone owner and the cloud owner use the same Settings screens.
-  const ownerPhone = !!access?.account && (!access.paired || access.currentStaff?.role === 'owner');
+  const ownerPhone = !!access?.account && (!access.paired || access.localOnly || access.currentStaff?.role === 'owner');
   const settingsNew = screenPath === '/settings' && ownerPhone;
   const ported = (board || screenPath === '/log' || screenPath === '/reports' || settingsNew) && !locked;
   // One shared tick keeps the live summary honest while the board is open; cards keep their own timers.
@@ -126,10 +126,19 @@ function App() {
   // Cached on this phone, fail-closed (Free) and re-read once a minute so the offline grace can lapse. No network.
   const proActive = proActiveFor(account?.userId, Date.now());
   const cachedPlan = readProCache(account?.userId)?.entitlement;
+  const pausedOwnerId = access?.cloudPaused && !access.localOnly && cachedPlan?.state === 'paused' ? account?.userId : undefined;
+  useEffect(() => {
+    if (!pausedOwnerId) return;
+    const kept = retainedDbName(pausedOwnerId);
+    if (kept === openDb) return;
+    setActiveClub(pausedOwnerId, kept);
+    location.hash = '/tables';
+    location.reload();
+  }, [pausedOwnerId]);
   const hadPro = cachedPlan?.state === 'paused' || !!cachedPlan?.pro;
   const showBilling = !proActive && hadPro;
   const recoveryBilling = locked && !!account && hadPro && screenPath === '/settings' && sub[0] === 'pro' && ['billing', 'how-to-pay', 'cancel'].includes(sub[1]);
-  const syncChip = !access?.paired ? 'On this phone' : access.conflict ? 'Needs review' : access.pending ? `${access.pending} waiting` : access.connected && !access.error ? 'Synced' : 'Offline';
+  const syncChip = !access?.paired || access.localOnly ? 'On this phone' : access.conflict ? 'Needs review' : access.pending ? `${access.pending} waiting` : access.connected && !access.error ? 'Synced' : 'Offline';
   // Nothing played yet on a signed-in Free phone: the board shows the three-step intro.
   const firstRun = free && !!account && !data.logs.length && !data.sessions.length;
   const starterAdded = !!account && (() => { try { return localStorage.getItem(starterKey(account.userId)) === '1'; } catch { return false; } })();
@@ -138,6 +147,9 @@ function App() {
     try { await repository.stop(sessionId); setStopId(null); await refresh(); announce(`${stopTable?.name ?? 'Table'} is free again`); }
     catch (cause) { setStopId(null); setError(String(cause)); }
   };
+  if (path === '/shift' && durable && access?.currentStaff && access.paired && !access.cloudPaused) return <div className="club-app"><main className="club-content on-board">
+    <Suspense fallback={null}><ProRoutes mode="shift" repository={durable} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>
+  </main>{toast && <Toast message={toast}/>}</div>;
   if (free && !account) return <FreeWelcome repository={durable!}/>;
   // The approved Live tables mockup has no brand bar. Paired (non-Free) devices keep it for the staff avatar.
   const hideHeader = ported && (free || ownerPhone);
@@ -154,8 +166,9 @@ function App() {
       {!ported && <div className="screen-title"><h1>{title}</h1><time>{new Date(now).toLocaleDateString('en-PK', { day: 'numeric', month: 'short' })}</time></div>}
       {!free&&!ownerPhone&&!locked&&!access?.staffRequired&&<details className="demo-notice"><summary>{durable ? 'Saved on this device' : 'Browser preview'}</summary><p>{durable ? 'Local SQLite storage · Data survives closing the app. Cloud sharing requires device registration and pairing. Only designated devices can manage tables offline. Staff access is a development feature; billing is not implemented.' : 'Browser preview · temporary demo data resets on reload.'}</p></details>}
       {durable && !free && !ownerPhone && <SyncPanel repository={durable}/ >}
-      {durable && !free && !ownerPhone && <StaffPanel repository={durable} manage={!locked&&screenPath==='/settings'}/>}
+      {durable && !free && !ownerPhone && <StaffPanel repository={durable} manage={!locked&&screenPath==='/settings'} onShift={access?.paired && !access.cloudPaused ? () => navigate('/shift') : undefined}/>}
       {locked && account && hadPro && <button className="cc-outline" onClick={() => navigate('/settings/pro/billing')}>Plan and billing</button>}
+      {access?.localOnly && board && <p className="pg-meta mb-3" role="status">Pro is paused. Changes are saved on this phone.</p>}
       {!locked&&error && <p role="alert" className="text-redDark mb-3">{error}</p>}
       {locked?null:screenPath === '/dashboard' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} pending={access?.pending} onShare={shareReport} clubName={clubLabel}/> :
        screenPath === '/log' ? (sub[0] === 'bill' && sub[1]
@@ -166,13 +179,13 @@ function App() {
          ? (sub[0] === 'pro' || (proActive && (!sub.length || sub[0] === 'clubs')))
            ? <Suspense fallback={null}><ProRoutes repository={durable!} account={account} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>
            : <SettingsScreens data={data} account={account} repository={repository} sub={sub} onNavigate={navigate} onRefresh={refresh} onToast={announce} proActive={proActive} onOpenPro={DEV_TOOLS && !proActive ? () => navigate('/settings/pro') : undefined}
-             onOpenCloud={openDb === DEFAULT_CLUB_DB && !!DEFAULT_SERVER_URL && signUpConfigured() ? () => navigate('/settings/pro/sync') : undefined}
+             onOpenCloud={!access?.localOnly && !!DEFAULT_SERVER_URL && signUpConfigured() ? () => navigate('/settings/pro/sync') : undefined}
              onOpenBilling={showBilling ? () => navigate('/settings/pro/billing') : undefined}
              onSaveProfile={async profile => { await durable!.updateProfile(profile); await refresh(); }} onSignOut={async () => { if (access?.paired) await durable!.signOut(); else await durable!.clearAccount(); clearActiveClub(); }}/>
          : <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/>) :
        board && sub[0] === 'clubs' && proActive && account
          ? <Suspense fallback={null}><ProRoutes mode="overview" account={account} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense> :
-       <TableBoard tables={tables} durations={data.durations} now={now} offlineNote={!access?.paired} canConfigure={mayConfigureClub(role)}
+       <TableBoard tables={tables} durations={data.durations} now={now} offlineNote={!access?.paired || access.localOnly} canConfigure={mayConfigureClub(role)}
          clubSwitch={ownerPhone && proActive && account ? { label: [account.clubName, account.city].filter(Boolean).join(' · '), chip: syncChip, onOpen: () => setSwitcherOpen(true) } : undefined}
          dateLabel={new Date(now).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} clubLabel={clubLabel}
          runningCount={running.length} gamesToday={todayGames} salesToday={todaySales}

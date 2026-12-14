@@ -4,9 +4,21 @@ Legend: not started, in progress, built, verified. Updated at the end of every p
 
 Phase 3 (devices and sync) is in progress. The Android Settings flow now connects the primary club, reports upload progress and waiting changes, loads and manages signed-in devices, and opens a comparison before applying conflict choices. The server checks the plan on cloud sync and returns the current entitlement. The device keeps its local history and outbox.
 
-Cloud setup currently uses the server’s primary club link. Additional clubs in the phone registry still work locally. Device management asks for the owner’s password and keeps the device list in memory. The install share button needs a configured HTTPS URL in `VITE_ANDROID_INSTALL_URL`. Paused accounts can reopen Billing even after their staff session expires. Local operation after session expiry still needs a separate retained-device flow.
+Each linked club has its own cloud projection and device registrations. In Devices and sync, an owner can find their other cloud clubs, open each one in its own local database and connect the phone for that club. Device management asks for the owner’s password and displays registrations for the open club. The install share button uses `VITE_ANDROID_INSTALL_URL`. Club profile edits and archiving from the phone still use the local registry. The phone syncs the open club while the app runs.
 
-Phase 3 verification: Capacitor sync and the Android debug build passed. On the emulator, the simulated trial opened Pro Welcome and the Devices and sync setup screen. This build has no cloud server configured, so live Android registration, remote device actions and conflict resolution still need an end-to-end check. The repository tests cover first upload, interrupted upload, preservation of existing cloud history, and logging while changes upload.
+When the server confirms a pause, the oldest eligible device in the retained club can continue recording on its designated tables after the owner session expires. This requires a previously signed-in local owner on that device. If the selected club has no cloud link, the primary cloud club is used for the server’s retention decision. Changes made during the pause stay in the outbox until the server plan is active and the owner signs in again.
+
+Phase 3 verification: The local Postgres suites exercised the production route handlers with a simulated Supabase identity. Two device registrations shared the extra club, the primary club stayed isolated, a conflicting settings update was reviewed and applied, and rename, retention and revocation worked. The repository tests cover first upload, interrupted upload, recording during upload, and retained local access across a restart. Android Studio built and deployed the debug app. On the emulator I switched to a second club and opened its Devices and sync screen. The emulator build has no live cloud server configured. A two-device Android run with real Supabase sign-in remains open.
+
+Phase 4 (staff and shifts) is built. Owners can add staff to one or several connected clubs, set a PIN or require a manager password, review each role’s permissions and remove a staff member from the open club. Role and credential changes apply to that club’s account. PINs require a registered device and the server-only `PIN_PEPPER`. Account and device lockouts are separate. PIN sign-in opens or resumes the staff member’s shift on the shared phone. Shift reports use uploaded movements attributed by staff ID and device. Closing a shift records the cash handed over after the phone uploads the staff member’s waiting changes.
+
+Phase 4 verification: both local Postgres integration suites passed. The Pro suite used the production HTTP handlers with simulated Supabase auth, covering cross-club assignment, independent PIN lockouts, shift cash attribution and handover, credential revocation, and keeping bills under removed staff. The SQL was applied to local development Postgres. The Android debug build opened Staff and roles and the role matrix on the emulator. A live PIN sign-in and shift handover on Android still need a configured dev backend.
+
+Phase 5 (backup and daily summaries) is built. Each connected club keeps up to seven nightly backups and three manual backups. Restore checks the current revision, creates a cloud backup before replacement, and saves a local archive on the initiating phone. It restores club records while keeping current staff access. CSV export is available from Cloud backup.
+
+Owners can set a Karachi send time, choose sales, tables and shifts, record each recipient’s consent, preview the report and run a test to their owner number. Both cron endpoints require `CRON_SECRET`. The summary provider only records `dev-not-sent` statuses in the device-sync club’s delivery log. A host scheduler and live WhatsApp provider are needed for real delivery.
+
+Phase 5 verification: all 118 tests and both local Postgres integration suites passed. The Pro suite verified club isolation, owner-only access, backup retention, corrupt and stale restore rejection, the pre-restore snapshot, summary consent and duplicate prevention. A SQLite test verified that a failed restore leaves its local archive intact. Android Studio deployed the debug app, and both new screens opened on the emulator. The emulator had no live cloud backend configured. The schema was applied to local development Postgres.
 
 Phase 0 (plan): done, answers received.
 
@@ -58,7 +70,7 @@ Known limits of Phase 1:
 - The phone learns about Pro only when you subscribe or restore (password asked again each time). Phase 3 refreshes the cache on authenticated cloud sync and gives past subscribers a Billing entry point.
 - Owner sign-in for device sync now needs an active Pro plan (server refuses with 402).
 - Pro hub shows only the plan card and Club settings. Club settings sub-screens go Back to the hub.
-- ProWelcome set-up rows are dimmed "Coming soon" until their phases. The mockup says "is backed up"; the app does not say that yet because backup is Phase 5.
+- ProWelcome links to Devices and sync and Staff and roles. The mockup says "is backed up"; the app does not say that yet because backup is Phase 5.
 - Cancel sheet "which club stays active" picker: added in Phase 2.
 
 | Phase | Screen | Mockup | Status | Commit | Notes |
@@ -83,18 +95,18 @@ Known limits of Phase 1:
 | 3 | DeviceDetail | P15 | built | | Rename and revoke use the existing device API |
 | 3 | Conflicts | P16 | built | | Uses the current server copy and the saved local changes |
 | 3 | ConflictDetail | P17 | built | | Saving choices uses the existing archive and review flow |
-| 4 | Staff | P18 | not started | | |
-| 4 | AddStaff | P19 | not started | | |
-| 4 | StaffDetail | P20 | not started | | |
-| 4 | RemoveStaff | P21 | not started | | |
-| 4 | Roles | P22 | not started | | |
-| 4 | StaffSignIn | P23 | not started | | PIN |
-| 4 | ShiftReport | P24 | not started | | |
-| 5 | Backup | P25 | not started | | |
-| 5 | Restore | P26 | not started | | |
-| 5 | AutoSummary | P27 | not started | | |
-| 5 | AddRecipient | P28 | not started | | |
-| 5 | AutoPreview | P29 | not started | | |
+| 4 | Staff | P18 | built | | Owner team list |
+| 4 | AddStaff | P19 | built | | Assign to connected clubs at creation |
+| 4 | StaffDetail | P20 | built | | Edit the open club’s staff account |
+| 4 | RemoveStaff | P21 | built | | Revokes access and preserves history |
+| 4 | Roles | P22 | built | | Uses the server role rules |
+| 4 | StaffSignIn | P23 | built | | Uses Android’s numeric keyboard |
+| 4 | ShiftReport | P24 | built | | Totals use uploaded activity |
+| 5 | Backup | P25 | built | | Nightly and manual snapshots with CSV export |
+| 5 | Restore | P26 | built | | Creates a cloud backup and local archive before adopting |
+| 5 | AutoSummary | P27 | built | | Karachi schedule and per-club settings |
+| 5 | AddRecipient | P28 | built | | Records consent before scheduling |
+| 5 | AutoPreview | P29 | built | | Shared report text and owner-only stub test |
 | 6 | WebDashboard | P33 | not started | | |
 | 6 | WebReport | P34 | not started | | |
 | 7 | AdminOverview | A1 | not started | | |

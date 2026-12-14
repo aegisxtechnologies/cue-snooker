@@ -16,18 +16,22 @@ export function rangeLabel(firstDay: string, lastDay: string) {
  * the on-screen report, so totals always match. Uses WhatsApp's *bold* markup, which shows
  * as plain asterisks elsewhere.
  */
-export function reportShareText(input: { clubName: string; data: Snapshot; start: number; end: number; label: string; now?: number }) {
-  const { clubName, data, start, end, label } = input, now = input.now ?? Date.now();
+export function reportShareText(input: { clubName: string; data: Snapshot; start: number; end: number; label: string; now?: number; sections?: { sales: boolean; tables: boolean } }) {
+  const { clubName, data, start, end, label, sections = { sales: true, tables: true } } = input, now = input.now ?? Date.now();
   const report = accountingReport(data, start, end, now);
   const lines = [`*${clubName.trim() || 'Snooker club'}: report*`, label, ''];
 
-  if (!report.rows.length) {
+  if (!report.rows.length && (sections.sales || sections.tables)) {
     lines.push('No games or payments recorded in this period.');
-  } else {
+  }
+
+  if (sections.sales && report.rows.length) {
     lines.push(`Games: ${report.games}`, `Sales: ${pkr(report.sales)}`, `Cash collected: ${pkr(report.cash)}`);
     if (report.due) lines.push(`Unpaid: ${pkr(report.due)}`);
     if (report.credit) lines.push(`Refund owed: ${pkr(report.credit)}`);
+  }
 
+  if (sections.tables && report.rows.length) {
     const tableIds = Array.from(new Set(report.rows.map(r => r.tableId)));
     lines.push('', '*By table*');
     for (const id of tableIds) {

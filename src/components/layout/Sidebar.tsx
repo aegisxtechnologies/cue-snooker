@@ -10,7 +10,8 @@ import {
   IconList, 
   IconChartBar, 
   IconSettings,
-  IconLogout 
+  IconLogout,
+  IconSparkles
 } from '@tabler/icons-react';
 
 export default function Sidebar() {
@@ -44,6 +45,7 @@ export default function Sidebar() {
     { name: 'Log history', path: '/log', icon: IconList, section: 'Records' },
     { name: 'Reports', path: '/reports', icon: IconChartBar },
     { name: 'Settings', path: '/settings', icon: IconSettings, section: 'Club' },
+    ...(profile?.role === 'owner' ? [{ name: 'Pro workspace', path: '/overview', icon: IconSparkles }] : []),
   ];
 
   return (

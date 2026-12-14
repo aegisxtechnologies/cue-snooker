@@ -136,12 +136,18 @@ model DeviceSyncClub {
   name String
   // Website Club this projection belongs to; set when its owner signs in on a phone.
   websiteClubId String? @unique
+  proClubId String? @unique
+  proClub ProClub? @relation(fields: [proClubId], references: [id], onDelete: Restrict)
   staffRequired Boolean @default(false)
   staff DeviceSyncStaff[]
   revision Int @default(0)
   state Json
   devices DeviceSyncDevice[]
   receipts DeviceSyncReceipt[]
+  shifts DeviceSyncShift[]
+  backups ProCloudBackup[]
+  summary ProSummarySetting?
+  deliveries ProSummaryDelivery[]
 }
 model DeviceSyncDevice {
   id String @id
@@ -152,6 +158,10 @@ model DeviceSyncDevice {
   revoked Boolean @default(false)
   loginFailures Int @default(0)
   loginLockedUntil DateTime?
+  pinFailures Int @default(0)
+  pinLockedUntil DateTime?
+  pinLockLevel Int @default(0)
+  shifts DeviceSyncShift[]
   // Labels shown to the owner on the Pro Devices screens (added by prisma/pro.sql). Never used for access.
   name String @default("")
   model String @default("")
@@ -183,12 +193,74 @@ model DeviceSyncStaff {
   disabled Boolean @default(false)
   authVersion Int @default(1)
   // Supabase Auth user for owners who sign in with their website email.
-  supabaseId String? @unique
+  supabaseId String?
   createdAt DateTime @default(now())
   sessions DeviceSyncStaffSession[]
+  phone String @default("")
+  teamGroupId String?
+  pinHash String?
+  pinFailures Int @default(0)
+  pinLockedUntil DateTime?
+  pinLockLevel Int @default(0)
+  shifts DeviceSyncShift[]
+  @@index([teamGroupId])
+  @@unique([clubId,supabaseId])
+  @@index([supabaseId])
   @@unique([clubId,username])
   @@index([clubId])
 }
+model ProCloudBackup {
+  id String @id @default(uuid())
+  clubId String
+  club DeviceSyncClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  kind String
+  dayKey String?
+  revision Int
+  createdAt DateTime @default(now())
+  sizeBytes Int
+  billCount Int
+  dayCount Int
+  checksum String
+  payload Bytes
+  @@unique([clubId, dayKey])
+  @@index([clubId, kind, createdAt])
+}
+
+model ProSummarySetting {
+  clubId String @id
+  club DeviceSyncClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  enabled Boolean @default(false)
+  revision Int @default(0)
+  config Json
+  updatedAt DateTime @updatedAt
+}
+
+model ProSummaryDelivery {
+  id String @id @default(uuid())
+  clubId String
+  club DeviceSyncClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  dayKey String?
+  recipientKey String
+  status String
+  createdAt DateTime @default(now())
+  @@unique([clubId, dayKey, recipientKey])
+  @@index([clubId, createdAt])
+}
+
+model DeviceSyncShift {
+  id String @id @default(uuid())
+  clubId String
+  club DeviceSyncClub @relation(fields: [clubId], references: [id])
+  staffId String
+  staff DeviceSyncStaff @relation(fields: [staffId], references: [id])
+  deviceId String
+  device DeviceSyncDevice @relation(fields: [deviceId], references: [id])
+  startedAt DateTime @default(now())
+  endedAt DateTime?
+  cashHandedOver Int?
+  @@index([clubId, startedAt])
+}
+
 model DeviceSyncStaffSession {
   id String @id @default(uuid())
   staffId String
@@ -289,6 +361,8 @@ model ProClub {
   archivedAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @default(now())
+
+  syncClub        DeviceSyncClub?
 
   @@index([ownerSupabaseId, createdAt])
 }

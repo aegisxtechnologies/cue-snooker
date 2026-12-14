@@ -2,6 +2,7 @@
 // Nothing here stores a token: the owner types the password again, it is traded for a short-lived
 // Supabase token, the token is used for one request and dropped.
 import type { Entitlement, PaymentDto, PlanConfig } from '../../../../src/core/entitlements';
+import type { ProClubDto } from '../../../../src/core/pro-clubs';
 import type { ProDeviceDto } from '../../../../src/core/pro-devices';
 import type { PaymentInfoDto } from '../../../../src/core/pro-payments';
 import { DEFAULT_SERVER_URL, ownerAccessToken } from '../club-signup';
@@ -66,6 +67,10 @@ export async function cancelPro(auth: ProAuth, activeClubId?: string): Promise<E
   return (await call<{ entitlement: Entitlement }>('/api/pro/cancel', 'POST', auth, activeClubId ? { activeClubId } : {})).entitlement;
 }
 /** Tells the server about a club (idempotent on the club id). The server refuses a club past the plan limit (LIMIT_REACHED). */
+export async function fetchCloudClubs(auth: ProAuth): Promise<ProClubDto[]> {
+  return (await call<{ clubs: ProClubDto[] }>('/api/pro/clubs', 'GET', auth)).clubs.filter(club => club.cloudLinked && !club.archived);
+}
+
 export async function registerClub(auth: ProAuth, club: { id: string; name: string; city: string; address: string }): Promise<void> {
   if (usingFake()) { await (await fake()).registerClub(auth.ownerId, club); return; }
   await call<{ club: unknown }>('/api/pro/clubs', 'POST', auth, club);

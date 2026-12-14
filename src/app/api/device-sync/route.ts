@@ -18,12 +18,25 @@ export async function POST(request:Request){
    const currentDevice=await tx.deviceSyncDevice.findUniqueOrThrow({where:{id:device.id}});
    if(currentDevice.revoked || currentDevice.clubId!==device.clubId || currentDevice.tokenHash!==device.tokenHash)throw new AccessError(401,'DEVICE_REQUIRED','Device access was revoked.');
    const club=await tx.deviceSyncClub.findUniqueOrThrow({where:{id:device.clubId}});
+   const extra = club.proClubId ? await tx.proClub.findUnique({where:{id:club.proClubId}}) : null;
    const owner = club.websiteClubId ? await tx.user.findFirst({where:{clubId:club.websiteClubId,role:'owner',supabaseId:{not:null}},select:{supabaseId:true}}) : null;
-   const ownerId = owner?.supabaseId;
-   if (club.websiteClubId && !ownerId) throw new AccessError(403,'OWNER_REQUIRED','This club needs an owner account to sync.');
+   const ownerId = extra?.ownerSupabaseId ?? owner?.supabaseId;
+   if ((club.websiteClubId || club.proClubId) && !ownerId) throw new AccessError(403,'OWNER_REQUIRED','This club needs an owner account to sync.');
+   if (extra?.archivedAt) throw new AccessError(403,'CLUB_ARCHIVED','This club is archived. Restore it to resume sync.');
    const entitlement = ownerId ? await syncEntitlementOf(ownerId, tx) : undefined;
    const plan = entitlement ? { ownerId, entitlement } : undefined;
-   if (entitlement && !entitlement.features.includes('sync')) return { proRequired:true, code:'PRO_REQUIRED', error:'Cloud sync is paused. Your changes stay on this phone.', plan };
+   if (ownerId && entitlement && !entitlement.features.includes('sync')) {
+    const retainedExtra = entitlement.activeClubId ? await tx.proClub.findFirst({
+     where:{id:entitlement.activeClubId,ownerSupabaseId:ownerId,archivedAt:null},
+     select:{syncClub:{select:{id:true}}},
+    }) : null;
+    const retainedClub = retainedExtra?.syncClub ? retainedExtra.syncClub.id === club.id : !!club.websiteClubId;
+    const retainedDevice = retainedClub && entitlement.state === 'paused' ? await tx.deviceSyncDevice.findFirst({
+     where:{clubId:club.id,revoked:false,staffSessions:{some:{staff:{supabaseId:ownerId,role:'owner',disabled:false}}}},
+     orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true},
+    }) : null;
+    return { proRequired:true, code:'PRO_REQUIRED', error:'Cloud sync is paused. Your changes stay on this phone.', plan, retainedDevice:retainedDevice?.id===currentDevice.id };
+   }
    await tx.deviceSyncDevice.update({where:{id:device.id},data:{lastSeen:new Date()}});
    const staffToken=request.headers.get('X-Cue-Staff-Token');
    let staffSession=null;

@@ -8,9 +8,10 @@ import { mayPerform, type StaffGrant } from '../../../src/core/staff-access';
 import { activeStaff,eventStaff,emptyStaffCache,pruneStaff,type StaffCache } from './staff-session';
 import type { Entitlement } from '../../../src/core/entitlements';
 import { readProCache, writeProCache } from './pro-gate';
+import type { CloudBackup, SummarySettings } from '../../../src/core/pro-cloud';
 import type { SettingsBase } from '../../../src/core/sync-view';
 /** Labels the owner sees for this phone on the Devices screens. They never grant access. */
-export interface DeviceLabels { deviceName?:string; model?:string; appVersion?:string }
+export interface DeviceLabels { deviceName?:string; model?:string; appVersion?:string; proClubId?:string }
 /** Free-tier owner identity: who signed in on this phone. No tokens are kept. */
 export interface LocalAccount { userId:string; email:string; clubName:string; city:string; address?:string; signedInAt:string }
 /** Club name, city and address the owner edited on this phone. Kept across sign-out so a new sign-in doesn't undo the edit. */
@@ -29,6 +30,9 @@ export interface Checkpoint {
  uploadTotal?:number;
  /** Name the owner gave this phone. */
  deviceName?:string;
+ proClubId?:string;
+ retainedOwnerId?:string;
+ cloudPaused?:boolean;
  deviceId:string; clubId:string; revision:number; state:State; pending:Event[];
  endpoint:string; token:string; error:string; lastSync:string|null; archives: { at:string; clubId?:string; state:State; pending:Event[] }[];
 }
@@ -104,9 +108,15 @@ export class DurableClubRepository implements ClubRepository {
    return structuredClone(this.data.pending.filter(e=>!e.actor));
  }
  /** Records the server's tables and durations from a reply, so a later conflict can tell "only I changed this" from "we both did". */
+ private retainedSession() {
+   const { account, staff, retainedOwnerId } = this.data;
+   if (!account || retainedOwnerId !== account.userId || !staff?.current) return undefined;
+   const last = staff.sessions[staff.current];
+   return last?.user.role === 'owner' && !last.invalid ? last : undefined;
+ }
  private rememberPlan(plan?: { ownerId: string; entitlement: Entitlement }) {
    const ownerId = this.data.account?.userId;
-   if (!ownerId || plan?.ownerId !== ownerId) return;
+   if (!ownerId || plan?.ownerId !== ownerId || !plan.entitlement) return;
    const history = readProCache(ownerId)?.entitlement.history ?? [];
    writeProCache(ownerId, { ...plan.entitlement, history });
  }
@@ -132,13 +142,14 @@ export class DurableClubRepository implements ClubRepository {
  status() {
    const { deviceId,clubId,revision,pending,endpoint,error,lastSync,archives } = this.data;
    const staff=activeStaff(this.data.staff!);
-   return { account:this.data.account?{...this.data.account}:null,deviceId,clubId,revision,pending:pending.length,paired:!!endpoint,connected:this.connected,error,lastSync,conflicts:archives.length,conflict:error.startsWith('Conflict'),offlineSince:this.offlineSince,uploadTotal:this.data.uploadTotal??0,deviceName:this.data.deviceName??'',staffRequired:this.data.staff!.required,currentStaff:staff?structuredClone(staff.user):null,staffExpiresAt:staff?.expiresAt,legacyPending:pending.filter(e=>!e.actor).length,pendingActors:Array.from(new Set(pending.map(e=>e.actor?.name).filter((name):name is string=>!!name))) };
+   return { account:this.data.account?{...this.data.account}:null,proClubId:this.data.proClubId,localOnly:!!this.retainedSession(),cloudPaused:!!this.data.cloudPaused,deviceId,clubId,revision,pending:pending.length,paired:!!endpoint,connected:this.connected,error,lastSync,conflicts:archives.length,conflict:error.startsWith('Conflict'),offlineSince:this.offlineSince,uploadTotal:this.data.uploadTotal??0,deviceName:this.data.deviceName??'',staffRequired:this.data.staff!.required&&!this.retainedSession(),currentStaff:staff&&(!this.data.cloudPaused||this.retainedSession())?structuredClone(staff.user):null,staffExpiresAt:staff?.expiresAt,legacyPending:pending.filter(e=>!e.actor).length,pendingActors:Array.from(new Set(pending.map(e=>e.actor?.name).filter((name):name is string=>!!name))) };
  }
  private change(operation:Operation) {
    return this.serial(async () => {
      await this.refreshConnectivity();
      if (this.data.error.startsWith('Conflict')||(this.data.error.startsWith('Access:')&&this.data.pending.length)) throw new Error('Resolve the preserved pending changes before editing.');
-     const staff=activeStaff(this.data.staff!);
+     const staff=activeStaff(this.data.staff!)??this.retainedSession();
+     if(this.data.cloudPaused&&!this.retainedSession())throw new Error('This club is paused on this phone. Existing data is saved.');
      if(this.data.staff!.required&&!staff)throw new Error('Sign in to manage this club. Existing data is saved.');
      if(staff&&!mayPerform(staff.user.role,operation))throw new Error('Your role cannot perform this action.');
      const event:Event = { id:crypto.randomUUID(), deviceId:this.data.deviceId, baseRevision:this.data.revision + this.data.pending.length, occurredAt:new Date().toISOString(), offline:!this.connected, operation,...(staff?{actor:{id:staff.user.id,name:staff.user.name,sessionId:staff.id}}:{}) };
@@ -197,13 +208,15 @@ export class DurableClubRepository implements ClubRepository {
      if(this.networkAvailable===false) throw new Error('No network connection. Your local data is saved.');
      const epoch=this.networkEpoch;
      const url=new URL(endpoint);
+     const proClubId=options.proClubId??this.data.proClubId;
      if (url.protocol!=='https:' && !['localhost','127.0.0.1','10.0.2.2'].includes(url.hostname)) throw new Error('Use an HTTPS server.');
      url.pathname='/api/device-sync/owner'; url.search=''; url.hash='';
      let response:Response;
-     try{response=await this.transport(url.toString(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+accessToken},body:JSON.stringify({deviceId:this.data.deviceId,...(options.deviceName?{deviceName:options.deviceName}:{}),...(options.model?{model:options.model}:{}),...(options.appVersion?{appVersion:options.appVersion}:{})}),signal:AbortSignal.timeout(20000)});}
+     try{response=await this.transport(url.toString(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+accessToken},body:JSON.stringify({deviceId:this.data.deviceId,...(options.deviceName?{deviceName:options.deviceName}:{}),...(options.model?{model:options.model}:{}),...(options.appVersion?{appVersion:options.appVersion}:{}),...(proClubId?{proClubId}:{})}),signal:AbortSignal.timeout(20000)});}
      catch{throw new Error('Can’t reach the CueCloud server. Check your connection and try again.');}
      const remote=await response.json().catch(()=>({}));
      if(!response.ok)throw new Error(remote.error||'Owner sign-in failed. Try again.');
+     if((remote.proClubId??undefined)!==proClubId)throw new Error('CueCloud returned a different club. The records on this phone are saved.');
      const next=structuredClone(this.data);
      const sameClub=next.clubId===remote.clubId;
      // Moving a Free club to the cloud: the server club is brand new (revision 0), so this phone's saved changes ARE the club.
@@ -219,6 +232,9 @@ export class DurableClubRepository implements ClubRepository {
      if(options.deviceName)next.deviceName=options.deviceName;
      this.remember(next,remote.state);
      url.pathname='/api/device-sync';
+     delete next.retainedOwnerId;delete next.cloudPaused;
+     if (remote.proClubId) next.proClubId=remote.proClubId;
+     else delete next.proClubId;
      next.endpoint=url.toString();next.token=remote.deviceToken;next.clubId=remote.clubId;next.revision=remote.revision;
      const grant=remote.session as StaffGrant;
      next.staff!.required=true;next.staff!.sessions[grant.id]={...grant,token:remote.staffToken};next.staff!.current=grant.id;
@@ -284,11 +300,12 @@ export class DurableClubRepository implements ClubRepository {
      const credential=eventStaff(this.data.staff!,event);
      const reviewer=activeStaff(this.data.staff!);
      const reviewed=!!event&&reviewer?.user.role==='owner'&&this.data.review?.ownerId===reviewer.user.id&&this.data.review.ids.includes(event.id);
-     if(event&&this.data.staff!.required&&!credential)throw new Error(event.actor?'Access: Sign in as '+event.actor.name+' to upload their preserved changes.':'Access: An owner must review earlier unsigned changes.');
-     const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,...(credential?{'X-Cue-Staff-Token':credential.token}:{}),...(reviewed?{'X-Cue-Review-Token':reviewer!.token}:{})},body:JSON.stringify({protocol:3,deviceId:this.data.deviceId,events:event?[event]:[],approveLegacy:!!event&&!event.actor&&!!credential,...(reviewed?{reviewRevision:this.data.review!.revision}:{})}),signal:AbortSignal.timeout(15000)});
+     const needsSignIn=!!event&&this.data.staff!.required&&!credential;
+     const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,...(credential?{'X-Cue-Staff-Token':credential.token}:{}),...(reviewed?{'X-Cue-Review-Token':reviewer!.token}:{})},body:JSON.stringify({protocol:3,deviceId:this.data.deviceId,events:event&&!needsSignIn?[event]:[],approveLegacy:!!event&&!event.actor&&!!credential,...(reviewed?{reviewRevision:this.data.review!.revision}:{})}),signal:AbortSignal.timeout(15000)});
      if(response.status===401||response.status===403){
        const body=await response.json(),next=structuredClone(this.data);
        if(String(body.code).startsWith('STAFF')||body.code==='LEGACY_REVIEW')next.staff!.required=true;
+       if(body.code==='DEVICE_REQUIRED')delete next.retainedOwnerId;
        if(body.code==='STAFF_EXPIRED'&&credential)next.staff!.sessions[credential.id].invalid=true;
        if(body.code==='REVIEW_EXPIRED'&&reviewer)next.staff!.sessions[reviewer.id].invalid=true;
        await this.persist(next);
@@ -296,13 +313,27 @@ export class DurableClubRepository implements ClubRepository {
      }
      if (response.status===402) {
        const body=await response.json().catch(()=>({}));
+       const next=structuredClone(this.data);
+       if (body.retainedDevice && body.plan?.ownerId === next.account?.userId && next.account) next.retainedOwnerId=next.account.userId;
+       else delete next.retainedOwnerId;
        this.rememberPlan(body.plan);
-       throw new Error(body.error || 'Cloud sync is paused. Your changes stay on this phone.');
+       next.cloudPaused=true;
+       this.connected=false;
+       next.error=body.error || 'Cloud sync is paused. Your changes stay on this phone.';
+       await this.persist(next);
+       return false;
      }
      if (response.status===409) throw new Error('Conflict: another device changed the club. Local changes are preserved; review before adopting the server state.');
      if (!response.ok) throw new Error('Sync unavailable ('+response.status+'). Local data is saved.');
      const remote=await response.json(), next=structuredClone(this.data);
      this.rememberPlan(remote.plan);
+     delete next.retainedOwnerId;delete next.cloudPaused;
+     if (needsSignIn) {
+       next.error=event?.actor?'Access: Sign in as '+event.actor.name+' to upload their preserved changes.':'Access: An owner must review earlier unsigned changes.';
+       this.connected=false;
+       await this.persist(next);
+       return false;
+     }
      if (event) { if (!remote.acknowledged?.includes(event.id)) throw new Error('Server did not acknowledge this change'); next.pending.shift(); }
      next.revision=remote.revision;
      this.remember(next,remote.state);
@@ -324,7 +355,7 @@ export class DurableClubRepository implements ClubRepository {
    this.emit();
    return !this.data.error && this.data.pending.length > 0 && this.canConnect();
  }
- private async staffFetch(payload?:Record<string,unknown>,token=activeStaff(this.data.staff!)?.token){
+ private async staffFetch(payload?:Record<string,unknown>,token:string|null|undefined=activeStaff(this.data.staff!)?.token){
    if(!this.data.endpoint)throw new Error('Pair this device with your club first.');
    await this.refreshConnectivity();
    if(!this.canConnect())throw new Error('Connect to the development backend to sign in or manage staff.');
@@ -339,9 +370,17 @@ export class DurableClubRepository implements ClubRepository {
    }
    return body;
  }
- async signIn(username:string,password:string){
+ async listPinStaff(){
+   return this.serial(async()=>{
+     const {staff}=await this.staffFetch({action:'pin-directory'});
+     return staff as {id:string;name:string;role:string}[];
+   });
+ }
+ signIn(username:string,password:string){return this.startStaffSession({action:'login',username,password});}
+ signInWithPin(staffId:string,pin:string){return this.startStaffSession({action:'pin-login',staffId,pin});}
+ private async startStaffSession(payload:Record<string,unknown>){
    await this.serial(async()=>{
-     const result=await this.staffFetch({action:'login',username,password},undefined);
+     const result=await this.staffFetch(payload,null);
      const next=structuredClone(this.data),grant=result.session as StaffGrant;
      next.staff!.required=true;next.staff!.sessions[grant.id]={...grant,token:result.token};next.staff!.current=grant.id;
      pruneStaff(next.staff!,next.pending);await this.persist(next);
@@ -356,12 +395,17 @@ export class DurableClubRepository implements ClubRepository {
      if(current&&!this.data.pending.some(e=>e.actor?.id===current.user.id||this.data.staff!.legacyApprovals[e.id]===current.user.id)){
        try{await this.staffFetch({action:'logout'},current.token);}catch{/* Local lock still completes. */}
      }
-     const next=structuredClone(this.data);next.staff!.current=null;pruneStaff(next.staff!,next.pending);
+     const next=structuredClone(this.data);next.staff!.current=null;delete next.retainedOwnerId;pruneStaff(next.staff!,next.pending);
      await this.persist(next);
    });
  }
  async accountAction(input:Record<string,unknown>){
+   if(input.action==='shift-close')await this.sync();
    return this.serial(async()=>{
+    if(input.action==='shift-close'){
+     const actor=activeStaff(this.data.staff!)?.user.id;
+     if(this.data.pending.some(event=>event.actor?.id===actor))throw new Error('Upload this shift’s waiting changes before closing it.');
+    }
     const result=await this.staffFetch(input);
     const current=activeStaff(this.data.staff!);
     if(input.action==='change-password'||input.action==='revoke-session'&&input.sessionId===current?.id){
@@ -371,6 +415,47 @@ export class DurableClubRepository implements ClubRepository {
     return result;
    });
  }
+ private async cloudFetch<T>(path:string,method:'GET'|'POST'|'PUT'='GET',body?:object):Promise<T>{
+   const staff=activeStaff(this.data.staff!);
+   if(staff?.user.role!=='owner'||!this.data.endpoint)throw new Error('Sign in as the owner of a connected club.');
+   await this.refreshConnectivity();
+   if(!this.canConnect())throw new Error('Connect to CueCloud and try again.');
+   const url=new URL(this.data.endpoint);
+   url.pathname='/api/pro/'+path;
+   const response=await this.transport(url.toString(),{
+     method,cache:'no-store',headers:{Authorization:'Bearer '+this.data.token,'X-Cue-Device-Id':this.data.deviceId,'X-Cue-Staff-Token':staff.token,...(body?{'Content-Type':'application/json'}:{})},
+     ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(30000),
+   });
+   const result=await response.json();
+   if(!response.ok)throw new Error(result.error||'CueCloud could not complete this request.');
+   return result as T;
+ }
+ listCloudBackups(){return this.serial(()=>this.cloudFetch<{revision:number;backups:CloudBackup[]}>('backups'));}
+ createCloudBackup(){
+   return this.serial(()=>{
+     if(this.data.pending.length)throw new Error('Upload waiting changes before backing up.');
+     return this.cloudFetch<{backup:CloudBackup}>('backups','POST');
+   });
+ }
+ restoreCloudBackup(id:string,expectedRevision:number){
+   return this.serial(async()=>{
+     if(this.data.pending.length)throw new Error('Upload waiting changes before restoring.');
+     if(expectedRevision!==this.data.revision)throw new Error('The club changed. Refresh the backup list before restoring.');
+     const next=structuredClone(this.data);
+     next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:[]});
+     await this.persist(next);
+     const restored=await this.cloudFetch<{clubId:string;state:State;revision:number}>('backups/'+encodeURIComponent(id)+'/restore','POST',{expectedRevision});
+     if(restored.clubId!==next.clubId||restored.revision!==expectedRevision+1||!restored.state)throw new Error('Unexpected restore response. The local archive is saved.');
+     const adopted=structuredClone(this.data);
+     adopted.state=restored.state;adopted.revision=restored.revision;adopted.lastSync=new Date().toISOString();adopted.error='';
+     this.remember(adopted,restored.state);
+     await this.persist(adopted);
+   });
+ }
+ getSummary(){return this.serial(()=>this.cloudFetch<{settings:SummarySettings}>('summary'));}
+ updateSummary(settings:SummarySettings){return this.serial(()=>this.cloudFetch<{settings:SummarySettings}>('summary','PUT',settings));}
+ previewSummary(){return this.serial(()=>this.cloudFetch<{text:string;sendAt:string;delivery:string}>('summary/preview'));}
+ testSummary(){return this.serial(()=>this.cloudFetch<{status:string}>('summary/test','POST'));}
  private async conflictSnapshot(){
    const owner=activeStaff(this.data.staff!);
    if(owner?.user.role!=='owner')throw Error('An owner must review conflicting work.');
@@ -425,7 +510,7 @@ export class DurableClubRepository implements ClubRepository {
  async unlink(){
    await this.serial(async()=>{
      const next=structuredClone(this.data);
-     next.endpoint='';next.token='';next.staff=emptyStaffCache();next.error='';delete next.review;delete next.uploadTotal;
+     next.endpoint='';next.token='';next.staff=emptyStaffCache();delete next.retainedOwnerId;delete next.cloudPaused;next.error='';delete next.review;delete next.uploadTotal;
      this.connected=false;this.offlineSince=null;
      await this.persist(next);
    });

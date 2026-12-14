@@ -24,7 +24,8 @@ export default function LoginPage() {
     setLoading(false);
     
     if (!error) {
-      router.push('/dashboard');
+      const next = new URLSearchParams(window.location.search).get('next');
+      router.push(next === '/overview' ? '/overview' : '/dashboard');
     } else {
       if (error.message === 'Invalid login credentials') {
         setError('Invalid email or password');

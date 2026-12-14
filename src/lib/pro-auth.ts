@@ -40,7 +40,12 @@ export async function ownerIdForDevice(request: Request): Promise<string> {
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '');
   if (!token || token.length > 256) throw new ProError(401, 'DEVICE_REQUIRED', 'Register this device first.');
   const device = await prisma.deviceSyncDevice.findUnique({ where: { tokenHash: digest(token) }, include: { club: true } });
-  if (!device || device.revoked || !device.club.websiteClubId) throw new ProError(401, 'DEVICE_REQUIRED', 'Device access was rejected.');
+  if (!device || device.revoked) throw new ProError(401, 'DEVICE_REQUIRED', 'Device access was rejected.');
+  if (device.club.proClubId) {
+    const extra = await prisma.proClub.findUnique({ where: { id: device.club.proClubId } });
+    if (extra) return extra.ownerSupabaseId;
+  }
+  if (!device.club.websiteClubId) throw new ProError(401, 'DEVICE_REQUIRED', 'Device access was rejected.');
   const owner = await prisma.user.findFirst({ where: { clubId: device.club.websiteClubId, role: 'owner', supabaseId: { not: null } } });
   if (!owner?.supabaseId) throw new ProError(401, 'DEVICE_REQUIRED', 'Device access was rejected.');
   return owner.supabaseId;

@@ -7,9 +7,9 @@ import { requireEntitlement, type ProDeps } from './pro-service';
 
 export interface ProClubRecord {
   id: string; ownerId: string; name: string; city: string; address: string;
-  archivedAt: string | null; createdAt: string;
+  archivedAt: string | null; createdAt: string; cloudLinked?: boolean;
 }
-export interface ProClubDto { id: string; name: string; city: string; address: string; archived: boolean; createdAt: string }
+export interface ProClubDto { id: string; name: string; city: string; address: string; archived: boolean; createdAt: string; cloudLinked?: boolean }
 
 export interface ProClubStore {
   list(ownerId: string): Promise<ProClubRecord[]>;
@@ -27,7 +27,7 @@ export class InMemoryClubStore implements ProClubStore {
 }
 
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
-const toDto = (c: ProClubRecord): ProClubDto => ({ id: c.id, name: c.name, city: c.city, address: c.address, archived: !!c.archivedAt, createdAt: c.createdAt });
+const toDto = (c: ProClubRecord): ProClubDto => ({ id: c.id, name: c.name, city: c.city, address: c.address, archived: !!c.archivedAt, createdAt: c.createdAt, ...(c.cloudLinked ? { cloudLinked: true } : {}) });
 
 export function cleanClubInput(input: { name?: unknown; city?: unknown; address?: unknown }, partial = false) {
   const out: { name?: string; city?: string; address?: string } = {};

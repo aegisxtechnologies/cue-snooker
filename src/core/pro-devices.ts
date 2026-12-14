@@ -13,7 +13,7 @@ export interface ProDeviceRecord {
   signedInAs: string | null;
 }
 export interface ProDeviceDto {
-  id: string; name: string; model: string; appVersion: string; addedAt: string; lastSeenAt: string | null; online: boolean; signedInAs: string | null;
+  id: string; clubId: string; name: string; model: string; appVersion: string; addedAt: string; lastSeenAt: string | null; online: boolean; signedInAs: string | null;
 }
 
 export interface ProDeviceStore {
@@ -40,7 +40,7 @@ export class InMemoryDeviceStore implements ProDeviceStore {
 export const ONLINE_WINDOW_MS = 90_000;
 
 const toDto = (d: ProDeviceRecord, now: number): ProDeviceDto => ({
-  id: d.id, name: d.name, model: d.model, appVersion: d.appVersion, addedAt: d.createdAt, lastSeenAt: d.lastSeenAt, signedInAs: d.signedInAs,
+  id: d.id, clubId: d.clubId, name: d.name, model: d.model, appVersion: d.appVersion, addedAt: d.createdAt, lastSeenAt: d.lastSeenAt, signedInAs: d.signedInAs,
   online: !!d.lastSeenAt && now - Date.parse(d.lastSeenAt) <= ONLINE_WINDOW_MS,
 });
 

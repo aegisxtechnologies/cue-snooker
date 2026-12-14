@@ -24,7 +24,7 @@ const tables = (device: string) => [{ id: 'table-1', name: 'Table 1', ownerDevic
  * event with no staff attribution unless an owner approved it. It applies events with the real reducer.
  */
 function server(opts: { revision?: number; state?: State; deviceLimit?: number } = {}) {
-  const s = { state: opts.state ?? emptyState(), revision: opts.revision ?? 0, devices: new Map<string, { name: string; model: string; appVersion: string }>(), failAfter: Infinity, sent: 0, offline: false, ownerCalls: 0, approvedCalls: 0 };
+  const s = { paused: false, retained: true, state: opts.state ?? emptyState(), revision: opts.revision ?? 0, devices: new Map<string, { name: string; model: string; appVersion: string }>(), failAfter: Infinity, sent: 0, offline: false, ownerCalls: 0, approvedCalls: 0 };
   const ownerToken = 'owner-session-token', deviceToken = 'device-token';
   const grant: StaffGrant = { id: 'session-1', user: { id: 'owner-1', username: 'owner', name: 'Owner', role: 'owner' }, expiresAt: new Date(Date.now() + 12 * 3600 * 1000).toISOString() };
   const transport: typeof fetch = async (input, init) => {
@@ -38,10 +38,11 @@ function server(opts: { revision?: number; state?: State; deviceLimit?: number }
       const limit = opts.deviceLimit ?? 5;
       if (!s.devices.has(body.deviceId) && s.devices.size >= limit) return Response.json({ error: `Your plan allows ${limit} devices.`, code: 'LIMIT_REACHED' }, { status: 402 });
       s.devices.set(body.deviceId, { name: body.deviceName ?? '', model: body.model ?? '', appVersion: body.appVersion ?? '' });
-      return Response.json({ clubId: 'club-pro', clubName: 'Crystal Cue Club', revision: s.revision, state: s.state, staffRequired: true, session: grant, deviceToken, staffToken: ownerToken });
+      return Response.json({ clubId: 'club-pro', proClubId: body.proClubId, clubName: 'Crystal Cue Club', revision: s.revision, state: s.state, staffRequired: true, session: grant, deviceToken, staffToken: ownerToken });
     }
     assert.equal(url.pathname, '/api/device-sync');
     assert.equal(headers.get('authorization'), 'Bearer ' + deviceToken);
+    if (s.paused) return Response.json({ code: 'PRO_REQUIRED', plan: { ownerId: 'test-account' }, retainedDevice: s.retained }, { status: 402 });
     const acknowledged: string[] = [];
     for (const event of body.events as Event[]) {
       if (headers.get('x-cue-staff-token') !== ownerToken) return Response.json({ error: 'Sign in', code: 'STAFF_REQUIRED' }, { status: 401 });
@@ -214,6 +215,69 @@ test('a table can start while the first cloud upload is still draining', async (
     await uploading;
     assert.equal(repo.status().pending, 0);
     assert.equal(s.state.sessions[0].id, result.session.id);
+  } finally { f.close(); }
+});
+
+test('the retained owner keeps local access after the cloud session expires', async t => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const f = fixture();
+  try {
+    const { s, transport } = server();
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await repo.setAccount({ userId: 'test-account', email: 'owner@example.test', clubName: 'Test club', city: '', signedInAt: new Date().toISOString() });
+    await freeClub(repo);
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token', { proClubId: 'extra-club' });
+    assert.equal(repo.status().proClubId, 'extra-club');
+
+    t.mock.timers.tick(13 * 3600 * 1000);
+    s.paused = true;
+    await repo.sync();
+    assert.equal(repo.status().currentStaff, null);
+    assert.equal(repo.status().localOnly, true);
+    const session = await repo.start('table-1', '6 Ball');
+    assert.equal(repo.pendingEvents()[0].actor?.id, 'owner-1');
+    assert.equal(s.state.sessions.length, 0);
+
+    const reopened = await new DurableClubRepository(f.driver, transport).open();
+    assert.equal(reopened.status().localOnly, true);
+    assert.equal(reopened.status().proClubId, 'extra-club');
+    await reopened.log(session.id, 1);
+    assert.equal(reopened.status().pending, 2);
+    s.retained = false;
+    await reopened.sync();
+    assert.equal(reopened.status().localOnly, false);
+    await assert.rejects(reopened.start('table-2', '6 Ball'), /paused on this phone/);
+    assert.equal(reopened.status().pending, 2);
+  } finally { f.close(); }
+});
+
+test('cloud restore archives older local records before it adopts the restored revision', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server();
+    let fail = true;
+    const adapter: typeof fetch = async (input, init) => {
+      if (new URL(String(input)).pathname !== '/api/pro/backups/backup-fixture/restore') return transport(input, init);
+      const { expectedRevision } = JSON.parse(String(init?.body));
+      assert.equal(expectedRevision, s.revision);
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer device-token');
+      if (fail) return Response.json({ error: 'Try again' }, { status: 409 });
+      return Response.json({ clubId: 'club-pro', revision: expectedRevision + 1, state: emptyState() });
+    };
+    const repository = await new DurableClubRepository(f.driver, adapter).open();
+    await freeClub(repository);
+    await repository.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    const revision = repository.status().revision;
+    const bills = repository.read().logs.length;
+    await assert.rejects(repository.restoreCloudBackup('backup-fixture', revision), /Try again/);
+    assert.equal(repository.archives()[0].state.logs.length, bills);
+    assert.equal(repository.read().logs.length, bills);
+    fail = false;
+    await repository.restoreCloudBackup('backup-fixture', revision);
+    const reopened = await new DurableClubRepository(f.driver, adapter).open();
+    assert.equal(reopened.status().revision, revision + 1);
+    assert.equal(reopened.read().logs.length, 0);
+    assert.ok(reopened.archives().some(archive => archive.state.logs.length === bills));
   } finally { f.close(); }
 });
 

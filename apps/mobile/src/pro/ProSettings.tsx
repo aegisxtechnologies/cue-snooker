@@ -18,6 +18,20 @@ export default function ProSettings({ clubName, email, entitlement, clubCount, c
         <Icon color="#2FCB5E"><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></Icon>
         <span className="set-row-t"><span>Devices and sync</span><small>Manage phones and waiting changes</small></span><Chevron/>
       </button>}
+      <button className="set-row" onClick={() => onNavigate('/settings/pro/staff')}>
+        <Icon color="#A0A0A0"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 20a7 7 0 0 0-3-5.7"/></Icon>
+        <span className="set-row-t"><span>Staff and roles</span><small>Manage team access and shifts</small></span><Chevron/>
+      </button>
+      {cloud && <>
+        <button className="set-row" onClick={() => onNavigate('/settings/pro/backups')}>
+          <Icon color="#A0A0A0"><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1 .5 9M12 19v-8m-3 3 3-3 3 3"/></Icon>
+          <span className="set-row-t"><span>Cloud backup</span><small>Back up, restore or export club records</small></span><Chevron/>
+        </button>
+        <button className="set-row" onClick={() => onNavigate('/settings/pro/summary')}>
+          <Icon color="#A0A0A0"><path d="M3 21l1.6-5A8.5 8.5 0 1 1 8 19.4zM8 9h8m-8 4h5"/></Icon>
+          <span className="set-row-t"><span>WhatsApp summary</span><small>Schedule daily totals and preview a message</small></span><Chevron/>
+        </button>
+      </>}
       <button className="set-row" onClick={() => onNavigate('/settings/clubs')}>
         <Icon color="#A0A0A0"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></Icon>
         <span className="set-row-t"><span>My clubs</span><small>{clubCount} club{clubCount === 1 ? '' : 's'} · switch from Live tables</small></span><Chevron/>

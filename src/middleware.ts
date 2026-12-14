@@ -53,18 +53,18 @@ export async function middleware(req: NextRequest) {
   }
 
   // --- Protected club routes ---
-  const protectedRoutes = ['/dashboard', '/tables', '/log', '/reports', '/settings'];
+  const protectedRoutes = ['/dashboard', '/tables', '/log', '/reports', '/settings', '/overview'];
   const isAuth = protectedRoutes.some(path =>
     pathname === path || pathname.startsWith(path + '/')
   );
 
   if (isAuth && !user) {
-    return redirect('/login');
+    return redirect(pathname === '/overview' || pathname.startsWith('/overview/') ? '/login?next=/overview' : '/login');
   }
 
   // Redirect logged in users away from login page
   if (pathname.startsWith('/login') && user) {
-    return redirect(isSuperAdmin ? '/admin' : '/dashboard');
+    return redirect(req.nextUrl.searchParams.get('next') === '/overview' ? '/overview' : isSuperAdmin ? '/admin' : '/dashboard');
   }
 
   return res;

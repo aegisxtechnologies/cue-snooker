@@ -994,3 +994,14 @@ input { caret-color: var(--accent); }
 .pro-sync-queue time, .pro-device-info dt { color: var(--ink-2); }
 .pro-device-info dd { text-align: right; margin: 0; }
 .pro-sync-card progress { width: 100%; accent-color: var(--accent); }
+
+.bill-card.pro-role-card { display: block; min-width: 0; padding: 0; }
+.club-content .pro-role-card > table.pro-role-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.pro-role-permission { width: 43%; }
+.pro-role-table th, .pro-role-table td { padding: 12px 3px; border-bottom: 1px solid var(--line); text-align: center; overflow-wrap: anywhere; }
+.pro-role-table th:first-child { padding-inline-start: 12px; text-align: left; }
+.pro-role-table tbody tr:last-child > * { border-bottom: 0; }
+.pro-shift-select { width: 100%; min-height: 48px; padding: 8px 10px; color: inherit; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; }
+.pro-summary-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.5; }
+.pro-summary-time { min-height: 44px; color: inherit; color-scheme: dark; }
+.pro-summary-toggle { flex: none; width: 22px; height: 22px; accent-color: var(--accent); }

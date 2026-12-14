@@ -43,4 +43,5 @@ CREATE INDEX IF NOT EXISTS "DeviceSyncAccessAudit_clubId_createdAt_idx" ON "Devi
 ALTER TABLE "DeviceSyncClub" ADD COLUMN IF NOT EXISTS "websiteClubId" TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncClub_websiteClubId_key" ON "DeviceSyncClub"("websiteClubId");
 ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "supabaseId" TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncStaff_supabaseId_key" ON "DeviceSyncStaff"("supabaseId");
+CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncStaff_clubId_supabaseId_key" ON "DeviceSyncStaff"("clubId","supabaseId");
+CREATE INDEX IF NOT EXISTS "DeviceSyncStaff_supabaseId_idx" ON "DeviceSyncStaff"("supabaseId");

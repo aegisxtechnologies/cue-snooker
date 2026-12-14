@@ -13,7 +13,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const CHROME = process.env.CHROME ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const W = 390, H = 844, PORT = 9333 + Math.floor(Math.random() * 500);
+const W = Number(process.env.CUE_SHOT_WIDTH) || 390, H = Number(process.env.CUE_SHOT_HEIGHT) || 844;
+const PORT = 9333 + Math.floor(Math.random() * 500);
 
 async function launch() {
   const dir = mkdtempSync(join(tmpdir(), 'cue-shot-'));
@@ -31,7 +32,7 @@ async function launch() {
   const send = (method, params = {}) => new Promise((res, rej) => { const n = ++id; waiting.set(n, m => m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result)); ws.send(JSON.stringify({ id: n, method, params })); });
   const close = () => { try { ws.close(); } catch { /* */ } proc.kill(); setTimeout(() => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* */ } }, 800); };
   await send('Page.enable'); await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 640 });
   return { send, close };
 }
 
@@ -105,6 +106,10 @@ if (mode === 'page' || mode === 'measure') {
   const url = expandMockup(rawUrl);
   const { send, close } = await launch();
   try {
+    if (process.env.CUE_SHOT_FIXTURE_COOKIE && ['localhost', '127.0.0.1'].includes(new URL(url).hostname)) {
+      const { name, value } = JSON.parse(process.env.CUE_SHOT_FIXTURE_COOKIE);
+      await send('Network.setCookie', { name, value, url });
+    }
     await send('Page.navigate', { url });
     await new Promise(r => setTimeout(r, 2500));
     if (stepsFile) await runSteps(send, stepsFile.split(',').flatMap(f => JSON.parse(readFileSync(f, 'utf8'))));

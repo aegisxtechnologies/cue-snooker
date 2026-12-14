@@ -45,6 +45,16 @@ export const ACTIVE_CLUB_KEY = 'cue.club.active.v1';
 export const clubRegistryKey = (userId: string) => 'cue.pro.clubs.v1.' + userId;
 const DB_NAME = /^cue_club_[A-Za-z0-9_]{1,64}$/;
 
+export function retainedDbName(userId: string, store: Pick<Storage, 'getItem'> | undefined = storage()): string {
+  if (!store) return DEFAULT_CLUB_DB;
+  try {
+    const kept = readProCache(userId, store)?.entitlement.activeClubId;
+    const registry = JSON.parse(store.getItem(clubRegistryKey(userId)) ?? 'null') as { clubs?: { id: string; dbName: string; archivedAt: string | null }[] } | null;
+    const club = kept ? registry?.clubs?.find(c => c.id === kept && !c.archivedAt) : undefined;
+    return club && DB_NAME.test(club.dbName) ? club.dbName : DEFAULT_CLUB_DB;
+  } catch { return DEFAULT_CLUB_DB; }
+}
+
 export function activeDbName(now: number, store: Pick<Storage, 'getItem'> | undefined = storage()): string {
   if (!store) return DEFAULT_CLUB_DB;
   try {
@@ -53,10 +63,7 @@ export function activeDbName(now: number, store: Pick<Storage, 'getItem'> | unde
     const active = JSON.parse(raw) as { ownerId?: unknown; dbName?: unknown };
     if (typeof active.ownerId !== 'string' || typeof active.dbName !== 'string' || !DB_NAME.test(active.dbName)) return DEFAULT_CLUB_DB;
     if (proActiveFor(active.ownerId, now, store)) return active.dbName;
-    const kept = readProCache(active.ownerId, store)?.entitlement.activeClubId;
-    const registry = JSON.parse(store.getItem(clubRegistryKey(active.ownerId)) ?? 'null') as { clubs?: { id: string; dbName: string; archivedAt: string | null }[] } | null;
-    const club = kept ? registry?.clubs?.find(c => c.id === kept && !c.archivedAt) : undefined;
-    return club && DB_NAME.test(club.dbName) ? club.dbName : DEFAULT_CLUB_DB;
+    return retainedDbName(active.ownerId, store);
   } catch { return DEFAULT_CLUB_DB; }
 }
 
