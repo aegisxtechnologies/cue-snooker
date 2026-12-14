@@ -53,7 +53,10 @@ DECLARE
     'DeviceSyncReceipt',
     'DeviceSyncStaff',
     'DeviceSyncStaffSession',
-    'DeviceSyncAccessAudit'
+    'DeviceSyncAccessAudit',
+    'ProPlan',
+    'ProSubscription',
+    'ProPayment'
   ];
 BEGIN
   FOREACH target IN ARRAY tables LOOP

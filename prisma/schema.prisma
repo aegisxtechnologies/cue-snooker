@@ -223,3 +223,53 @@ model AuditLog {
   @@index([targetClubId])
   @@index([createdAt])
 }
+
+// CueCloud Pro: plans, the per-owner entitlement and payment records. Additive tables created by
+// prisma/pro.sql (development database only). Prices and limits live here, edited in the owner console.
+model ProPlan {
+  key        String   @id
+  name       String
+  priceRs    Int
+  period     String
+  maxClubs   Int
+  maxDevices Int
+  maxStaff   Int
+  trialDays  Int
+  active     Boolean  @default(true)
+  updatedBy  String?
+  updatedAt  DateTime @default(now())
+}
+
+// One row per owner (Supabase Auth user id). The server decides Pro from this row; the phone only caches it.
+model ProSubscription {
+  ownerSupabaseId    String    @id
+  planKey            String
+  status             String
+  trialEndsAt        DateTime?
+  currentPeriodEnd   DateTime?
+  provider           String
+  providerLabel      String?
+  providerRef        String?
+  priceSnapshotRs    Int
+  discountCode       String?
+  activeClubId       String?
+  cancelledAt        DateTime?
+  trialUsed          Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now())
+}
+
+model ProPayment {
+  id              String    @id @default(uuid())
+  ownerSupabaseId String
+  method          String
+  amountRs        Int
+  receivedAt      DateTime
+  reference       String?
+  periodStart     DateTime?
+  periodEnd       DateTime?
+  recordedBy      String?
+  createdAt       DateTime  @default(now())
+
+  @@index([ownerSupabaseId, receivedAt])
+}
