@@ -5,6 +5,8 @@ import { ensureClubUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { digest, newDeviceToken } from '@/lib/device-sync';
 import { AccessError, accessResponse, hashPassword, publicGrant, staffHeaders } from '@/lib/staff-auth';
+import { requireProFeature } from '@/lib/pro-auth';
+import { ProError } from '@/core/entitlements';
 import { emptyState, type State } from '@/core/club-sync';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -52,6 +54,8 @@ export async function POST(request: Request) {
     const body = JSON.parse(text);
     if (typeof body.deviceId !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(body.deviceId)) throw new AccessError(400, 'INVALID_DEVICE', 'Invalid device ID.');
     const authUser = await verifiedOwner(request);
+    // Syncing phones is a Pro feature. The server decides; the phone's cached flag only hides screens.
+    try { await requireProFeature(authUser.id, 'sync'); } catch (error) { if (error instanceof ProError) throw new AccessError(error.status, error.code, error.message); throw error; }
     const member = await ensureClubUser(authUser);
     if (!member) throw new AccessError(404, 'NO_CLUB', 'No club is registered to this account. Sign up first.');
     if (member.role !== 'owner') throw new AccessError(403, 'OWNER_REQUIRED', 'Only the club owner can sign in here. Staff use their username.');
