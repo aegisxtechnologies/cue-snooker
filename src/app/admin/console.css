@@ -84,4 +84,34 @@
 .admin-preview { padding: 12px 14px; border-radius: 12px; background: #102a18; color: #c9efd5; font-size: 14px; }
 .admin-submit { min-height: 48px; width: 100%; }
 .admin-submit:disabled { opacity: .5; cursor: not-allowed; }
+.admin-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.admin-plan { display: grid; gap: 8px; align-content: start; padding: 16px 18px; }
+.admin-plan.is-off { opacity: .72; }
+.admin-plan-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-plan-head h2 { font-size: 16px; font-weight: 700; }
+.admin-badge { padding: 2px 10px; border: 1px solid var(--owner-muted); border-radius: 99px; color: var(--owner-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.admin-badge.is-green { border-color: var(--owner-green); color: var(--owner-green); }
+.admin-plan-price { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; font-size: 28px; font-weight: 700; line-height: 1.1; }
+.admin-plan-price small { color: var(--owner-muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
+.admin-plan-price input { width: 8ch; }
+.admin-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.admin-plan-row > span { color: var(--owner-muted); }
+.admin-plan input[type=number], .admin-plan output { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; min-height: 40px; padding: 0 12px; border: 1px solid #4d4d4d; border-radius: 8px; background: #0a0a0a; color: var(--owner-ink); font: inherit; font-size: 15px; text-align: center; }
+.admin-plan .admin-plan-price input[type=number] { width: 9ch; min-width: 0; min-height: 44px; padding: 0 6px; border-color: transparent; background: transparent; font-size: 28px; font-weight: 700; text-align: left; }
+.admin-plan .admin-plan-price input[type=number]:hover { border-color: #4d4d4d; }
+.admin-plan .admin-plan-price input[type=number]:focus-visible { border-color: var(--owner-green); outline: 0; }
+.admin-plan input[aria-invalid=true] { border-color: #f0846c; }
+.admin-plan-sale input { appearance: none; position: relative; flex: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: #3a3a3a; cursor: pointer; transition: background .15s; }
+.admin-plan-sale input::after { content: ''; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #9a9a9a; transition: left .15s, background .15s; }
+.admin-plan-sale input:checked { background: var(--owner-green); }
+.admin-plan-sale input:checked::after { left: 24px; background: #0a0a0a; }
+.admin-plan-sale input:focus-visible { outline: 2px solid var(--owner-green); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .admin-plan-sale input, .admin-plan-sale input::after { transition: none; } }
+.admin-plan-note { margin: 4px 0 0; color: var(--owner-muted); font-size: 13px; }
+.admin-features { width: 100%; }
+.admin-features svg { color: var(--owner-muted); }
+.admin-features .admin-yes svg { color: var(--owner-green); }
+.admin-note-card { display: flex; align-items: center; gap: 12px; padding: 16px; border-color: var(--owner-green); background: #10261a; align-self: start; }
+.admin-note-card svg { flex: none; color: var(--owner-green); }
+@media (max-width: 960px) { .admin-plans { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .admin-two { grid-template-columns: 1fr; } }

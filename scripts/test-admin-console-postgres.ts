@@ -1,0 +1,207 @@
+// Runs the owner console (/admin) against the isolated development Postgres with a fake Supabase sign-in.
+//   $env:DATABASE_URL = 'postgresql://...@127.0.0.1:35439/cue_sync_dev'; $env:DIRECT_URL = $env:DATABASE_URL
+//   pnpm exec tsx scripts/test-admin-console-postgres.ts [--screens]
+// Nothing is left behind: fixture rows are deleted and the plan table is put back as it was.
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { clubDay } from '../src/core/accounting';
+import { DEFAULT_PLANS } from '../src/core/entitlements';
+import { prisma } from '../src/lib/prisma';
+
+const DAY = 86_400_000;
+const require = createRequire(import.meta.url);
+const cookieName = 'sb-127-auth-token';
+const adminEmail = 'admin@fixture.example';
+
+async function main() {
+  const db = new URL(process.env.DATABASE_URL ?? '');
+  assert.ok(['localhost', '127.0.0.1'].includes(db.hostname) && ['35439', '55439'].includes(db.port) && db.pathname === '/cue_sync_dev',
+    'Use the isolated localhost development database');
+
+  const identity = (name: string) => ({ id: randomUUID(), email: name + '@fixture.example', aud: 'authenticated', role: 'authenticated',
+    app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString(), email_confirmed_at: new Date().toISOString() });
+  const admin = identity('admin'), clubOwner = identity('owner'), otherOwner = identity('other'), lateOwner = identity('late');
+  const localUsers = new Map<string, ReturnType<typeof identity>>();
+  const cookie = (user: ReturnType<typeof identity>) => {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const access_token = part({ alg: 'HS256', typ: 'JWT' }) + '.' + part({ sub: user.id, exp, aud: 'authenticated' }) + '.fixture';
+    localUsers.set(access_token, user);
+    return 'base64-' + part({ access_token, refresh_token: 'development-fixture', expires_at: exp, expires_in: 3600, token_type: 'bearer', user });
+  };
+  const adminSession = cookie(admin), ownerSession = cookie(clubOwner);
+  const auth = createServer((request, response) => {
+    const user = localUsers.get(request.headers.authorization?.replace(/^Bearer /, '') ?? '');
+    const allowed = request.url === '/auth/v1/user' && user;
+    response.writeHead(allowed ? 200 : 401, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify(allowed ? user : { message: 'Unauthorized' }));
+  });
+  auth.listen(0, '127.0.0.1');
+  await once(auth, 'listening');
+  const authPort = (auth.address() as AddressInfo).port;
+  const webPort = Number(process.env.CUE_ADMIN_TEST_PORT ?? 33127);
+  const origin = 'http://127.0.0.1:' + webPort;
+  let child: ChildProcess | undefined;
+  let output = '';
+  const websiteIds: string[] = [], ownerIds = [clubOwner.id, otherOwner.id, lateOwner.id];
+  const originalPlans = await prisma.proPlan.findMany();
+  const startedAt = new Date();
+
+  try {
+    const createWebsite = async (user: ReturnType<typeof identity>, name: string, city: string, subscription: Record<string, unknown>) => {
+      const site = await prisma.club.create({ data: { name, city, waNumber: '' } });
+      websiteIds.push(site.id);
+      await prisma.user.create({ data: { supabaseId: user.id, name: 'Fixture Owner', phone: '', role: 'owner', clubId: site.id } });
+      await prisma.proSubscription.create({ data: { ownerSupabaseId: user.id, planKey: 'pro_monthly', status: 'active', provider: 'manual',
+        priceSnapshotRs: 2500, ...subscription } as never });
+      return site.id;
+    };
+    const oldEnd = new Date(Date.now() + 3 * DAY);
+    const mainClub = await createWebsite(clubOwner, 'Crystal Cue Club', 'Karachi', { currentPeriodEnd: oldEnd });
+    await createWebsite(otherOwner, 'Royal Snooker Lounge', 'Lahore', { currentPeriodEnd: new Date(Date.now() + 20 * DAY) });
+    await createWebsite(lateOwner, 'Late Payer Club', 'Karachi', { currentPeriodEnd: new Date(Date.now() - 3 * DAY) });
+
+    // The plan table must hold the three plans for payments to price against.
+    if (!originalPlans.length) await prisma.proPlan.createMany({ data: DEFAULT_PLANS.map(plan => ({ ...plan })) });
+
+    child = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'dev', '-H', '127.0.0.1', '-p', String(webPort)], {
+      env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:' + authPort, NEXT_PUBLIC_SUPABASE_ANON_KEY: 'local-admin-test',
+        NEXT_TELEMETRY_DISABLED: '1', BILLING_PROVIDER: 'manual', SUPER_ADMIN_EMAIL: adminEmail },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    for (const stream of [child.stdout, child.stderr]) stream?.on('data', chunk => { output = (output + String(chunk)).slice(-6000); });
+    const call = (path: string, init: RequestInit & { session?: string } = {}) => fetch(origin + path, {
+      redirect: 'manual', ...init, headers: { ...(init.session ? { Cookie: cookieName + '=' + init.session } : {}), ...(init.headers as Record<string, string> | undefined) },
+      signal: AbortSignal.timeout(90_000),
+    });
+    const json = (body: unknown, extra: Record<string, string> = {}) => ({ method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...extra } });
+    let ready = false;
+    for (let i = 0; i < 60 && !ready; i++) {
+      if (child.exitCode !== null) break;
+      try { ready = (await call('/api/admin/overview')).status === 401; } catch { /* server is starting */ }
+      if (!ready) await delay(500);
+    }
+    assert.ok(ready, 'The Next.js fixture server must start');
+
+    // Access: only the configured super admin gets in.
+    assert.equal((await call('/api/admin/overview')).status, 401);
+    assert.equal((await call('/api/admin/overview', { session: ownerSession })).status, 401, 'A club owner is not the super admin');
+    assert.equal((await call('/api/admin/overview', { session: adminSession })).status, 200);
+    const plansUrl = '/api/admin/plans', put = (body: unknown, extra: Record<string, string> = {}, session = adminSession) =>
+      call(plansUrl, { ...json(body, extra), method: 'PUT', session });
+    const monthly = { key: 'pro_monthly', priceRs: 2500, maxClubs: 3, maxDevices: 5, maxStaff: 10, trialDays: 14, active: true };
+    assert.equal((await put({ plans: [monthly] }, {}, '')).status, 401);
+    assert.equal((await put({ plans: [monthly] }, {}, ownerSession)).status, 401);
+
+    // Pages render for the super admin and show the fixture clubs.
+    for (const [path, heading, mustContain] of [
+      ['/admin', 'Overview', ''], ['/admin/clubs', 'Clubs', 'Royal Snooker Lounge'], ['/admin/revenue', 'Revenue', ''],
+      ['/admin/plans', 'Plans and pricing', 'Pro monthly'], ['/admin/clubs/' + mainClub, 'Crystal Cue Club', 'Crystal Cue Club'],
+    ]) {
+      const response = await call(path, { session: adminSession });
+      assert.equal(response.status, 200, path);
+      const html = await response.text();
+      assert.match(html, new RegExp('<h1[^>]*>(?:<[^>]+>)*' + heading), path);
+      if (mustContain) assert.ok(html.includes(mustContain), path + ' shows ' + mustContain);
+    }
+    const clubsCsv = await call('/api/admin/clubs/export', { session: adminSession });
+    assert.equal(clubsCsv.status, 200);
+    assert.match(await clubsCsv.text(), /Crystal Cue Club/);
+    assert.equal((await call('/api/admin/clubs/export')).status, 401);
+    assert.equal((await call('/api/admin/revenue/export', { session: adminSession })).status, 200);
+    const overview = await (await call('/api/admin/overview', { session: adminSession })).json();
+    assert.equal(typeof overview, 'object', 'Overview responds with data');
+
+    // Plans: validation, request checks, saving, audit, and the empty-table path.
+    assert.equal((await put({ plans: [{ ...monthly, priceRs: -5 }] })).status, 400);
+    assert.equal((await put({ plans: [{ ...monthly, key: 'free' }] })).status, 400);
+    assert.equal((await put({ plans: [monthly] }, { Origin: 'https://evil.example' })).status, 403);
+    assert.equal((await call(plansUrl, { method: 'PUT', body: '{}', headers: { 'Content-Type': 'text/plain' }, session: adminSession })).status, 415);
+    assert.equal((await call(plansUrl, { method: 'PUT', body: 'x'.repeat(5000), headers: { 'Content-Type': 'application/json' }, session: adminSession })).status, 413);
+    const before = await prisma.proPlan.findUniqueOrThrow({ where: { key: 'pro_monthly' } });
+    const untouched = await put({ plans: [{ ...monthly, priceRs: before.priceRs, maxClubs: before.maxClubs, maxDevices: before.maxDevices, maxStaff: before.maxStaff, trialDays: before.trialDays, active: before.active }] });
+    assert.equal((await untouched.json()).changed, 0, 'An unchanged save writes nothing');
+    const newPrice = before.priceRs + 500;
+    const saved = await put({ plans: [{ key: 'pro_monthly', priceRs: newPrice, maxClubs: before.maxClubs, maxDevices: before.maxDevices, maxStaff: before.maxStaff, trialDays: 7, active: before.active }] });
+    assert.equal(saved.status, 200);
+    const after = await prisma.proPlan.findUniqueOrThrow({ where: { key: 'pro_monthly' } });
+    assert.equal(after.priceRs, newPrice);
+    assert.equal(after.trialDays, 7);
+    assert.equal(after.updatedBy, adminEmail);
+    const planAudit = await prisma.auditLog.findFirst({ where: { action: 'UPDATE_PLANS', actorEmail: adminEmail, createdAt: { gte: startedAt } } });
+    assert.ok(planAudit?.details?.includes('price Rs'), 'Saving plans writes an audit row');
+    const rendered = await (await call('/admin/plans', { session: adminSession })).text();
+    assert.ok(rendered.includes('value="' + newPrice + '"'), 'The page shows the saved price');
+    // Existing subscribers keep the price they signed up at.
+    assert.equal((await prisma.proSubscription.findUniqueOrThrow({ where: { ownerSupabaseId: clubOwner.id } })).priceSnapshotRs, 2500);
+    // Taking every Pro plan off sale is refused and changes nothing.
+    assert.equal((await put({ plans: [{ ...monthly, active: false }, { ...monthly, key: 'pro_yearly', priceRs: 25000, active: false }] })).status, 400);
+    assert.equal((await prisma.proPlan.findUniqueOrThrow({ where: { key: 'pro_monthly' } })).active, before.active);
+
+    // Record payment: extends the period, writes the payment and the audit row, refuses a repeat.
+    const payment = { ownerId: clubOwner.id, planKey: 'pro_monthly', method: 'jazzcash', amountRs: 2500, receivedDay: clubDay(Date.now()), reference: 'JC-TEST-1' };
+    const paid = await call('/api/admin/payments', { ...json(payment), session: adminSession });
+    assert.equal(paid.status, 200, output);
+    const subscription = await prisma.proSubscription.findUniqueOrThrow({ where: { ownerSupabaseId: clubOwner.id } });
+    assert.ok(subscription.currentPeriodEnd && subscription.currentPeriodEnd.getTime() >= oldEnd.getTime() + 27 * DAY, 'A paid month starts from the old period end');
+    const row = await prisma.proPayment.findFirst({ where: { ownerSupabaseId: clubOwner.id } });
+    assert.equal(row?.amountRs, 2500);
+    assert.equal(row?.recordedBy, adminEmail);
+    const paymentAudit = await prisma.auditLog.findFirst({ where: { action: 'RECORD_PAYMENT', actorEmail: adminEmail, createdAt: { gte: startedAt } } });
+    assert.ok(paymentAudit?.details?.includes('Rs 2,500'), 'Recording a payment writes an audit row');
+    assert.equal((await call('/api/admin/payments', { ...json(payment), session: adminSession })).status, 409, 'The same payment twice is refused');
+    assert.equal(await prisma.proPayment.count({ where: { ownerSupabaseId: clubOwner.id } }), 1);
+    assert.equal((await call('/api/admin/payments', { ...json({ ...payment, ownerId: randomUUID() }), session: adminSession })).status, 404);
+    assert.equal((await call('/api/admin/payments', { ...json({ ...payment, amountRs: 0 }), session: adminSession })).status, 400);
+    assert.equal((await call('/api/admin/payments', { ...json(payment), session: ownerSession })).status, 401);
+    const revenue = await (await call('/admin/revenue', { session: adminSession })).text();
+    assert.ok(revenue.includes('Crystal Cue Club') && revenue.includes('Rs 2,500'), 'The payment appears on the Revenue page');
+
+    if (process.argv.includes('--screens')) {
+      const out = resolve('design/evidence/pro/phase7');
+      mkdirSync(out, { recursive: true });
+      for (const [name, path] of [['overview', '/admin'], ['clubs', '/admin/clubs'], ['plans', '/admin/plans'], ['revenue', '/admin/revenue']]) {
+        // Asynchronous on purpose: this process also hosts the fake Supabase auth server the page calls while rendering.
+        const shot = spawn(process.execPath, ['design/tools/shot.mjs', 'page', origin + path, resolve(out, name + '-app.png')], {
+          env: { ...process.env, CUE_SHOT_WIDTH: '1280', CUE_SHOT_HEIGHT: '800', CUE_SHOT_FIXTURE_COOKIE: JSON.stringify({ name: cookieName, value: adminSession }) },
+          stdio: 'inherit', timeout: 80_000,
+        });
+        const [status] = await once(shot, 'exit');
+        assert.equal(status, 0, 'Capture ' + name);
+      }
+    }
+    console.log('Admin console checks passed: access, pages, CSV, plan editing with audit, payments, duplicate guard.');
+  } catch (error) {
+    if (output) console.error(output);
+    throw error;
+  } finally {
+    if (child && child.exitCode === null) {
+      const stopped = once(child, 'exit').catch(() => undefined);
+      child.kill();
+      await Promise.race([stopped, delay(2500)]);
+    }
+    auth.close();
+    // Fixtures first: subscriptions point at plan rows, so the plan table can only be changed back afterwards.
+    await prisma.$transaction([
+      prisma.proPayment.deleteMany({ where: { ownerSupabaseId: { in: ownerIds } } }),
+      prisma.auditLog.deleteMany({ where: { actorEmail: adminEmail, createdAt: { gte: startedAt } } }),
+      prisma.proSubscription.deleteMany({ where: { ownerSupabaseId: { in: ownerIds } } }),
+      prisma.user.deleteMany({ where: { supabaseId: { in: ownerIds } } }),
+      prisma.club.deleteMany({ where: { id: { in: websiteIds } } }),
+    ]);
+    // The plan table goes back exactly as it was, including who last changed each row.
+    if (originalPlans.length) for (const { key, ...data } of originalPlans) await prisma.proPlan.update({ where: { key }, data });
+    else await prisma.proPlan.deleteMany();
+    await prisma.$disconnect();
+  }
+}
+
+main().catch(error => { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; });
