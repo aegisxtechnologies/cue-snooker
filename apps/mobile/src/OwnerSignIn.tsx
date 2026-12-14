@@ -4,7 +4,7 @@ import { DEFAULT_SERVER_URL, ownerAccessToken, signUpConfigured } from './club-s
 
 export default function OwnerSignIn({ repository, footer }: { repository: DurableClubRepository; footer?: ReactNode }) {
   const status = repository.status();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(status.account?.email ?? '');
   const [password, setPassword] = useState('');
   const [server, setServer] = useState(DEFAULT_SERVER_URL);
   const [busy, setBusy] = useState(false);
@@ -17,8 +17,8 @@ export default function OwnerSignIn({ repository, footer }: { repository: Durabl
     if (status.paired && status.pending > 0 && !confirm('This device has changes waiting to upload. Signing in to a different club keeps them in the local archive. Continue?')) return;
     setBusy(true);
     try {
-      const token = await ownerAccessToken(email, password);
-      await repository.ownerSignIn(server.trim(), token);
+      const token = await ownerAccessToken(email, password, undefined, status.account?.userId);
+      await repository.ownerSignIn(server.trim(), token, { deviceName: status.deviceName });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sign-in failed. Try again.');
     } finally {

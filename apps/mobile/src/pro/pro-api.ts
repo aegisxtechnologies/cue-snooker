@@ -2,6 +2,7 @@
 // Nothing here stores a token: the owner types the password again, it is traded for a short-lived
 // Supabase token, the token is used for one request and dropped.
 import type { Entitlement, PaymentDto, PlanConfig } from '../../../../src/core/entitlements';
+import type { ProDeviceDto } from '../../../../src/core/pro-devices';
 import type { PaymentInfoDto } from '../../../../src/core/pro-payments';
 import { DEFAULT_SERVER_URL, ownerAccessToken } from '../club-signup';
 import { DEV_TOOLS } from '../pro-gate';
@@ -17,16 +18,16 @@ export const usingFake = () => DEV_TOOLS && !DEFAULT_SERVER_URL;
 
 export async function authorize(email: string, password: string, ownerId: string): Promise<ProAuth> {
   if (usingFake()) return { token: 'dev-fake', ownerId };
-  return { token: await ownerAccessToken(email, password), ownerId };
+  return { token: await ownerAccessToken(email, password, undefined, ownerId), ownerId };
 }
 
-async function call<T>(path: string, method: 'GET' | 'POST', auth?: ProAuth, body?: object): Promise<T> {
+async function call<T>(path: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', auth?: ProAuth, body?: object): Promise<T> {
   const base = DEFAULT_SERVER_URL.replace(/\/+$/, '');
   if (!base) throw new ProApiError(0, 'NO_SERVER', 'The CueCloud server isn’t set up in this build.');
   let response: Response;
   try {
     response = await fetch(base + path, {
-      method, cache: 'no-store',
+      method, cache: 'no-store', signal: AbortSignal.timeout(20000),
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(auth ? { Authorization: `Bearer ${auth.token}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -40,6 +41,16 @@ async function fake() {
   // The only place the fake is loaded, behind the compile-time flag, so release bundles cannot contain it.
   if (typeof __CUE_DEV_TOOLS__ === 'undefined' || !__CUE_DEV_TOOLS__) throw new ProApiError(0, 'NO_SERVER', 'The CueCloud server isn’t set up in this build.');
   return import('./pro-dev-fake');
+}
+
+export async function fetchDevices(auth: ProAuth) {
+  return call<{ devices: ProDeviceDto[]; limit: number }>('/api/pro/devices', 'GET', auth);
+}
+export async function renameDevice(auth: ProAuth, id: string, name: string) {
+  return (await call<{ device: ProDeviceDto }>('/api/pro/devices/' + encodeURIComponent(id), 'PATCH', auth, { name })).device;
+}
+export async function revokeDevice(auth: ProAuth, id: string) {
+  await call('/api/pro/devices/' + encodeURIComponent(id), 'DELETE', auth);
 }
 
 export async function fetchPlans(): Promise<PlanConfig[]> {

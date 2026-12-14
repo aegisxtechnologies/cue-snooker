@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { createClient } from '@supabase/supabase-js';
 import { ProError } from '../core/entitlements';
 import { currentEntitlement, requireEntitlement, type ProDeps } from '../core/pro-service';
@@ -5,7 +6,7 @@ import type { ProFeature } from '../core/entitlements';
 import { activeProvider } from './billing-config';
 import { prisma } from './prisma';
 import { digest } from './device-sync';
-import { prismaProStore } from './pro-store';
+import { createProStore, prismaProStore } from './pro-store';
 import { prismaClubStore } from './pro-club-store';
 import type { ClubDeps } from '../core/pro-clubs';
 import type { PaymentDeps } from '../core/pro-payments';
@@ -48,3 +49,5 @@ export async function ownerIdForDevice(request: Request): Promise<string> {
 /** Use at the top of any server code that serves a Pro feature. Free and paused owners get HTTP 402. */
 export const requireProFeature = (ownerId: string, feature: ProFeature) => requireEntitlement(proDeps(), ownerId, feature);
 export const entitlementOf = (ownerId: string) => currentEntitlement(proDeps(), ownerId);
+export const syncEntitlementOf = (ownerId: string, tx: Prisma.TransactionClient) =>
+  currentEntitlement({ ...proDeps(), store: createProStore(tx) }, ownerId, false);

@@ -35,9 +35,9 @@ export async function listPlans({ store }: ProDeps) {
   return (await store.plans()).filter(p => p.active);
 }
 
-export async function currentEntitlement(deps: ProDeps, ownerId: string): Promise<Entitlement> {
+export async function currentEntitlement(deps: ProDeps, ownerId: string, includeHistory = true): Promise<Entitlement> {
   const id = validOwner(ownerId);
-  const [plans, sub, history] = await Promise.all([deps.store.plans(), deps.store.subscription(id), deps.store.payments(id)]);
+  const [plans, sub, history] = await Promise.all([deps.store.plans(), deps.store.subscription(id), includeHistory ? deps.store.payments(id) : []]);
   return entitlementFor(sub, plans, deps.now(), history);
 }
 

@@ -186,6 +186,37 @@ test('unlinking keeps the club and its saved changes on the phone and returns it
   } finally { f.close(); }
 });
 
+test('a table can start while the first cloud upload is still draining', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server();
+    const firstEvent = Promise.withResolvers<void>();
+    const releaseFirst = Promise.withResolvers<void>();
+    let paused = false;
+    const delayed: typeof fetch = async (input, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (!paused && body.events?.length) {
+        paused = true;
+        firstEvent.resolve();
+        await releaseFirst.promise;
+      }
+      return transport(input, init);
+    };
+    const repo = await new DurableClubRepository(f.driver, delayed).open();
+    await freeClub(repo);
+    const total = repo.status().pending;
+    const uploading = repo.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    await firstEvent.promise;
+    const started = repo.start('table-1', '6 Ball').then(session => ({ session, uploaded: s.sent }));
+    releaseFirst.resolve();
+    const result = await started;
+    assert.ok(result.uploaded < total, 'the local operation finishes before the original upload');
+    await uploading;
+    assert.equal(repo.status().pending, 0);
+    assert.equal(s.state.sessions[0].id, result.session.id);
+  } finally { f.close(); }
+});
+
 test('a lost connection is remembered as offline-since and cleared by the next good sync', async () => {
   const f = fixture();
   try {

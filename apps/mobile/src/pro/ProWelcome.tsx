@@ -11,15 +11,16 @@ const NEXT: { title: string; sub: string; icon: React.ReactNode }[] = [
  * Shown once right after a plan starts. The four set-up steps belong to later phases, so they are
  * drawn dimmed with "Coming soon" instead of links that go nowhere.
  */
-export default function ProWelcome({ clubName, onDone }: { clubName: string; onDone: () => void }) {
+export default function ProWelcome({ clubName, onDone, onDevices }: { clubName: string; onDone: () => void; onDevices?: () => void }) {
   return <div className="pro-welcome pg" role="region" aria-label="Welcome to Pro">
     <div className="pro-welcome-top">
       <span className="pro-check"><Icon size={44} color="#0A0A0A"><path d="M5 12l5 5 9-10"/></Icon></span>
       <h1>You’re on Pro</h1>
-      <div className="pg-meta">{clubName} is now on CueCloud Pro. These set-up steps arrive soon.</div>
+      <div className="pg-meta">{clubName} is now on CueCloud Pro. Choose what to set up first.</div>
     </div>
     <div className="set-list pro-next">
-      {NEXT.map(row => <div key={row.title} className="set-row static pro-dim" aria-disabled="true">
+      {onDevices && <button className="set-row" onClick={onDevices}><Icon color="#2FCB5E"><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></Icon><span className="set-row-t"><span>Devices and sync</span><small>Connect this phone or add another device</small></span><Chevron/></button>}
+      {NEXT.filter(row => row.title !== 'Add another phone' || !onDevices).map(row => <div key={row.title} className="set-row static pro-dim" aria-disabled="true">
         <Icon color="#2FCB5E">{row.icon}</Icon>
         <span className="set-row-t"><span>{row.title}</span><small>{row.sub}</small></span>
         <small className="pro-soon">Coming soon</small><Chevron/>

@@ -76,6 +76,8 @@ interface Props {
   proActive?: boolean;
   /** Development builds only: makes the Free "CueCloud Pro" card open the upgrade screen. Never set in release. */
   onOpenPro?: () => void;
+  onOpenCloud?: () => void;
+  onOpenBilling?: () => void;
 }
 
 /** Settings tab and everything under it. One component so the Undo toast survives moving between screens. */
@@ -110,7 +112,7 @@ export default function SettingsScreens(props: Props) {
 
 type Ctx = Props & { locked: boolean; save: (tables: ClubTable[], durations?: Record<string, number>) => Promise<void>; offerUndo: (text: string, previous: ClubTable[]) => void };
 
-function Home({ data, account, onNavigate, proActive, onOpenPro }: Ctx) {
+function Home({ data, account, onNavigate, proActive, onOpenPro, onOpenCloud, onOpenBilling }: Ctx) {
   const row = (path: string, icon: ReactNode, title: string, sub: string) =>
     <button className="set-row" onClick={() => onNavigate(path)}>{icon}<span className="set-row-t"><span>{title}</span><small>{sub}</small></span><Chevron/></button>;
   const durations = GAME_TYPES.map(g => minutes(data.durations[g] ?? GAME_DURATIONS[g])).join(' · ') + ' min';
@@ -128,6 +130,10 @@ function Home({ data, account, onNavigate, proActive, onOpenPro }: Ctx) {
       {row('/settings/durations', <Icon color="#A0A0A0"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></Icon>, 'Game durations', durations)}
       {row('/settings/account', <Icon color="#A0A0A0"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></Icon>, 'Account', account.email)}
     </div>
+    {!proActive && (onOpenCloud || onOpenBilling) && <div className="set-list">
+      {onOpenCloud && <button className="set-row" onClick={onOpenCloud}><span className="set-row-t">Connect to an existing Pro club</span><Chevron/></button>}
+      {onOpenBilling && <button className="set-row" onClick={onOpenBilling}><span className="set-row-t">Plan and billing</span><Chevron/></button>}
+    </div>}
     {!proActive && <div className="set-pro" {...(onOpenPro ? { role: 'button', tabIndex: 0, onClick: onOpenPro, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') onOpenPro(); } } : {})}>
       <div className="set-pro-top"><span><Icon size={20} color="#F2C14E"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon>CueCloud Pro</span><span className="set-pro-soon">{DEV_TOOLS && onOpenPro ? 'Dev preview' : 'Coming soon'}</span></div>
       <div className="set-pro-li"><Icon size={18} color={GREEN}><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></Icon>Several clubs in one account</div>

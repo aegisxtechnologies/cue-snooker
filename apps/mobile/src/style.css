@@ -983,3 +983,14 @@ input { caret-color: var(--accent); }
 .pay-steps li > span:first-child { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--accent); }
 .pay-steps li > span:last-child { padding-top: 2px; }
 .pay-link { text-decoration: none; }
+
+.pro-sync-card { display: grid; gap: 12px; padding: 16px; min-width: 0; overflow-wrap: anywhere; }
+.pro-sync-card h1, .pro-sync-card h2 { font-weight: 650; line-height: 1.25; }
+.pro-sync-card h1 { font-size: 20px; }
+.pro-sync-attention { border-color: var(--amber); }
+.pro-sync-steps, .pro-sync-queue { list-style: none; margin: 0; padding: 0; }
+.pro-sync-queue li, .pro-device-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 10px 12px; }
+.pro-sync-queue li { padding: 10px 0; border-top: 1px solid var(--line); }
+.pro-sync-queue time, .pro-device-info dt { color: var(--ink-2); }
+.pro-device-info dd { text-align: right; margin: 0; }
+.pro-sync-card progress { width: 100%; accent-color: var(--accent); }

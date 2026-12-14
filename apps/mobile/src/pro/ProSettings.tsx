@@ -3,8 +3,8 @@ import { Chevron, Icon } from '../Settings';
 import { initialsOf } from './ProUi';
 
 /** Settings for a Pro account. Phase 1 holds the plan card and Club settings; the other rows arrive with their phases. */
-export default function ProSettings({ clubName, email, entitlement, clubCount, onNavigate }: {
-  clubName: string; email: string; entitlement: Entitlement; clubCount: number; onNavigate: (path: string) => void;
+export default function ProSettings({ clubName, email, entitlement, clubCount, cloud, onNavigate }: {
+  clubName: string; email: string; entitlement: Entitlement; clubCount: number; cloud: boolean; onNavigate: (path: string) => void;
 }) {
   return <div className="pg g14" role="region" aria-label="Settings">
     <h1 className="set-h1">Settings</h1>
@@ -14,6 +14,10 @@ export default function ProSettings({ clubName, email, entitlement, clubCount, o
       <span className="set-pill pro">Pro</span><Chevron/>
     </button>
     <div className="set-list">
+      {cloud && <button className="set-row" onClick={() => onNavigate('/settings/pro/sync')}>
+        <Icon color="#2FCB5E"><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></Icon>
+        <span className="set-row-t"><span>Devices and sync</span><small>Manage phones and waiting changes</small></span><Chevron/>
+      </button>}
       <button className="set-row" onClick={() => onNavigate('/settings/clubs')}>
         <Icon color="#A0A0A0"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></Icon>
         <span className="set-row-t"><span>My clubs</span><small>{clubCount} club{clubCount === 1 ? '' : 's'} · switch from Live tables</small></span><Chevron/>

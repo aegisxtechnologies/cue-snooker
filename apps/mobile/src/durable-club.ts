@@ -6,6 +6,8 @@ import type { ClubRepository, ClubTable } from './club-repository';
 import type { SqlDatabase } from './sqlite-store';
 import { mayPerform, type StaffGrant } from '../../../src/core/staff-access';
 import { activeStaff,eventStaff,emptyStaffCache,pruneStaff,type StaffCache } from './staff-session';
+import type { Entitlement } from '../../../src/core/entitlements';
+import { readProCache, writeProCache } from './pro-gate';
 import type { SettingsBase } from '../../../src/core/sync-view';
 /** Labels the owner sees for this phone on the Devices screens. They never grant access. */
 export interface DeviceLabels { deviceName?:string; model?:string; appVersion?:string }
@@ -33,6 +35,7 @@ export interface Checkpoint {
 export class DurableClubRepository implements ClubRepository {
  private data!:Checkpoint;
  private chain:Promise<unknown> = Promise.resolve();
+ private syncInFlight:Promise<void>|null = null;
  private connected = false;
  private networkAvailable:boolean|null = null;
  private networkEpoch = 0;
@@ -101,6 +104,12 @@ export class DurableClubRepository implements ClubRepository {
    return structuredClone(this.data.pending.filter(e=>!e.actor));
  }
  /** Records the server's tables and durations from a reply, so a later conflict can tell "only I changed this" from "we both did". */
+ private rememberPlan(plan?: { ownerId: string; entitlement: Entitlement }) {
+   const ownerId = this.data.account?.userId;
+   if (!ownerId || plan?.ownerId !== ownerId) return;
+   const history = readProCache(ownerId)?.entitlement.history ?? [];
+   writeProCache(ownerId, { ...plan.entitlement, history });
+ }
  private remember(next:Checkpoint,state:State|null|undefined) { if(state) next.base={tables:structuredClone(state.tables),durations:{...state.durations}}; }
  /** Saved changes the server has not acknowledged yet (a copy). */
  pendingEvents() { return structuredClone(this.data.pending); }
@@ -213,6 +222,9 @@ export class DurableClubRepository implements ClubRepository {
      next.endpoint=url.toString();next.token=remote.deviceToken;next.clubId=remote.clubId;next.revision=remote.revision;
      const grant=remote.session as StaffGrant;
      next.staff!.required=true;next.staff!.sessions[grant.id]={...grant,token:remote.staffToken};next.staff!.current=grant.id;
+     if (options.keepLocal && (keepLocal || sameClub)) {
+       for (const event of next.pending) if (!event.actor) next.staff!.legacyApprovals[event.id]=grant.user.id;
+     }
      pruneStaff(next.staff!,next.pending);
      next.error='';next.lastSync=new Date().toISOString();
      await this.persist(next);this.connected=this.canConnect(epoch);
@@ -250,56 +262,67 @@ export class DurableClubRepository implements ClubRepository {
  async clearAccount(){
    await this.serial(async()=>{const next=structuredClone(this.data);delete next.account;await this.persist(next);});
  }
- async sync() {
-   return this.serial(async()=>{
-     if (!this.data.endpoint) return;
-     await this.refreshConnectivity();
-     if(this.networkAvailable===false) {
-       if(!this.data.error.startsWith('Conflict')) await this.persist({...this.data,error:'No network connection. Local data is saved.'});
-       this.emit();return;
+ sync():Promise<void> {
+   if (!this.syncInFlight) this.syncInFlight = this.drainOutbox().finally(()=>{ this.syncInFlight=null; });
+   return this.syncInFlight;
+ }
+ private async drainOutbox() {
+   // Release the repository queue after every event so local edits can run during large uploads.
+   while (await this.serial(()=>this.syncOne())) { /* Drain until caught up or interrupted. */ }
+ }
+ private async syncOne():Promise<boolean> {
+   if (!this.data.endpoint) return false;
+   await this.refreshConnectivity();
+   if(this.networkAvailable===false) {
+     if(!this.data.error.startsWith('Conflict')) await this.persist({...this.data,error:'No network connection. Local data is saved.'});
+     this.emit();return false;
+   }
+   try {
+     // One event per transaction. Retrying after a lost response uses the same event ID.
+     const epoch=this.networkEpoch;
+     const event=this.data.pending[0];
+     const credential=eventStaff(this.data.staff!,event);
+     const reviewer=activeStaff(this.data.staff!);
+     const reviewed=!!event&&reviewer?.user.role==='owner'&&this.data.review?.ownerId===reviewer.user.id&&this.data.review.ids.includes(event.id);
+     if(event&&this.data.staff!.required&&!credential)throw new Error(event.actor?'Access: Sign in as '+event.actor.name+' to upload their preserved changes.':'Access: An owner must review earlier unsigned changes.');
+     const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,...(credential?{'X-Cue-Staff-Token':credential.token}:{}),...(reviewed?{'X-Cue-Review-Token':reviewer!.token}:{})},body:JSON.stringify({protocol:3,deviceId:this.data.deviceId,events:event?[event]:[],approveLegacy:!!event&&!event.actor&&!!credential,...(reviewed?{reviewRevision:this.data.review!.revision}:{})}),signal:AbortSignal.timeout(15000)});
+     if(response.status===401||response.status===403){
+       const body=await response.json(),next=structuredClone(this.data);
+       if(String(body.code).startsWith('STAFF')||body.code==='LEGACY_REVIEW')next.staff!.required=true;
+       if(body.code==='STAFF_EXPIRED'&&credential)next.staff!.sessions[credential.id].invalid=true;
+       if(body.code==='REVIEW_EXPIRED'&&reviewer)next.staff!.sessions[reviewer.id].invalid=true;
+       await this.persist(next);
+       throw new Error('Access: '+(body.error||'Sign in again. Local changes are preserved.'));
      }
-     try {
-       // One event per transaction. Retrying after a lost response uses the same event ID.
-       do {
-         const epoch=this.networkEpoch;
-         const event=this.data.pending[0];
-         const credential=eventStaff(this.data.staff!,event);
-         const reviewer=activeStaff(this.data.staff!);
-         const reviewed=!!event&&reviewer?.user.role==='owner'&&this.data.review?.ownerId===reviewer.user.id&&this.data.review.ids.includes(event.id);
-         if(event&&this.data.staff!.required&&!credential)throw new Error(event.actor?'Access: Sign in as '+event.actor.name+' to upload their preserved changes.':'Access: An owner must review earlier unsigned changes.');
-         const response=await this.transport(this.data.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+this.data.token,...(credential?{'X-Cue-Staff-Token':credential.token}:{}),...(reviewed?{'X-Cue-Review-Token':reviewer!.token}:{})},body:JSON.stringify({protocol:3,deviceId:this.data.deviceId,events:event?[event]:[],approveLegacy:!!event&&!event.actor&&!!credential,...(reviewed?{reviewRevision:this.data.review!.revision}:{})}),signal:AbortSignal.timeout(15000)});
-         if(response.status===401||response.status===403){
-           const body=await response.json(),next=structuredClone(this.data);
-           if(String(body.code).startsWith('STAFF')||body.code==='LEGACY_REVIEW')next.staff!.required=true;
-           if(body.code==='STAFF_EXPIRED'&&credential)next.staff!.sessions[credential.id].invalid=true;
-           if(body.code==='REVIEW_EXPIRED'&&reviewer)next.staff!.sessions[reviewer.id].invalid=true;
-           await this.persist(next);
-           throw new Error('Access: '+(body.error||'Sign in again. Local changes are preserved.'));
-         }
-         if (response.status===409) throw new Error('Conflict: another device changed the club. Local changes are preserved; review before adopting the server state.');
-         if (!response.ok) throw new Error('Sync unavailable ('+response.status+'). Local data is saved.');
-         const remote=await response.json(), next=structuredClone(this.data);
-         if (event) { if (!remote.acknowledged?.includes(event.id)) throw new Error('Server did not acknowledge this change'); next.pending.shift(); }
-         next.revision=remote.revision;
-         this.remember(next,remote.state);
-         this.offlineSince=null;
-         if(!next.pending.length)delete next.uploadTotal;
-         if(next.review){next.review.revision=remote.revision;next.review.ids=next.review.ids.filter(id=>next.pending.some(e=>e.id===id));if(!next.review.ids.length)delete next.review;}
-         if (!next.pending.length&&remote.state) next.state=remote.state;
-         next.staff!.required=next.staff!.required||remote.staffRequired===true;
-         if(credential&&remote.staffSession&&next.staff!.sessions[credential.id])next.staff!.sessions[credential.id]={...next.staff!.sessions[credential.id],...remote.staffSession};
-         pruneStaff(next.staff!,next.pending);
-         next.error=''; next.lastSync=new Date().toISOString();
-         await this.persist(next); this.connected=this.canConnect(epoch);
-       } while(this.data.pending.length && this.canConnect());
-     } catch(error) {
-       this.connected=false;
-       const message=error instanceof Error?error.message:'Sync failed. Local data is saved.';
-       if(!message.startsWith('Access')&&!message.startsWith('Conflict'))this.offlineSince??=new Date().toISOString();
-       await this.persist({...this.data,error:message});
+     if (response.status===402) {
+       const body=await response.json().catch(()=>({}));
+       this.rememberPlan(body.plan);
+       throw new Error(body.error || 'Cloud sync is paused. Your changes stay on this phone.');
      }
-     this.emit();
-   });
+     if (response.status===409) throw new Error('Conflict: another device changed the club. Local changes are preserved; review before adopting the server state.');
+     if (!response.ok) throw new Error('Sync unavailable ('+response.status+'). Local data is saved.');
+     const remote=await response.json(), next=structuredClone(this.data);
+     this.rememberPlan(remote.plan);
+     if (event) { if (!remote.acknowledged?.includes(event.id)) throw new Error('Server did not acknowledge this change'); next.pending.shift(); }
+     next.revision=remote.revision;
+     this.remember(next,remote.state);
+     this.offlineSince=null;
+     if(!next.pending.length)delete next.uploadTotal;
+     if(next.review){next.review.revision=remote.revision;next.review.ids=next.review.ids.filter(id=>next.pending.some(e=>e.id===id));if(!next.review.ids.length)delete next.review;}
+     if (!next.pending.length&&remote.state) next.state=remote.state;
+     next.staff!.required=next.staff!.required||remote.staffRequired===true;
+     if(credential&&remote.staffSession&&next.staff!.sessions[credential.id])next.staff!.sessions[credential.id]={...next.staff!.sessions[credential.id],...remote.staffSession};
+     pruneStaff(next.staff!,next.pending);
+     next.error=''; next.lastSync=new Date().toISOString();
+     await this.persist(next); this.connected=this.canConnect(epoch);
+   } catch(error) {
+     this.connected=false;
+     const message=error instanceof Error?error.message:'Sync failed. Local data is saved.';
+     if(!message.startsWith('Access')&&!message.startsWith('Conflict'))this.offlineSince??=new Date().toISOString();
+     await this.persist({...this.data,error:message});
+   }
+   this.emit();
+   return !this.data.error && this.data.pending.length > 0 && this.canConnect();
  }
  private async staffFetch(payload?:Record<string,unknown>,token=activeStaff(this.data.staff!)?.token){
    if(!this.data.endpoint)throw new Error('Pair this device with your club first.');
@@ -396,7 +419,7 @@ export class DurableClubRepository implements ClubRepository {
   */
  async upgradeToCloud(endpoint:string,accessToken:string,labels:DeviceLabels={}){
    await this.ownerSignIn(endpoint,accessToken,{...labels,keepLocal:true});
-   if(this.data.pending.length)await this.approveLegacyChanges();
+
  }
  /** Signs this phone out of the cloud club. Club data and any saved changes stay on the phone; only the server link and sign-ins end. */
  async unlink(){

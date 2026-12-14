@@ -2,6 +2,12 @@
 
 Legend: not started, in progress, built, verified. Updated at the end of every phase. See `PRO-PLAN.md`.
 
+Phase 3 (devices and sync) is in progress. The Android Settings flow now connects the primary club, reports upload progress and waiting changes, loads and manages signed-in devices, and opens a comparison before applying conflict choices. The server checks the plan on cloud sync and returns the current entitlement. The device keeps its local history and outbox.
+
+Cloud setup currently uses the server’s primary club link. Additional clubs in the phone registry still work locally. Device management asks for the owner’s password and keeps the device list in memory. The install share button needs a configured HTTPS URL in `VITE_ANDROID_INSTALL_URL`. Paused accounts can reopen Billing even after their staff session expires. Local operation after session expiry still needs a separate retained-device flow.
+
+Phase 3 verification: Capacitor sync and the Android debug build passed. On the emulator, the simulated trial opened Pro Welcome and the Devices and sync setup screen. This build has no cloud server configured, so live Android registration, remote device actions and conflict resolution still need an end-to-end check. The repository tests cover first upload, interrupted upload, preservation of existing cloud history, and logging while changes upload.
+
 Phase 0 (plan): done, answers received.
 
 Phase 1 (entitlements and the Pro shell): done and committed. Evidence: `design/evidence/pro/phase1/` (mockup left, app right).
@@ -24,7 +30,7 @@ Known limits of Phase 1b:
 - "How to pay" shows before the first load and disappears once the server says no method is enabled or manual payments are switched off.
 - The WhatsApp links open outside the app (Chrome on the emulator, which has no WhatsApp and no route to it). The message text and number were checked in the opened URL. Copy buttons work through `navigator.clipboard` in the WebView with a selection fallback, so no plugin is needed.
 - Manual billing keeps Pro for 7 days after the due date; the phone works this out offline. "Pro pauses on 18 Dec" is the due date plus 7 days. Data is never deleted.
-- A lapsed (paused) owner still has no entry point to Billing in a release build until Phase 3 (same limit as Phase 1).
+- Phase 3 adds a Billing entry point for owners who have a cached Pro plan, including on the staff sign-in screen.
 - Owner console is not built here: A13 (payment details page), the A12 "Edit payment details" link and A8 creating the payment record are Phase 7. The validation, audit and payment-record rules for them exist and are tested now.
 - All payment numbers in the development seed are obviously fake (0300 0000001, Dev Account, PK00 DEVB...). The mockup numbers were not copied.
 
@@ -49,7 +55,7 @@ Known limits of Phase 2:
 Known limits of Phase 1:
 - `prisma/pro.sql` is now applied to the local development Postgres (see Phase 2). The `/api/pro` route handlers have still not been called over HTTP against Supabase, because no development Supabase sign-in is configured. The rules behind them (`src/core`) are covered by tests.
 - No real payments. Release builds show a disabled "Coming soon" button; the 14-day trial button exists only in development builds.
-- The phone learns about Pro only when you subscribe or restore (password asked again each time). A lapsed cache (period end plus 7 days) has no way back to Billing until Phase 3 adds the device-token refresh.
+- The phone learns about Pro only when you subscribe or restore (password asked again each time). Phase 3 refreshes the cache on authenticated cloud sync and gives past subscribers a Billing entry point.
 - Owner sign-in for device sync now needs an active Pro plan (server refuses with 402).
 - Pro hub shows only the plan card and Club settings. Club settings sub-screens go Back to the hub.
 - ProWelcome set-up rows are dimmed "Coming soon" until their phases. The mockup says "is backed up"; the app does not say that yet because backup is Phase 5.
@@ -59,7 +65,7 @@ Known limits of Phase 1:
 |---|---|---|---|---|---|
 | 1 | SettingsPro | P1 | built | 9b988ba | Only plan card and Club settings until later phases. Email line says "Pro" without "trial" so it does not wrap |
 | 1 | ProUpgrade | P2 | built | 9b988ba | Prices, trial days and "Save N months" come from `/api/pro/plans`. "Example pricing" copy dropped. Release: disabled "Coming soon" |
-| 3 | ProUploading | P3 | not started | | needs sync |
+| 3 | ProUploading | P3 | built | | Progress tracks acknowledged outbox changes |
 | 1 | ProWelcome | P4 | built | 9b988ba | Rows dimmed "Coming soon"; subtitle differs from mockup (see limits) |
 | 1 | Billing | P5 | built (Google Play variant) | 9b988ba | Layout for Google Play and the dev stub. Manual billing now uses P35/P36 instead. "Billing history" row replaced by the History list below it |
 | 1b | BillingManual | P35 | built | 65bca07 | Active manual plan: next payment due, last paid with, How to pay, payments list, pull to refresh. Dev-only block under it is not in the mockup. With `VITE_PAYMENT_UI=off` the How to pay button, Last paid with row and note are gone |
@@ -71,12 +77,12 @@ Known limits of Phase 1:
 | 2 | ClubsOverview | P9 | built | 21bc3ce | Today, This week and Month with real totals per club (net sales, games, unpaid). "On this phone" replaces the sync status per club |
 | 2 | AddClub | P10 | built | 21bc3ce | Name, city, locked currency, copy tables and rates or start empty. The copy option only appears when the open club has tables. Bills and history are never copied. Over the plan limit it says "Your plan allows 3 clubs. Archive one to add another." |
 | 2 | MyClubs | P11 | built | 21bc3ce | Tap another club to edit name, city and address in a sheet; the open club goes to Club settings. Archive asks to confirm; archived clubs sit in an Archived section and tap to restore (restore respects the limit) |
-| 3 | SyncStatus | P12 | not started | | |
-| 3 | SyncOffline | P13 | not started | | |
-| 3 | AddDevice | P14 | not started | | |
-| 3 | DeviceDetail | P15 | not started | | |
-| 3 | Conflicts | P16 | not started | | |
-| 3 | ConflictDetail | P17 | not started | | |
+| 3 | SyncStatus | P12 | built | | Device list requires owner reauthentication |
+| 3 | SyncOffline | P13 | built | | Shows waiting changes and the time sync was lost |
+| 3 | AddDevice | P14 | built | | Install share link requires build configuration |
+| 3 | DeviceDetail | P15 | built | | Rename and revoke use the existing device API |
+| 3 | Conflicts | P16 | built | | Uses the current server copy and the saved local changes |
+| 3 | ConflictDetail | P17 | built | | Saving choices uses the existing archive and review flow |
 | 4 | Staff | P18 | not started | | |
 | 4 | AddStaff | P19 | not started | | |
 | 4 | StaffDetail | P20 | not started | | |

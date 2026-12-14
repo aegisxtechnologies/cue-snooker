@@ -2,6 +2,7 @@ import { accessAudit } from '@/lib/access-audit';
 import { prisma } from '@/lib/prisma';
 import { digest } from '@/lib/device-sync';
 import { applyEvent, type State, type Event } from '@/core/club-sync';
+import { syncEntitlementOf } from '@/lib/pro-auth';
 import { mayPerform } from '@/core/staff-access';
 import { AccessError,accessResponse,deviceFor,staffFor,publicGrant,staffHeaders as headers } from '@/lib/staff-auth';
 export const dynamic='force-dynamic';
@@ -15,14 +16,20 @@ export async function POST(request:Request){
   const result=await prisma.$transaction(async tx=>{
    await tx.$queryRaw`SELECT id FROM "DeviceSyncClub" WHERE id=${device.clubId} FOR UPDATE`;
    const currentDevice=await tx.deviceSyncDevice.findUniqueOrThrow({where:{id:device.id}});
-   if(currentDevice.revoked)throw new AccessError(401,'DEVICE_REQUIRED','Device access was revoked.');
+   if(currentDevice.revoked || currentDevice.clubId!==device.clubId || currentDevice.tokenHash!==device.tokenHash)throw new AccessError(401,'DEVICE_REQUIRED','Device access was revoked.');
    const club=await tx.deviceSyncClub.findUniqueOrThrow({where:{id:device.clubId}});
+   const owner = club.websiteClubId ? await tx.user.findFirst({where:{clubId:club.websiteClubId,role:'owner',supabaseId:{not:null}},select:{supabaseId:true}}) : null;
+   const ownerId = owner?.supabaseId;
+   if (club.websiteClubId && !ownerId) throw new AccessError(403,'OWNER_REQUIRED','This club needs an owner account to sync.');
+   const entitlement = ownerId ? await syncEntitlementOf(ownerId, tx) : undefined;
+   const plan = entitlement ? { ownerId, entitlement } : undefined;
+   if (entitlement && !entitlement.features.includes('sync')) return { proRequired:true, code:'PRO_REQUIRED', error:'Cloud sync is paused. Your changes stay on this phone.', plan };
    await tx.deviceSyncDevice.update({where:{id:device.id},data:{lastSeen:new Date()}});
    const staffToken=request.headers.get('X-Cue-Staff-Token');
    let staffSession=null;
    if(club.staffRequired){
     if(body.protocol!==3)throw new AccessError(426,'UPGRADE_REQUIRED','Update Cue DEV before signing in. Existing data is preserved.');
-    if(!body.events.length&&!staffToken)return {clubId:club.id,revision:club.revision,staffRequired:true,staffSession:null,state:null,acknowledged:[]};
+    if(!body.events.length&&!staffToken)return {clubId:club.id,revision:club.revision,staffRequired:true,staffSession:null,state:null,acknowledged:[],plan};
     staffSession=await staffFor(tx,currentDevice,staffToken);
    }
    let state=club.state as unknown as State,revision=club.revision;const acknowledged:string[]=[];
@@ -77,8 +84,8 @@ export async function POST(request:Request){
     acknowledged.push(event.id);
    }
    await tx.deviceSyncClub.update({where:{id:club.id},data:{state:JSON.parse(JSON.stringify(state)),revision}});
-   return {clubId:club.id,state,revision,acknowledged,staffRequired:club.staffRequired,staffSession:staffSession?publicGrant(staffSession):null};
+   return {clubId:club.id,state,revision,acknowledged,staffRequired:club.staffRequired,staffSession:staffSession?publicGrant(staffSession):null,plan};
   });
-  return Response.json(result,{status:'conflict' in result?409:200,headers});
+  return Response.json(result,{status:'proRequired' in result?402:'conflict' in result?409:200,headers});
  }catch(error){return accessResponse(error);}
 }

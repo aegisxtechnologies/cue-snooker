@@ -179,8 +179,10 @@ export const DEFAULT_SERVER_URL = ENV.VITE_CUE_SERVER_URL ?? '';
  * Exchanges the owner's website email and password for a short-lived Supabase access token.
  * The token is handed straight to the CueCloud server and is not stored on the device.
  */
-export async function ownerAccessToken(email: string, password: string, fetcher: typeof fetch = fetch): Promise<string> {
-  return (await passwordGrant(email, password, fetcher)).body.access_token;
+export async function ownerAccessToken(email: string, password: string, fetcher: typeof fetch = fetch, expectedOwnerId?: string): Promise<string> {
+  const { body } = await passwordGrant(email, password, fetcher);
+  if (expectedOwnerId && body.user.id !== expectedOwnerId) throw new Error('Sign in with the account already saved on this phone.');
+  return body.access_token;
 }
 
 /**
