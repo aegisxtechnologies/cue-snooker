@@ -6,7 +6,7 @@ import { BillScreen, HistoryScreen } from './Bills';
 import ReportsScreen from './Reports';
 import SettingsScreens from './Settings';
 import { bill,clubDay } from '../../../src/core/accounting';
-import { nativeSecrets,saveCsv } from './secure-secrets';
+import { saveCsv,secretsFor } from './secure-secrets';
 import SettingsView from '../../../src/components/club/SettingsView';
 import TableBoard from './TableBoard';
 import { LogSheet, RunSheet, StartSheet, StopSheet } from './TableSheets';
@@ -19,7 +19,7 @@ import SyncPanel from './SyncPanel';
 import StaffPanel from './StaffPanel';
 import FreeWelcome from './FreeWelcome';
 import { starterKey } from './starter-tables';
-import { DEV_TOOLS, proActiveFor } from './pro-gate';
+import { activeDbName, clearActiveClub, DEFAULT_CLUB_DB, DEV_TOOLS, proActiveFor } from './pro-gate';
 import { shareReport } from './share-report';
 import { mayConfigureClub,mayViewReports } from '../../../src/core/staff-access';
 import '../../../src/app/globals.css';
@@ -29,6 +29,8 @@ import './style.css';
 const ProRoutes = React.lazy(() => import('./pro/ProRoutes'));
 let repository: ClubRepository;
 let durable: DurableClubRepository | undefined;
+// The club database that is open. Always the original one on a Free phone.
+let openDb = DEFAULT_CLUB_DB;
 const NavIcon = ({ children }: { children: React.ReactNode }) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 // Four tabs, as in the approved mockups. /dashboard still opens when linked to, it just has no tab.
 const navigation = [
@@ -57,6 +59,7 @@ function App() {
   const [toast, setToast] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [proVersion, setProVersion] = useState(0);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const refresh = async () => setData(repository.read());
   const announce = (message: string) => { setToast(message); tap(12); };
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 3600); return () => clearTimeout(timer); }, [toast]);
@@ -149,30 +152,34 @@ function App() {
          : <HistoryScreen data={data} now={now} onOpenBill={id => navigate('/log/bill/' + id)} onGoTables={() => navigate('/tables')}/>) :
        screenPath === '/reports' ? <ReportsScreen data={data} now={now} clubName={clubLabel} details={sub[0] === 'details'} onNavigate={navigate}/> :
        screenPath === '/settings' ? (settingsNew && account
-         ? (sub[0] === 'pro' || (proActive && !sub.length))
-           ? <Suspense fallback={null}><ProRoutes account={account} sub={sub} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>
+         ? (sub[0] === 'pro' || (proActive && (!sub.length || sub[0] === 'clubs')))
+           ? <Suspense fallback={null}><ProRoutes account={account} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>
            : <SettingsScreens data={data} account={account} repository={repository} sub={sub} onNavigate={navigate} onRefresh={refresh} onToast={announce} proActive={proActive} onOpenPro={DEV_TOOLS && !proActive ? () => navigate('/settings/pro') : undefined}
-             onSaveProfile={async profile => { await durable!.updateProfile(profile); await refresh(); }} onSignOut={() => durable!.clearAccount()}/>
+             onSaveProfile={async profile => { await durable!.updateProfile(profile); await refresh(); }} onSignOut={async () => { await durable!.clearAccount(); clearActiveClub(); }}/>
          : <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/>) :
+       board && sub[0] === 'clubs' && proActive && account
+         ? <Suspense fallback={null}><ProRoutes mode="overview" account={account} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense> :
        <TableBoard tables={tables} durations={data.durations} now={now} offlineNote={!access?.paired} canConfigure={mayConfigureClub(role)}
+         clubSwitch={free && proActive && account ? { label: [account.clubName, account.city].filter(Boolean).join(' · '), chip: 'On this phone', onOpen: () => setSwitcherOpen(true) } : undefined}
          dateLabel={new Date(now).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')} clubLabel={clubLabel}
          runningCount={running.length} gamesToday={todayGames} salesToday={todaySales}
-         firstRun={firstRun} starterNote={firstRun && starterAdded && tables.length === 2} onSetRates={() => navigate('/settings/rates')}
+         firstRun={firstRun} starterNote={firstRun && starterAdded && openDb === DEFAULT_CLUB_DB && tables.length === 2} onSetRates={() => navigate('/settings/rates')}
          onStart={id => { tap(10); setStartId(id); }} onOpenRunning={id => { tap(10); setRunId(id); }} onLog={id => { tap(10); setLogId(id); }}/>}
     </main>
     {!locked&&startTable && <StartSheet table={startTable} durations={data.durations} start={(id, type) => repository.start(id, type)} onClose={started => { setStartId(null); void refresh(); if (started) announce(`${startTable.name} started · timer running`); }}/>}
     {!locked&&runTable && <RunSheet table={runTable} durations={data.durations} now={now} onClose={() => setRunId(null)} onLog={() => { setRunId(null); setLogId(runTable.id); }} onStop={() => { setRunId(null); setStopId(runTable.sessionId!); }}/>}
     {!locked&&logTable && <LogSheet table={logTable} durations={data.durations} now={now} log={(id, count, paid) => repository.log(id, count, paid)} onClose={() => setLogId(null)} onLogged={() => { void refresh(); announce(`Games recorded for ${logTable.name}`); }} onStop={() => { setLogId(null); setStopId(logTable.sessionId!); }}/>}
     {!locked&&stopTable && <StopSheet table={stopTable} onClose={() => setStopId(null)} onBack={() => { setStopId(null); setLogId(stopTable.id); }} onConfirm={() => { tap(18); void stopSession(stopTable.sessionId!); }}/>}
+    {switcherOpen && board && proActive && account && <Suspense fallback={null}><ProRoutes mode="switcher" account={account} sub={sub} data={data} openDb={openDb} now={now} onClose={() => setSwitcherOpen(false)} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>}
     {toast && <Toast message={toast}/>}
   </div>;
 }
 const root=createRoot(document.getElementById('root')!);
 async function boot() {
  try {
-   if (Capacitor.getPlatform()==='android') { durable=await new DurableClubRepository(await openDatabase(),undefined,async()=>(await Network.getStatus()).connected,nativeSecrets).open(); repository=durable; }
+   if (Capacitor.getPlatform()==='android') { openDb=activeDbName(Date.now());durable=await new DurableClubRepository(await openDatabase(openDb),undefined,async()=>(await Network.getStatus()).connected,secretsFor(openDb)).open(); repository=durable; }
    else repository=new DemoClubRepository();
    root.render(<React.StrictMode><App/></React.StrictMode>);
- } catch { root.render(<main className="boot-fail"><h1>Local database could not open</h1><p>Your saved data has not been reset. Restart the app and retry.</p><button onClick={()=>location.reload()}>Retry</button></main>); }
+ } catch (cause) { root.render(<main className="boot-fail"><h1>Local database could not open</h1><p>Your saved data has not been reset. Restart the app and retry.</p>{DEV_TOOLS && <p>{openDb}: {String((cause as Error)?.message ?? cause)}</p>}<button onClick={()=>location.reload()}>Retry</button></main>); }
 }
 void boot();

@@ -3,7 +3,8 @@ import { isProPlan, type Entitlement, type PlanConfig } from '../../../../src/co
 import { Icon, TopBar } from '../Settings';
 import { DEV_TOOLS, writeProCache } from '../pro-gate';
 import { fetchPlans, restorePro, subscribePlan, usingFake, type ProAuth } from './pro-api';
-import { messageOf, PasswordSheet, rs } from './ProUi';
+import { readClubs, visibleClubs } from './club-registry';
+import { initialsOf, messageOf, PasswordSheet, rs } from './ProUi';
 
 const FEATURES: { icon: ReactNode; title: string; sub: string }[] = [
   { icon: <><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></>, title: 'Several clubs', sub: ' · one account' },
@@ -18,8 +19,8 @@ const FEATURES: { icon: ReactNode; title: string; sub: string }[] = [
  * In release builds the button is a disabled "Coming soon" until a billing provider is chosen;
  * the trial button exists only in development builds.
  */
-export default function ProUpgrade({ account, paused, onNavigate, onEntitlement }: {
-  account: { userId: string; email: string }; paused: boolean;
+export default function ProUpgrade({ account, paused, keptClubId, onNavigate, onEntitlement }: {
+  account: { userId: string; email: string }; paused: boolean; keptClubId?: string | null;
   onNavigate: (path: string) => void; onEntitlement: (entitlement: Entitlement) => void;
 }) {
   const [plans, setPlans] = useState<PlanConfig[] | null>(null);
@@ -33,6 +34,10 @@ export default function ProUpgrade({ account, paused, onNavigate, onEntitlement 
     fetchPlans().then(list => { if (live) setPlans(list.filter(p => isProPlan(p.key))); }).catch(cause => { if (live) setLoadError(messageOf(cause, 'Prices are unavailable right now.')); });
     return () => { live = false; };
   }, []);
+  // After Pro ends one club keeps running; the others stay on the phone, untouched, and wait here.
+  const clubs = paused ? visibleClubs(readClubs(account.userId)) : [];
+  const kept = clubs.find(c => c.id === keptClubId) ?? clubs[0];
+  const waiting = clubs.filter(c => c !== kept);
   const monthly = plans?.find(p => p.key === 'pro_monthly'), yearly = plans?.find(p => p.key === 'pro_yearly');
   const saved = monthly && yearly ? Math.floor(12 - yearly.priceRs / monthly.priceRs) : 0;
   const plan = plans?.find(p => p.key === picked) ?? plans?.[0];
@@ -67,6 +72,9 @@ export default function ProUpgrade({ account, paused, onNavigate, onEntitlement 
       <div className="pro-hero-t">{paused ? 'Pro is paused' : 'Run every club from one account'}</div>
       <div className="pro-hero-s">{paused ? 'Nothing was deleted. Subscribe again to bring everything back.' : 'Everything in Free stays. Pro adds the cloud, your team and more clubs.'}</div>
     </div>
+    {!!waiting.length && <div className="set-list">{waiting.map(c => <div key={c.id} className="set-row static">
+      <span className="cs-ava" aria-hidden>{initialsOf(c.name)}</span>
+      <span className="set-row-t"><span>{c.name}</span><small>Paused. Upgrade to resume</small></span></div>)}</div>}
     {loadError && !plans && <p role="alert" className="cc-error">{loadError}</p>}
     {plans && <div className="pro-plans" role="radiogroup" aria-label="Plan">
       {tile(monthly, 'Monthly', 'per month', '')}

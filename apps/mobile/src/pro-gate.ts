@@ -29,3 +29,34 @@ export function clearProCache(userId: string, store: Pick<Storage, 'removeItem'>
 
 /** Whether to show Pro screens right now. Anything missing, malformed or past the offline grace is Free. */
 export const proActiveFor = (userId: string | undefined, now: number, store?: Pick<Storage, 'getItem'>) => cacheIsPro(readProCache(userId, store), now);
+
+// Which club's database opens at start-up. A Free phone never writes these keys, so it always opens the
+// original database. Several clubs exist only for Pro; if Pro lapses the phone opens the one club the owner
+// kept (or the first), and the other clubs stay on the phone, untouched, until Pro returns.
+export const DEFAULT_CLUB_DB = 'cue_club_v1';
+export const ACTIVE_CLUB_KEY = 'cue.club.active.v1';
+export const clubRegistryKey = (userId: string) => 'cue.pro.clubs.v1.' + userId;
+const DB_NAME = /^cue_club_[A-Za-z0-9_]{1,64}$/;
+
+export function activeDbName(now: number, store: Pick<Storage, 'getItem'> | undefined = storage()): string {
+  if (!store) return DEFAULT_CLUB_DB;
+  try {
+    const raw = store.getItem(ACTIVE_CLUB_KEY);
+    if (!raw) return DEFAULT_CLUB_DB;
+    const active = JSON.parse(raw) as { ownerId?: unknown; dbName?: unknown };
+    if (typeof active.ownerId !== 'string' || typeof active.dbName !== 'string' || !DB_NAME.test(active.dbName)) return DEFAULT_CLUB_DB;
+    if (proActiveFor(active.ownerId, now, store)) return active.dbName;
+    const kept = readProCache(active.ownerId, store)?.entitlement.activeClubId;
+    const registry = JSON.parse(store.getItem(clubRegistryKey(active.ownerId)) ?? 'null') as { clubs?: { id: string; dbName: string; archivedAt: string | null }[] } | null;
+    const club = kept ? registry?.clubs?.find(c => c.id === kept && !c.archivedAt) : undefined;
+    return club && DB_NAME.test(club.dbName) ? club.dbName : DEFAULT_CLUB_DB;
+  } catch { return DEFAULT_CLUB_DB; }
+}
+
+export function setActiveClub(ownerId: string, dbName: string, store: Pick<Storage, 'setItem'> | undefined = storage()) {
+  if (!DB_NAME.test(dbName)) throw new Error('That club database name is not valid.');
+  store?.setItem(ACTIVE_CLUB_KEY, JSON.stringify({ ownerId, dbName }));
+}
+export function clearActiveClub(store: Pick<Storage, 'removeItem'> | undefined = storage()) {
+  try { store?.removeItem(ACTIVE_CLUB_KEY); } catch { /* nothing stored */ }
+}

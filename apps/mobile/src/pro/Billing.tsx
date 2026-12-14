@@ -4,6 +4,7 @@ import { Chevron, Icon, TopBar } from '../Settings';
 import { Sheet } from '../TableSheets';
 import { clearProCache, DEV_TOOLS, writeProCache } from '../pro-gate';
 import { cancelPro, resumePro, restorePro, usingFake, type ProAuth } from './pro-api';
+import { readClubs, visibleClubs } from './club-registry';
 import { longDate, messageOf, PasswordSheet, planLabel, rs } from './ProUi';
 
 const PLAY_SUBSCRIPTIONS = 'https://play.google.com/store/account/subscriptions';
@@ -23,11 +24,15 @@ export default function Billing({ account, entitlement, cancelOpen, onNavigate, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const e = entitlement;
+  // With several clubs, the owner picks the one that keeps running after Pro ends (the first created unless they choose another).
+  const clubs = visibleClubs(readClubs(account.userId));
+  const [keep, setKeep] = useState<string | undefined>(undefined);
+  const keepId = clubs.length > 1 ? keep ?? clubs[0].id : undefined;
   const play = e.provider === 'google_play';
   const status = e.cancelScheduled ? 'Ending' : e.trial ? 'Trial' : 'Active';
   const apply = (next: Entitlement, message: string) => { writeProCache(account.userId, next); onEntitlement(next); onToast(message); };
   const run = async (action: Action, auth: ProAuth) => {
-    if (action === 'cancel') { apply(await cancelPro(auth), 'Pro will end on ' + longDate(e.periodEnd)); onNavigate('/settings/pro/billing'); }
+    if (action === 'cancel') { apply(await cancelPro(auth, keepId), 'Pro will end on ' + longDate(e.periodEnd)); onNavigate('/settings/pro/billing'); }
     else if (action === 'resume') apply(await resumePro(auth), 'Pro will keep renewing');
     else apply(await restorePro(auth), 'Purchase checked');
     setAsk(null); setStep('info');
@@ -68,7 +73,7 @@ export default function Billing({ account, entitlement, cancelOpen, onNavigate, 
         <Icon color="#A0A0A0"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/></Icon>
         <span className="set-row-t"><span>{longDate(p.date)}</span><small>{p.label}</small></span><b>{rs(p.amountRs)}</b></div>)}</div>}
     {!e.cancelScheduled && <button className="pro-cancel" disabled={busy} onClick={() => { setStep('info'); onNavigate('/settings/pro/cancel'); }}>Cancel Pro</button>}
-    {DEV_TOOLS && <button className="set-link" onClick={() => { try { localStorage.removeItem('cue.pro.devfake.sub.v1.' + account.userId); } catch { /* nothing stored */ } clearProCache(account.userId); onEntitlement(e); onNavigate('/settings'); }}>Reset Pro on this phone (dev build only)</button>}
+    {DEV_TOOLS && <button className="set-link" onClick={() => { try { localStorage.removeItem('cue.pro.devfake.sub.v1.' + account.userId); localStorage.removeItem('cue.pro.devfake.clubs.v1.' + account.userId); } catch { /* nothing stored */ } clearProCache(account.userId); onEntitlement(e); onNavigate('/settings'); }}>Reset Pro on this phone (dev build only)</button>}
     {cancelOpen && step === 'info' && <Sheet label="Cancel CueCloud Pro" onClose={() => onNavigate('/settings/pro/billing')}>
       <div><h2>Cancel CueCloud Pro?</h2><p className="cc-body">You keep Pro until {longDate(e.periodEnd)}. After that:</p></div>
       <div className="bill-card pro-after">
@@ -76,6 +81,12 @@ export default function Billing({ account, entitlement, cancelOpen, onNavigate, 
         <div><Icon size={20} color="#F2A24E"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></Icon><span>Extra clubs, other phones, staff sign-ins and cloud backup pause. One club and one phone stay active.</span></div>
         <div><Icon size={20} color="#A0A0A0"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></Icon><span>Nothing is deleted. You can export your data any time.</span></div>
       </div>
+      {clubs.length > 1 && <div className="ad-group" role="radiogroup" aria-label="Club that stays active">
+        <h3 className="set-h2">Which club stays active?</h3>
+        {clubs.map(club => <button key={club.id} role="radio" aria-checked={keepId === club.id} className={'ad-opt' + (keepId === club.id ? ' on' : '')} onClick={() => setKeep(club.id)}>
+          <span className="cc-radio">{keepId === club.id && <span/>}</span><span className="ad-opt-t"><span>{club.name}</span><small>{club.city || 'No city'}</small></span></button>)}
+        <p className="cc-note">The other clubs show “Paused. Upgrade to resume”. Nothing is deleted.</p>
+      </div>}
       <button className="cc-primary" onClick={() => onNavigate('/settings/pro/billing')}>Keep Pro</button>
       {play
         ? <a className="cc-outline pro-play-cancel" href={PLAY_SUBSCRIPTIONS} target="_blank" rel="noopener noreferrer">Cancel in Google Play</a>

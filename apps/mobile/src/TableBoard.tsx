@@ -45,13 +45,17 @@ interface BoardProps {
   /** The two tables on the board were added automatically when the owner first signed in. */
   starterNote?: boolean;
   onSetRates?: () => void;
+  /** Pro with several clubs: the club name under the title opens the club switcher, and a chip says where the data lives. */
+  clubSwitch?: { label: string; chip: string; onOpen: () => void };
 }
 
 const WifiOff = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3l18 18M2 9a15 15 0 0 1 5-3M22 9a15 15 0 0 0-8-4M5 12.5a10 10 0 0 1 3-2M19 12.5a10 10 0 0 0-3-2M8.5 16a5 5 0 0 1 7 0"/></svg>;
+const ChevronDown = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2FCB5E" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>;
+const Cloud = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2FCB5E" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg>;
 const Warning = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>;
 const Play = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>;
 
-export default function TableBoard({ tables, durations, now, dateLabel, clubLabel, offlineNote, canConfigure, runningCount, gamesToday, salesToday, onStart, onOpenRunning, onLog, firstRun, starterNote, onSetRates }: BoardProps) {
+export default function TableBoard({ tables, durations, now, dateLabel, clubLabel, offlineNote, canConfigure, runningCount, gamesToday, salesToday, onStart, onOpenRunning, onLog, firstRun, starterNote, onSetRates, clubSwitch }: BoardProps) {
   const clocks = new Map(tables.map(t => [t.id, tableClock(t, durations, now)] as const));
   const overtime = tables
     .filter(t => clocks.get(t.id)?.isOvertime)
@@ -73,8 +77,10 @@ export default function TableBoard({ tables, durations, now, dateLabel, clubLabe
 
   return <section className="tb" aria-label="Live tables">
     <div className="tb-head">
-      <div><h1>Live tables</h1><div className="tb-sub">{dateLabel} · {clubLabel}</div></div>
-      {offlineNote && <span className="tb-offline"><WifiOff/>Offline OK</span>}
+      {clubSwitch
+        ? <button className="tb-switch" onClick={clubSwitch.onOpen} aria-label={`Switch club. Now showing ${clubSwitch.label}`}><div><h1>Live tables</h1><div className="tb-sub tb-sub-row">{clubSwitch.label}<ChevronDown/></div></div></button>
+        : <div><h1>Live tables</h1><div className="tb-sub">{dateLabel} · {clubLabel}</div></div>}
+      {clubSwitch ? <span className="tb-offline"><Cloud/>{clubSwitch.chip}</span> : offlineNote && <span className="tb-offline"><WifiOff/>Offline OK</span>}
     </div>
     {!!tables.length && !firstRun && <div className="tb-stats" role="group" aria-label="Today at this club">
       <div><div className="tb-stat-label">Running</div><div className="tb-stat-value">{runningCount} of {tables.length}</div></div>

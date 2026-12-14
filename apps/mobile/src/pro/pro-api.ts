@@ -53,6 +53,11 @@ export async function cancelPro(auth: ProAuth, activeClubId?: string): Promise<E
   if (usingFake()) return (await fake()).cancel(auth.ownerId, activeClubId);
   return (await call<{ entitlement: Entitlement }>('/api/pro/cancel', 'POST', auth, activeClubId ? { activeClubId } : {})).entitlement;
 }
+/** Tells the server about a club (idempotent on the club id). The server refuses a club past the plan limit (LIMIT_REACHED). */
+export async function registerClub(auth: ProAuth, club: { id: string; name: string; city: string; address: string }): Promise<void> {
+  if (usingFake()) { await (await fake()).registerClub(auth.ownerId, club); return; }
+  await call<{ club: unknown }>('/api/pro/clubs', 'POST', auth, club);
+}
 export async function resumePro(auth: ProAuth): Promise<Entitlement> {
   if (usingFake()) return (await fake()).resume(auth.ownerId);
   return (await call<{ entitlement: Entitlement }>('/api/pro/resume', 'POST', auth, {})).entitlement;
