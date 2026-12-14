@@ -8,6 +8,33 @@ Phase 1 (entitlements and the Pro shell): done and committed. Evidence: `design/
 
 Phase 2 (several clubs): built, waiting for your "continue". Server rules and routes are tested without a database. The five screens were checked on the Cue_Free emulator in a development build against an in-memory fake, not against a real server. Evidence: `design/evidence/pro/phase2/` (mockup left, app right, `-side.png` has both). Nothing is pushed.
 
+Phase 1b (manual payment billing): built, waiting for your "continue" (then Phase 3). Server: e3f36d7. Phone: dc031ae, 65bca07, 4125591. Evidence: `design/evidence/pro/phase1b/` (`-mockup`, `-app`, `-side` for P35, P36, P37). The three screens were checked on the Cue_Free emulator in a development build against the in-memory fake. Nothing is pushed.
+
+Build flag decision (yours to make): `VITE_PAYMENT_UI` is `manual` or `off`, set at build time.
+- `manual`: P35, P36 and P37 as drawn. Default for development builds (`pnpm mobile:sync:dev`).
+- `off`: P35 and P36 have no "How to pay" button, no "Last paid with" row, no "Already paid?" note and no "Message CueCloud support" row; P37 has no route. This is also the value when the variable is missing or misspelled, so every release build is `off` until you say otherwise (a misspelling prints a warning).
+- Proof on fresh builds: with `off` and with the variable unset, `apps/mobile/dist` contains none of "Easypaisa", "JazzCash", "IBAN", "How to pay", "Last paid with", "Already paid", "payment-info" (case-insensitive too). No HowToPay chunk is emitted and the main bundle is identical for `off` and unset (`index-Be_nYFKF.js`). A control build with `manual` does contain them (`HowToPay-*.js`, `ProRoutes-*.js`). `tests/pro-payment-ui.test.ts` guards the source rules.
+- Nothing was submitted to Play. Which value goes into a Play release build is your decision.
+
+Known limits of Phase 1b:
+- The `/api/pro/payment-info` and `/api/pro/payments` HTTP handlers were not called: no development Supabase sign-in is configured. Their rules are unit tested (manualPayments off, no enabled method, other owner refused, payment code created once) and the stores were run against the local development Postgres, which is the only database touched. `prisma/pro.sql` was not applied anywhere else. `prisma/rls-policies.sql` gained three table names but the earlier version was already applied to production on 13 Dec 2026: the new version has NOT been applied to production.
+- Refreshing and loading payment details ask for the password again (the phone stores no token, as decided in Phase 1). Development builds skip the prompt because they use the fake.
+- The payments list and payment details are cached in localStorage so the screens and copy buttons open offline, with "Last updated" after a day. The offline path is covered by unit tests; I did not toggle the emulator network, and the emulator fake never calls a server.
+- "Message CueCloud support" needs the WhatsApp number, which only comes with the payment details. It is hidden until they have been loaded once, and always hidden in `off` builds.
+- "How to pay" shows before the first load and disappears once the server says no method is enabled or manual payments are switched off.
+- The WhatsApp links open outside the app (Chrome on the emulator, which has no WhatsApp and no route to it). The message text and number were checked in the opened URL. Copy buttons work through `navigator.clipboard` in the WebView with a selection fallback, so no plugin is needed.
+- Manual billing keeps Pro for 7 days after the due date; the phone works this out offline. "Pro pauses on 18 Dec" is the due date plus 7 days. Data is never deleted.
+- A lapsed (paused) owner still has no entry point to Billing in a release build until Phase 3 (same limit as Phase 1).
+- Owner console is not built here: A13 (payment details page), the A12 "Edit payment details" link and A8 creating the payment record are Phase 7. The validation, audit and payment-record rules for them exist and are tested now.
+- All payment numbers in the development seed are obviously fake (0300 0000001, Dev Account, PK00 DEVB...). The mockup numbers were not copied.
+
+States not in the mockups (no new layouts; existing components with the closest wording):
+- Manual, trial: P35 with badge "Trial" and "Trial ends".
+- Manual, cancel scheduled: P35 with badge "Ending", an amber "Pro ends on ..." note and a Keep Pro row; no How to pay.
+- Manual, paused: P36 with badge "Paused", "Pro is paused. We did not receive your payment. Your data stays safe." and How to pay.
+- Google Play: P5 as built in Phase 1 ("Google Play variant").
+- Error while refreshing: the message shows above the cards.
+
 Known limits of Phase 2:
 - Database: `prisma/pro.sql` (including `ProClub`) was applied twice to the local development Postgres and is re-runnable. The club rules were then run through the real Prisma stores against that database (create, limit of 3, idempotent re-send, other owner refused, archive and restore, cancel keeps the chosen club): 15 checks passed and the test rows were removed. The `/api/pro/clubs` HTTP handlers themselves were not called, because they need a real Supabase sign-in token and no Supabase is configured for development.
 - Club edits, archives and new clubs made on the phone are local until Phase 3 sync. The `PATCH` route exists but the phone does not call it for edits yet. A new club is registered on the server when it is created (that is where the club limit is enforced).
@@ -34,7 +61,10 @@ Known limits of Phase 1:
 | 1 | ProUpgrade | P2 | built | 9b988ba | Prices, trial days and "Save N months" come from `/api/pro/plans`. "Example pricing" copy dropped. Release: disabled "Coming soon" |
 | 3 | ProUploading | P3 | not started | | needs sync |
 | 1 | ProWelcome | P4 | built | 9b988ba | Rows dimmed "Coming soon"; subtitle differs from mockup (see limits) |
-| 1 | Billing | P5 | built | 9b988ba | Stub and manual providers, Google Play layout ready; no manual payment instructions shown; "Billing history" row replaced by the History list below it |
+| 1 | Billing | P5 | built (Google Play variant) | 9b988ba | Layout for Google Play and the dev stub. Manual billing now uses P35/P36 instead. "Billing history" row replaced by the History list below it |
+| 1b | BillingManual | P35 | built | 65bca07 | Active manual plan: next payment due, last paid with, How to pay, payments list, pull to refresh. Dev-only block under it is not in the mockup. With `VITE_PAYMENT_UI=off` the How to pay button, Last paid with row and note are gone |
+| 1b | BillingOverdue | P36 | built | 65bca07 | "N days late" from the period end; "Pro pauses on" = period end + 7 days. Amber for late. Support row appears after the payment details have loaded once |
+| 1b | HowToPay | P37 | built | 65bca07 | Lazy route behind the flag. Amount due, due date, payment code, tab per enabled method, 48 dp copy buttons, 3 steps, WhatsApp button. Unreachable in `off` builds |
 | 1 | CancelPro | P6 | built | 9b988ba | Cancel keeps Pro to period end, nothing deleted; Google Play shows "Cancel in Google Play", others ask the password |
 | 2 | TablesPro | P7 | built | 21bc3ce | Header shows club name and city with a chevron that opens the switcher. Chip says "On this phone" until sync. Overtime banner is the same component as Free (mockup only shows it because of its sample data) |
 | 2 | ClubSwitcher | P8 | built | 21bc3ce | Clubs listed in the order they were added (mockup puts the open club first). Subtitle shows live running count and today's sales read from each club's database, without "· N phones" |
@@ -68,11 +98,12 @@ Known limits of Phase 1:
 | 7 | AdminAreas | A5 | not started | | |
 | 7 | AdminPlans | A6 | not started | | |
 | 7 | AdminRevenue | A7 | not started | | |
-| 7 | AdminMarkPaid | A8 | not started | | |
+| 7 | AdminMarkPaid | A8 | not started | | Must also create the payment record (`ProPayment`) that P35/P36 list. The rule (`applyManualPayment` in `src/core/billing.ts`) exists from Phase 1 and `listOwnerPayments` reads the records; the screen and the write of the record are Phase 7 |
 | 7 | AdminSupport | A9 | not started | | view as owner is read-only and audited |
 | 7 | AdminHealth | A10 | not started | | |
 | 7 | AdminGrowth | A11 | not started | | |
-| 7 | AdminSettings | A12 | not started | | |
+| 7 | AdminSettings | A12 | not started | | Gets an "Edit payment details" link next to the "Accept manual payments" switch (= `PlatformSwitch.manualPayments`, already on the server) |
+| 7 | AdminPayMethods | A13 | planned | | `src/app/(owner)/owner/settings/payments`, SUPER_ADMIN_EMAIL only. Edit Easypaisa, JazzCash, Bank, WhatsApp number, message template, with a live "What clubs see" preview. Validation (03XXXXXXXXX or +923XXXXXXXXX, IBAN PK + 24 chars, template up to 300 chars with only {amount} {club} {code}) and the audit log helper (who, which method, last 4 digits only) already exist in `src/core/pro-payments.ts` with tests |
 | last | Alerts | P30 | on hold | | idea, needs your word |
 | last | Customers | P31 | on hold | | idea, needs your word |
 | last | TopUp | P32 | on hold | | idea, needs your word |
