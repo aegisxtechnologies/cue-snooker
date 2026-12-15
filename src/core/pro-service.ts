@@ -63,7 +63,10 @@ export async function subscribe(deps: ProDeps, ownerId: string, input: { planKey
   await deps.store.saveSubscription({
     ownerId: id, planKey: plan.key, status: result.status, trialEndsAt: result.trialEndsAt, currentPeriodEnd: result.currentPeriodEnd,
     provider: result.provider, providerLabel: result.providerLabel, providerRef: result.providerRef,
-    priceSnapshotRs: plan.priceRs, discountCode: existing?.discountCode ?? null, activeClubId: existing?.activeClubId ?? null,
+    priceSnapshotRs: plan.priceRs, discountCode: existing?.discountCode ?? null,
+    // A discount the owner already applied survives resubscribing; leaving these out would silently wipe it.
+    discountPercent: existing?.discountPercent ?? 0, discountPeriodsLeft: existing?.discountPeriodsLeft ?? 0,
+    activeClubId: existing?.activeClubId ?? null,
     cancelledAt: null, trialUsed: result.trialUsed || !!existing?.trialUsed, createdAt: existing?.createdAt ?? new Date(now).toISOString(),
   });
   return currentEntitlement(deps, id);

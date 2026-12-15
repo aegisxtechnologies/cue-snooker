@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initials, openCount, sortTickets, validateNewRequest, validateReply, validateStatusChange, viewAsOwnerText } from '../src/core/admin-support';
+import { initials, openCount, sortTickets, validateNewRequest, validateOwnerReply, validateOwnerRequest, validateReply, validateStatusChange, viewAsOwnerText } from '../src/core/admin-support';
 import { isConsolePath } from '../src/core/admin-nav';
 import { ProError } from '../src/core/entitlements';
 
@@ -23,6 +23,17 @@ test('status changes and new requests are checked', () => {
   assert.deepEqual(validateNewRequest({ clubId: 'c', subject: ' Cracked   tablet\n', body: 'Can I use my phone?' }), { clubId: 'c', subject: 'Cracked tablet', body: 'Can I use my phone?' });
   refused(() => validateNewRequest({ clubId: 'c', subject: 'Hi', body: 'x' }), 'INVALID_TEXT');
   refused(() => validateNewRequest({ clubId: '', subject: 'Cracked tablet', body: 'x' }), 'INVALID_ID');
+});
+
+test('an owner request needs a subject and a message, and a reply needs one of their own request ids', () => {
+  assert.deepEqual(validateOwnerRequest({ subject: '  Cracked   screen ', body: 'Can I use my phone?' }), { subject: 'Cracked screen', body: 'Can I use my phone?' });
+  refused(() => validateOwnerRequest({ subject: 'Hi', body: 'x' }), 'INVALID_TEXT');
+  refused(() => validateOwnerRequest({ subject: 'A real subject', body: '' }), 'INVALID_TEXT');
+  refused(() => validateOwnerRequest({ subject: 'A real subject', body: '<script>' }), 'INVALID_TEXT');
+  refused(() => validateOwnerRequest(null), 'INVALID_TEXT');
+  assert.deepEqual(validateOwnerReply({ ticketId: 't1', body: 'Thanks' }), { ticketId: 't1', body: 'Thanks' });
+  refused(() => validateOwnerReply({ ticketId: '', body: 'Thanks' }), 'INVALID_ID');
+  refused(() => validateOwnerReply({ ticketId: 't1', body: 'x'.repeat(2001) }), 'INVALID_TEXT');
 });
 
 test('unresolved requests come first, newest activity first', () => {

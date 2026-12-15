@@ -36,6 +36,8 @@ export interface SubscriptionRecord {
   provider: BillingProviderKey; providerLabel: string | null; providerRef: string | null;
   /** Price at sign-up: later price changes only affect new subscribers. */
   priceSnapshotRs: number; discountCode: string | null;
+  /** A code the owner applied: this percent off, for this many more payments. Absent or 0 means none. */
+  discountPercent?: number; discountPeriodsLeft?: number;
   /** The one club that keeps running when Pro ends. Null means the first created. */
   activeClubId: string | null; cancelledAt: string | null; trialUsed: boolean; createdAt: string;
 }

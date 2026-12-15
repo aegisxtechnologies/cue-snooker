@@ -1,3 +1,4 @@
+import { afterPayment } from './discounts';
 import { addPeriod, ProError, type BillingProviderKey, type PlanConfig, type SubscriptionRecord } from './entitlements';
 
 // Payment providers plug in here. Nothing in this file moves real money.
@@ -63,7 +64,7 @@ export function applyManualPayment(ownerId: string, existing: SubscriptionRecord
     currentPeriodEnd: new Date(addPeriod(base, plan.period)).toISOString(),
     provider: 'manual', providerLabel: payment.methodLabel, providerRef: payment.reference ?? null,
     priceSnapshotRs: existing && existing.provider === 'manual' && existing.planKey === plan.key ? existing.priceSnapshotRs : plan.priceRs,
-    discountCode: existing?.discountCode ?? null, activeClubId: existing?.activeClubId ?? null, cancelledAt: null,
+    discountCode: existing?.discountCode ?? null, ...afterPayment(existing), activeClubId: existing?.activeClubId ?? null, cancelledAt: null,
     trialUsed: existing?.trialUsed ?? false, createdAt: existing?.createdAt ?? new Date(payment.receivedAt).toISOString(),
   };
 }

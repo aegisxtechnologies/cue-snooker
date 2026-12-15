@@ -11,7 +11,8 @@ export async function loadSubscriptionData() {
   const records: SubscriptionRecord[] = subscriptions.map(row => ({
     ownerId: row.ownerSupabaseId, planKey: row.planKey as PlanKey, status: row.status as SubStatus, trialEndsAt: iso(row.trialEndsAt),
     currentPeriodEnd: iso(row.currentPeriodEnd), provider: row.provider as BillingProviderKey, providerLabel: row.providerLabel,
-    providerRef: row.providerRef, priceSnapshotRs: row.priceSnapshotRs, discountCode: row.discountCode, activeClubId: row.activeClubId,
+    providerRef: row.providerRef, priceSnapshotRs: row.priceSnapshotRs, discountCode: row.discountCode,
+    discountPercent: row.discountPercent, discountPeriodsLeft: row.discountPeriodsLeft, activeClubId: row.activeClubId,
     cancelledAt: iso(row.cancelledAt), trialUsed: row.trialUsed, createdAt: row.createdAt.toISOString(),
   }));
   const configs: PlanConfig[] | undefined = plans.length ? plans.map(row => ({

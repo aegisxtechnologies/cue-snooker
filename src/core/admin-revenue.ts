@@ -2,6 +2,7 @@
 import { clubDay, csvCell, dayStart } from './accounting';
 import { recurringRevenue, rs } from './admin-overview';
 import { applyManualPayment } from './billing';
+import { amountDue } from './discounts';
 import {
   addPeriod, DEFAULT_PLANS, entitlementFor, OFFLINE_GRACE_DAYS, ProError, type PlanConfig, type PlanKey, type SubscriptionRecord,
 } from './entitlements';
@@ -43,6 +44,7 @@ export function buildRevenue(input: RevenueInput, now: number) {
   const label = (ownerId: string) => club.get(ownerId) ?? 'Owner ' + ownerId.slice(0, 6);
   const entitlements = new Map(input.subscriptions.map(sub => [sub.ownerId, entitlementFor(sub, plans, now)]));
   const { mrr, monthly, yearly } = recurringRevenue(entitlements.values());
+  const subscriptionOf = new Map(input.subscriptions.map(sub => [sub.ownerId, sub]));
 
   const inMonth = input.payments.filter(p => { const at = Date.parse(p.receivedAt); return at >= window.start && at < window.end; });
   const collected = inMonth.reduce((total, p) => total + p.amountRs, 0);
@@ -52,7 +54,7 @@ export function buildRevenue(input: RevenueInput, now: number) {
     && !!sub.currentPeriodEnd && Date.parse(sub.currentPeriodEnd) < now);
   const rows: RevenueRow[] = [
     ...(window.current ? overdue.map((sub): RevenueRow => ({ key: 'overdue-' + sub.ownerId, kind: 'overdue', date: sub.currentPeriodEnd!, ownerId: sub.ownerId, club: label(sub.ownerId),
-      method: sub.providerLabel ?? 'Manual payment', amountRs: sub.priceSnapshotRs, paused: Date.parse(sub.currentPeriodEnd!) + OFFLINE_GRACE_DAYS * DAY <= now })) : []),
+      method: sub.providerLabel ?? 'Manual payment', amountRs: amountDue(sub), paused: Date.parse(sub.currentPeriodEnd!) + OFFLINE_GRACE_DAYS * DAY <= now })) : []),
     ...inMonth.map((p): RevenueRow => ({ key: p.id, kind: 'paid', date: p.receivedAt, ownerId: p.ownerId, club: label(p.ownerId), method: METHOD_LABEL[p.method] ?? p.method, amountRs: p.amountRs, paused: false })),
   ].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'overdue' ? -1 : 1) || b.date.localeCompare(a.date) || a.key.localeCompare(b.key));
 
@@ -63,11 +65,11 @@ export function buildRevenue(input: RevenueInput, now: number) {
 
   const renewing = [...entitlements].filter(([, e]) => e.pro && !e.trial && !e.cancelScheduled && e.periodEnd
     && Date.parse(e.periodEnd) >= now && Date.parse(e.periodEnd) - now <= RENEWING_DAYS * DAY)
-    .map(([ownerId, e]) => ({ ownerId, club: label(ownerId), date: e.periodEnd!, amountRs: e.priceRs, manual: e.provider === 'manual' }))
+    .map(([ownerId, e]) => ({ ownerId, club: label(ownerId), date: e.periodEnd!, amountRs: amountDue(subscriptionOf.get(ownerId), e.priceRs), manual: e.provider === 'manual' }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.club.localeCompare(b.club));
 
   return { window, mrrRs: Math.round(mrr), monthly, yearly, runRateRs: Math.round(mrr) * 12, collectedRs: collected, paymentCount: inMonth.length,
-    overdue: { rs: overdue.reduce((total, sub) => total + sub.priceSnapshotRs, 0), owners: overdue.length }, rows, methodMix, renewing };
+    overdue: { rs: overdue.reduce((total, sub) => total + amountDue(sub), 0), owners: overdue.length }, rows, methodMix, renewing };
 }
 export type Revenue = ReturnType<typeof buildRevenue>;
 

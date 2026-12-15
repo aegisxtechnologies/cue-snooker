@@ -4,6 +4,7 @@ import type { ClubRepository, ClubSnapshot, ClubTable } from './club-repository'
 import { changeAccountPassword, MIN_PASSWORD } from './club-signup';
 import type { LocalAccount } from './durable-club';
 import { DEV_TOOLS } from './pro-gate';
+import SupportScreen from './SupportScreen';
 import { setSharing, sharingOn } from './share-usage';
 import { rupees } from './TableBoard';
 import { Sheet } from './TableSheets';
@@ -106,6 +107,7 @@ export default function SettingsScreens(props: Props) {
   else if (area === 'rates') screen = <RatesScreen {...ctx}/>;
   else if (area === 'durations') screen = <Durations {...ctx}/>;
   else if (area === 'account' && a === 'password') screen = <ChangePassword {...ctx}/>;
+  else if (area === 'account' && a === 'support') screen = <SupportScreen email={props.account.email} onBack={() => props.onNavigate('/settings/account')}/>;
   else if (area === 'account') screen = <Account {...ctx}/>;
   else screen = <Home {...ctx}/>;
   return <>{screen}{undo && <div className="rp-toast" role="status"><span>{undoError || undo.text}</span><button onClick={() => void runUndo()}>Undo</button></div>}</>;
@@ -451,6 +453,7 @@ function Account({ account, data, onNavigate, onSignOut, onToast, proActive }: C
     <Field label="Email" value={account.email} readOnly/>
     <div className="set-list">
       <button className="set-row" onClick={() => onNavigate('/settings/account/password')}><Lock size={22}/><span className="set-row-t"><span>Change password</span><small>At least {MIN_PASSWORD} characters</small></span><Chevron/></button>
+      <button className="set-row" onClick={() => onNavigate('/settings/account/support')}><Icon color="#A0A0A0"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H4zM17 14h3v5h-3z"/></Icon><span className="set-row-t"><span>Help and support</span><small>Ask a question and read our replies</small></span><Chevron/></button>
       {!proActive && <ShareUsage account={account} data={data} onToast={onToast}/>}
       <div className="set-row static"><Icon color="#A0A0A0"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon><span className="set-row-t"><span>CueCloud Pro</span><small>{proActive ? 'Active on this account' : 'Multi-club, sync and staff, coming later'}</small></span></div>
     </div>

@@ -1,4 +1,5 @@
 import { buildRevenue, monthWindow, planManualPayment, type PaymentRequest, type RevenueOwner } from '../core/admin-revenue';
+import { amountDue } from '../core/discounts';
 import { DEFAULT_PLANS, ProError } from '../core/entitlements';
 import { loadClubRecords } from './admin-clubs';
 import { loadSubscriptionData } from './admin-plans';
@@ -31,7 +32,7 @@ export async function adminRevenue(month: string | null, now = Date.now()) {
   const choices = owners.map(owner => {
     const sub = bySub.get(owner.ownerId);
     const planKey = sub && sub.planKey !== 'free' ? sub.planKey : 'pro_monthly';
-    return { ownerId: owner.ownerId, club: owner.club, city: owner.city, planKey, amountRs: sub && sub.planKey === planKey ? sub.priceSnapshotRs : price(planKey),
+    return { ownerId: owner.ownerId, club: owner.club, city: owner.city, planKey, amountRs: sub && sub.planKey === planKey ? amountDue(sub) : price(planKey),
       currentPeriodEnd: sub?.currentPeriodEnd ?? null };
   }).sort((a, b) => a.club.localeCompare(b.club));
   return { revenue, choices, plans: plans.filter(p => p.key !== 'free' && p.active).map(p => ({ key: p.key, name: p.name, period: p.period as 'month' | 'year', priceRs: p.priceRs })) };

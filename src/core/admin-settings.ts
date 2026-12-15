@@ -50,6 +50,7 @@ const SENTENCES: Record<string, (details: string) => string> = {
   SEND_ANNOUNCEMENT: details => details || 'Sent an announcement',
   SET_MIN_VERSION: details => details || 'Changed the oldest allowed app version',
   SUPPORT_REPLY: details => details || 'Replied to a support request',
+  UPDATE_DISCOUNT: details => details || 'Changed a discount code',
   UPDATE_LEAD: details => details || 'Changed a lead',
 };
 /** One readable sentence for an audit row, whatever action wrote it. */

@@ -21,7 +21,7 @@ export function createProStore(db: Pick<typeof prisma, 'proPlan' | 'proSubscript
       return {
         ownerId: r.ownerSupabaseId, planKey: r.planKey as PlanKey, status: r.status as SubStatus, trialEndsAt: iso(r.trialEndsAt),
         currentPeriodEnd: iso(r.currentPeriodEnd), provider: r.provider as BillingProviderKey, providerLabel: r.providerLabel,
-        providerRef: r.providerRef, priceSnapshotRs: r.priceSnapshotRs, discountCode: r.discountCode, activeClubId: r.activeClubId,
+        providerRef: r.providerRef, priceSnapshotRs: r.priceSnapshotRs, discountCode: r.discountCode, discountPercent: r.discountPercent, discountPeriodsLeft: r.discountPeriodsLeft, activeClubId: r.activeClubId,
         cancelledAt: iso(r.cancelledAt), trialUsed: r.trialUsed, createdAt: r.createdAt.toISOString(),
       };
     },
@@ -29,7 +29,7 @@ export function createProStore(db: Pick<typeof prisma, 'proPlan' | 'proSubscript
       const data = {
         planKey: s.planKey, status: s.status, trialEndsAt: s.trialEndsAt ? new Date(s.trialEndsAt) : null,
         currentPeriodEnd: s.currentPeriodEnd ? new Date(s.currentPeriodEnd) : null, provider: s.provider, providerLabel: s.providerLabel,
-        providerRef: s.providerRef, priceSnapshotRs: s.priceSnapshotRs, discountCode: s.discountCode, activeClubId: s.activeClubId,
+        providerRef: s.providerRef, priceSnapshotRs: s.priceSnapshotRs, discountCode: s.discountCode, discountPercent: s.discountPercent ?? 0, discountPeriodsLeft: s.discountPeriodsLeft ?? 0, activeClubId: s.activeClubId,
         cancelledAt: s.cancelledAt ? new Date(s.cancelledAt) : null, trialUsed: s.trialUsed, updatedAt: new Date(),
       };
       await db.proSubscription.upsert({ where: { ownerSupabaseId: s.ownerId }, create: { ownerSupabaseId: s.ownerId, createdAt: new Date(s.createdAt), ...data }, update: data });

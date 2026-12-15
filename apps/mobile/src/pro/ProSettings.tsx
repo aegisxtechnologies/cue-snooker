@@ -36,6 +36,10 @@ export default function ProSettings({ clubName, email, entitlement, clubCount, c
         <Icon color="#A0A0A0"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></Icon>
         <span className="set-row-t"><span>My clubs</span><small>{clubCount} club{clubCount === 1 ? '' : 's'} · switch from Live tables</small></span><Chevron/>
       </button>
+      <button className="set-row" onClick={() => onNavigate('/settings/account/support')}>
+        <Icon color="#A0A0A0"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H4zM17 14h3v5h-3z"/></Icon>
+        <span className="set-row-t"><span>Help and support</span><small>Ask a question and read our replies</small></span><Chevron/>
+      </button>
       <button className="set-row" onClick={() => onNavigate('/settings/club')}>
         <Icon color="#A0A0A0"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></Icon>
         <span className="set-row-t"><span>Club settings</span><small>Profile, tables, rates, durations</small></span><Chevron/>

@@ -92,6 +92,11 @@ export async function fetchPayments(auth: ProAuth): Promise<PaymentDto[]> {
   if (usingFake()) return (await fake()).paymentList(auth.ownerId);
   return (await call<{ payments: PaymentDto[] }>('/api/pro/payments', 'GET', auth)).payments;
 }
+/** Applies a discount code to this owner's plan. The next payments cost less; the server counts the use. */
+export async function redeemCode(auth: ProAuth, code: string): Promise<{ amountRs: number; description: string }> {
+  if (usingFake()) throw new ProApiError(0, 'NO_SERVER', 'Discount codes need the CueCloud server.');
+  return call<{ amountRs: number; description: string }>('/api/pro/discount', 'POST', auth, { code });
+}
 /** How to pay: amount, due date, code and the payment accounts. Only called in builds made with VITE_PAYMENT_UI="manual". */
 export async function fetchPaymentInfo(auth: ProAuth): Promise<PaymentInfoDto> {
   if (usingFake()) return (await fake()).paymentInfo(auth.ownerId);

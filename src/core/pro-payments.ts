@@ -2,6 +2,7 @@
 // the owner console share this file. The payment numbers themselves live ONLY in the server database
 // (see prisma/pro.sql); nothing here, and nothing in the app bundle, contains a real number.
 // The phone imports only ./pro-payment-format (and types from here), never the rules below.
+import { amountDue, discountNote } from './discounts';
 import { ProError, type PaymentDto } from './entitlements';
 import { normalizeIban, normalizePkMobile } from './pro-payment-format';
 import { validOwner, type ProDeps } from './pro-service';
@@ -137,6 +138,8 @@ export interface PaymentInfoDto {
   manualPayments: boolean;
   methods: PaymentMethodDto[];
   amountRs: number; dueDate: string | null; code: string | null;
+  /** A running discount, for example "50% off, 2 payments left". Absent when there is none. */
+  discount?: string | null;
   whatsappNumber: string | null; messageTemplate: string | null;
 }
 const NOTHING: PaymentInfoDto = { manualPayments: false, methods: [], amountRs: 0, dueDate: null, code: null, whatsappNumber: null, messageTemplate: null };
@@ -209,7 +212,7 @@ export async function getPaymentInfo(deps: PaymentDeps, ownerId: string): Promis
   if (!manualPayments) return { ...NOTHING };
   const methods = usableMethods(settings);
   const whatsappNumber = normalizePkMobile(settings.whatsappNumber);
-  const base = { manualPayments: true, methods, amountRs: sub.priceSnapshotRs, dueDate: sub.currentPeriodEnd, whatsappNumber, messageTemplate: templateProblem(settings.messageTemplate) ? DEFAULT_MESSAGE_TEMPLATE : settings.messageTemplate };
+  const base = { manualPayments: true, methods, amountRs: amountDue(sub), dueDate: sub.currentPeriodEnd, discount: discountNote(sub), whatsappNumber, messageTemplate: templateProblem(settings.messageTemplate) ? DEFAULT_MESSAGE_TEMPLATE : settings.messageTemplate };
   if (!methods.length) return { ...base, code: null };
   return { ...base, code: await ensurePaymentCode(deps.settings, id, deps.random) };
 }

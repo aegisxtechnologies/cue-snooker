@@ -71,7 +71,7 @@ async function main() {
     };
     const oldEnd = new Date(Date.now() + 3 * DAY);
     const mainClub = await createWebsite(clubOwner, 'Crystal Cue Club', 'Karachi', { currentPeriodEnd: oldEnd });
-    await createWebsite(otherOwner, 'Royal Snooker Lounge', 'Lahore', { currentPeriodEnd: new Date(Date.now() + 20 * DAY) });
+    const otherClubId = await createWebsite(otherOwner, 'Royal Snooker Lounge', 'Lahore', { currentPeriodEnd: new Date(Date.now() + 20 * DAY) });
     await createWebsite(lateOwner, 'Late Payer Club', 'Karachi', { currentPeriodEnd: new Date(Date.now() - 3 * DAY) });
 
     // The plan table must hold the three plans for payments to price against.
@@ -299,6 +299,50 @@ async function main() {
     for (let i = 0; i < 130; i++) if ((await call('/api/app/config?version=1.0.0')).status === 429) limited++;
     assert.ok(limited > 0, 'The public config endpoint is rate limited');
 
+    // Owner support: an owner sees only their own club's requests, replies reach the console, and replying reopens a resolved one.
+    const supportCall = (method: string, body?: unknown, token?: string) => call('/api/owner/support', { method, ...(body ? { body: JSON.stringify(body) } : {}), headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
+    assert.equal((await supportCall('GET')).status, 401);
+    const mine = await (await supportCall('GET', undefined, ownerToken)).json();
+    assert.equal(mine.tickets.length, 1);
+    assert.deepEqual(mine.tickets[0].messages.map((m: { author: string }) => m.author), ['owner', 'admin'], 'The owner sees the admin reply');
+    const hidden = await prisma.supportTicket.create({ data: { clubId: otherClubId, subject: 'Another club request', status: 'open' } });
+    assert.equal((await supportCall('POST', { ticketId: hidden.id, body: 'Not mine' }, ownerToken)).status, 404, 'Another club\'s request looks like it does not exist');
+    assert.equal((await supportCall('POST', { ticketId: randomUUID(), body: 'Nothing here' }, ownerToken)).status, 404);
+    assert.equal((await supportCall('POST', { ticketId: mine.tickets[0].id, body: '<b>' }, ownerToken)).status, 400);
+    assert.equal((await supportCall('POST', { ticketId: mine.tickets[0].id, body: 'Thanks, it works now.' }, ownerToken)).status, 200);
+    assert.equal((await prisma.supportTicket.findUniqueOrThrow({ where: { id: mine.tickets[0].id } })).status, 'open', 'A reply reopens a resolved request');
+    assert.equal(await prisma.supportMessage.count({ where: { ticketId: hidden.id } }), 0, 'Nothing was written to the other club');
+    for (let i = 0; i < 4; i++) assert.equal((await supportCall('POST', { subject: 'Question number ' + i, body: 'Hello' }, ownerToken)).status, 200);
+    assert.equal((await supportCall('POST', { subject: 'One too many', body: 'Hello' }, ownerToken)).status, 409, 'Open requests are capped');
+    assert.ok((await (await call('/admin/support', { session: adminSession })).text()).includes('Question number 0'), 'The console sees the owner request');
+
+    // Discount codes: an admin creates one, an owner applies it once, the next recorded payments use it up.
+    const discountBody = { code: 'FIXT50', percentOff: 50, periods: 2, maxUses: 1 };
+    assert.equal((await send('/api/admin/discounts', discountBody, 'POST', ownerSession)).status, 401);
+    assert.equal((await send('/api/admin/discounts', { ...discountBody, percentOff: 0 }, 'POST')).status, 400);
+    assert.equal((await send('/api/admin/discounts', { ...discountBody, percentOff: 100 }, 'POST')).status, 400, 'A 100% code is refused');
+    assert.equal((await send('/api/admin/discounts', discountBody, 'POST')).status, 200);
+    assert.equal((await send('/api/admin/discounts', discountBody, 'POST')).status, 409, 'A code cannot be created twice');
+    const otherToken = JSON.parse(Buffer.from(cookie(otherOwner).replace(/^base64-/, ''), 'base64url').toString()).access_token as string;
+    const redeem = (code: string, token?: string) => call('/api/pro/discount', { method: 'POST', body: JSON.stringify({ code }), headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
+    assert.equal((await redeem('FIXT50')).status, 401, 'Applying a code needs a sign-in');
+    assert.equal((await redeem('NOPE123', otherToken)).status, 404);
+    const applied = await redeem('fixt50', otherToken);
+    assert.equal(applied.status, 200, output);
+    assert.equal((await applied.json()).amountRs, 1250);
+    const afterRedeem = await prisma.proSubscription.findUniqueOrThrow({ where: { ownerSupabaseId: otherOwner.id } });
+    assert.deepEqual([afterRedeem.discountCode, afterRedeem.discountPercent, afterRedeem.discountPeriodsLeft], ['FIXT50', 50, 2]);
+    assert.equal((await prisma.consoleDiscount.findUniqueOrThrow({ where: { code: 'FIXT50' } })).used, 1);
+    assert.equal(await prisma.consoleDiscountRedemption.count({ where: { code: 'FIXT50', ownerSupabaseId: otherOwner.id } }), 1, 'The use is recorded against the owner');
+    assert.match(await (await call('/admin/revenue?record=' + otherOwner.id, { session: adminSession })).text(), /amountRs\\?"\s*:\s*1250/, 'The Record payment dialog pre-fills the discounted amount');
+    assert.equal((await redeem('FIXT50', otherToken)).status, 404, 'A used-up code reads as not valid');
+    assert.equal((await send('/api/admin/discounts', { code: 'FIXT50', active: false }, 'PUT')).status, 200);
+    assert.equal((await prisma.consoleDiscount.findUniqueOrThrow({ where: { code: 'FIXT50' } })).active, false);
+    assert.equal((await send('/api/admin/discounts', { code: 'MISSING1', active: false }, 'PUT')).status, 404);
+    assert.equal((await call('/api/admin/payments', { ...json({ ownerId: otherOwner.id, planKey: 'pro_monthly', method: 'cash', amountRs: 1250, receivedDay: clubDay(Date.now()) }), session: adminSession })).status, 200);
+    assert.equal((await prisma.proSubscription.findUniqueOrThrow({ where: { ownerSupabaseId: otherOwner.id } })).discountPeriodsLeft, 1, 'A recorded payment uses up one covered payment');
+    assert.ok((await (await call('/admin/plans', { session: adminSession })).text()).includes('FIXT50'), 'The Plans page lists the code');
+
     // Record payment: extends the period, writes the payment and the audit row, refuses a repeat.
     const payment = { ownerId: clubOwner.id, planKey: 'pro_monthly', method: 'jazzcash', amountRs: 2500, receivedDay: clubDay(Date.now()), reference: 'JC-TEST-1' };
     const paid = await call('/api/admin/payments', { ...json(payment), session: adminSession });
@@ -308,7 +352,7 @@ async function main() {
     const row = await prisma.proPayment.findFirst({ where: { ownerSupabaseId: clubOwner.id } });
     assert.equal(row?.amountRs, 2500);
     assert.equal(row?.recordedBy, adminEmail);
-    const paymentAudit = await prisma.auditLog.findFirst({ where: { action: 'RECORD_PAYMENT', actorEmail: adminEmail, createdAt: { gte: startedAt } } });
+    const paymentAudit = await prisma.auditLog.findFirst({ where: { action: 'RECORD_PAYMENT', actorEmail: adminEmail, createdAt: { gte: startedAt }, details: { contains: 'Rs 2,500' } } });
     assert.ok(paymentAudit?.details?.includes('Rs 2,500'), 'Recording a payment writes an audit row');
     assert.equal((await call('/api/admin/payments', { ...json(payment), session: adminSession })).status, 409, 'The same payment twice is refused');
     assert.equal(await prisma.proPayment.count({ where: { ownerSupabaseId: clubOwner.id } }), 1);
@@ -349,6 +393,8 @@ async function main() {
       prisma.proSubscription.deleteMany({ where: { ownerSupabaseId: { in: ownerIds } } }),
       prisma.user.deleteMany({ where: { supabaseId: { in: ownerIds } } }),
       prisma.ownerShare.deleteMany({ where: { ownerSupabaseId: { in: ownerIds } } }),
+      prisma.consoleDiscountRedemption.deleteMany({ where: { ownerSupabaseId: { in: ownerIds } } }),
+      prisma.consoleDiscount.deleteMany({ where: { createdBy: adminEmail } }),
       prisma.supportTicket.deleteMany({ where: { clubId: { in: websiteIds } } }),
       prisma.consoleLead.deleteMany({ where: { createdBy: adminEmail } }),
       prisma.club.deleteMany({ where: { id: { in: websiteIds } } }),

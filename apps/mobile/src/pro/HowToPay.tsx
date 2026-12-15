@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { Entitlement } from '../../../../src/core/entitlements';
 import { fillTemplate, groupAccount, groupMobile, waDigits, wholeRupees } from '../../../../src/core/pro-payment-format';
 import type { PaymentMethodDto } from '../../../../src/core/pro-payments';
-import { Icon, TopBar } from '../Settings';
+import { Field, Icon, TopBar } from '../Settings';
 import { writeProCache } from '../pro-gate';
 import { readPaymentCache } from './payment-cache';
 import { refreshBilling } from './payment-refresh';
-import { usingFake, type ProAuth } from './pro-api';
+import { redeemCode, usingFake, type ProAuth } from './pro-api';
 import { longDate, messageOf, PasswordSheet, rs } from './ProUi';
 
 const COPY = <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></>;
@@ -43,6 +43,9 @@ export default function HowToPay({ account, entitlement, onBack, onEntitlement, 
   const [cache, setCache] = useState(() => readPaymentCache(account.userId));
   const [tab, setTab] = useState('');
   const [ask, setAsk] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeText, setCodeText] = useState('');
+  const [askCode, setAskCode] = useState(false);
   const info = cache?.info ?? null;
   const started = useRef(false);
 
@@ -80,6 +83,11 @@ export default function HowToPay({ account, entitlement, onBack, onEntitlement, 
           <div><small>Amount to pay</small><div className="pay-big">{rs(amount)}</div></div>
           <div className="pay-due"><small>Due</small><div>{longDate(info.dueDate)}</div></div>
         </div>
+        {info.discount && <div className="pay-hint" role="status">Discount applied: {info.discount}</div>}
+        {!info.discount && !usingFake() && (codeOpen
+          ? <div className="pay-code"><Field label="Discount code" value={codeText} onChange={value => setCodeText(value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20))} autoComplete="off" maxLength={20}/>
+            <button className="cc-outline" disabled={codeText.length < 3} onClick={() => setAskCode(true)}>Apply code</button></div>
+          : <button className="cc-outline" onClick={() => setCodeOpen(true)}>Have a discount code?</button>)}
         <div className="pay-rule"/>
         <CopyRow label="Your payment code" value={code} onCopy={copy} big/>
         <div className="pay-hint">Write this code in the payment message so we can match it to your club.</div>
@@ -113,6 +121,14 @@ export default function HowToPay({ account, entitlement, onBack, onEntitlement, 
           : <button className="cc-primary" disabled>I have paid, send screenshot</button>}
       </div>
     </>}
+    {askCode && <PasswordSheet email={account.email} ownerId={account.userId} title="Apply discount code" body="Enter your password to apply the code to your plan."
+      cta="Apply code" onClose={() => setAskCode(false)} onDone={async auth => {
+        const done = await redeemCode(auth, codeText);
+        // The code is applied on the server from here on. Close first and refresh the amount separately, so a dropped connection
+        // while reloading never looks like the code failed (and a retry would only be refused as already used).
+        setAskCode(false); setCodeOpen(false); setCodeText(''); onToast(done.description + ' applied');
+        try { await load(auth); } catch { onToast('Code applied. Reopen this screen to see the new amount.'); }
+      }}/>}
     {ask && <PasswordSheet email={account.email} ownerId={account.userId} title="Confirm it’s you" body="Enter your password to load the payment details."
       cta="Load payment details" onClose={() => { setAsk(false); onBack(); }} onDone={load}/>}
   </div>;

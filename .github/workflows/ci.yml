@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main, cue-v2]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Values only for compiling; nothing here connects anywhere.
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma generate --schema prisma/schema.prisma
+      - name: Typecheck website
+        run: pnpm exec tsc --noEmit
+      - name: Typecheck phone app
+        run: pnpm exec tsc --noEmit -p apps/mobile/tsconfig.json
+      - name: Unit tests
+        run: pnpm test
+      - name: Secret scan
+        run: pnpm check:secrets
+      - name: Build website
+        run: pnpm build
+      - name: Build phone app
+        run: pnpm mobile:build

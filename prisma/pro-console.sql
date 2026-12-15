@@ -56,11 +56,32 @@ CREATE TABLE IF NOT EXISTS "OwnerShare" (
  "appVersion" TEXT NOT NULL DEFAULT '', "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Discount codes. An owner applies one to their next manual payments: percentOff for `periods` billing periods.
+CREATE TABLE IF NOT EXISTS "ConsoleDiscount" (
+ "code" TEXT PRIMARY KEY CHECK ("code" ~ '^[A-Z0-9]{3,20}$'),
+ "percentOff" INTEGER NOT NULL CHECK ("percentOff" BETWEEN 1 AND 100), "periods" INTEGER NOT NULL CHECK ("periods" BETWEEN 1 AND 24),
+ "maxUses" INTEGER CHECK ("maxUses" IS NULL OR "maxUses" BETWEEN 1 AND 100000), "used" INTEGER NOT NULL DEFAULT 0 CHECK ("used" >= 0),
+ "active" BOOLEAN NOT NULL DEFAULT true, "createdBy" TEXT, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- One row per owner and code, so an owner can never use the same code twice, whatever they applied in between.
+CREATE TABLE IF NOT EXISTS "ConsoleDiscountRedemption" (
+ "code" TEXT NOT NULL REFERENCES "ConsoleDiscount"("code") ON DELETE CASCADE, "ownerSupabaseId" TEXT NOT NULL,
+ "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY ("code", "ownerSupabaseId")
+);
+-- What the owner currently has: the percentage at the time they applied the code, and how many payments it still covers.
+DO $$
+BEGIN
+  IF to_regclass('public."ProSubscription"') IS NOT NULL THEN
+    ALTER TABLE "ProSubscription" ADD COLUMN IF NOT EXISTS "discountPercent" INTEGER NOT NULL DEFAULT 0 CHECK ("discountPercent" BETWEEN 0 AND 100);
+    ALTER TABLE "ProSubscription" ADD COLUMN IF NOT EXISTS "discountPeriodsLeft" INTEGER NOT NULL DEFAULT 0 CHECK ("discountPeriodsLeft" >= 0);
+  END IF;
+END $$;
+
 -- Same lock-down as every other table (see rls-policies.sql): RLS on and forced, no policies, no client grants.
 DO $$
 DECLARE target text;
 BEGIN
-  FOREACH target IN ARRAY ARRAY['SupportMessage','ConsoleSetting','ConsoleAnnouncement','ConsoleLead','ConsoleTerritory','ClubLocation','OwnerShare'] LOOP
+  FOREACH target IN ARRAY ARRAY['SupportMessage','ConsoleSetting','ConsoleAnnouncement','ConsoleLead','ConsoleTerritory','ClubLocation','OwnerShare','ConsoleDiscount','ConsoleDiscountRedemption'] LOOP
     IF to_regclass(format('public.%I', target)) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', target);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', target);

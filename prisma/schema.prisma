@@ -330,6 +330,8 @@ model ProSubscription {
   providerRef        String?
   priceSnapshotRs    Int
   discountCode       String?
+  discountPercent    Int       @default(0)
+  discountPeriodsLeft Int      @default(0)
   activeClubId       String?
   cancelledAt        DateTime?
   trialUsed          Boolean   @default(false)
@@ -479,4 +481,25 @@ model OwnerShare {
   billsPerDay     Float    @default(0)
   appVersion      String   @default("")
   updatedAt       DateTime @default(now())
+}
+
+// A discount an owner can apply to their next manual payments: percentOff for `periods` billing periods.
+model ConsoleDiscount {
+  code       String   @id
+  percentOff Int
+  periods    Int
+  maxUses    Int?
+  used       Int      @default(0)
+  active     Boolean  @default(true)
+  createdBy  String?
+  createdAt  DateTime @default(now())
+}
+
+// One row per owner and code: an owner can never use the same code twice.
+model ConsoleDiscountRedemption {
+  code            String
+  ownerSupabaseId String
+  createdAt       DateTime @default(now())
+
+  @@id([code, ownerSupabaseId])
 }

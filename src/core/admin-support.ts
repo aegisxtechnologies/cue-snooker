@@ -37,6 +37,20 @@ export function validateNewRequest(body: unknown): { clubId: string; subject: st
   return { clubId: id(value.clubId, 'a club'), subject: text(value.subject, 3, 120, 'The subject').replace(/\n/g, ' '), body: text(value.body, 1, 2000, 'The message') };
 }
 
+/** An owner's new request from the app: a subject and the first message. */
+export function validateOwnerRequest(body: unknown): { subject: string; body: string } {
+  const value = body as { subject?: unknown; body?: unknown } | null;
+  if (!value || typeof value !== 'object') throw new ProError(400, 'INVALID_TEXT', 'Write what you need help with.');
+  return { subject: text(value.subject, 3, 120, 'The subject').replace(/\n/g, ' '), body: text(value.body, 1, 2000, 'The message') };
+}
+/** An owner's reply in one of their own requests. */
+export function validateOwnerReply(body: unknown): { ticketId: string; body: string } {
+  const value = body as { ticketId?: unknown; body?: unknown } | null;
+  if (!value || typeof value !== 'object') throw new ProError(400, 'INVALID_TEXT', 'Write a message.');
+  return { ticketId: id(value.ticketId, 'a request'), body: text(value.body, 1, 2000, 'The message') };
+}
+export const MAX_OPEN_OWNER_REQUESTS = 5;
+
 export interface TicketRow { id: string; subject: string; status: string; createdAt: string; clubId: string; club: string; ownerName: string; lastMessageAt: string }
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
 
