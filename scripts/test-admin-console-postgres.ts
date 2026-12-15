@@ -57,6 +57,7 @@ async function main() {
   const originalMethods = await prisma.paymentMethodSetting.findMany();
   const originalTerritories = await prisma.consoleTerritory.findMany();
   const originalLocations = await prisma.clubLocation.findMany();
+  const originalConsoleSettings = await prisma.consoleSetting.findMany();
   const startedAt = new Date();
 
   try {
@@ -110,7 +111,8 @@ async function main() {
       ['/admin', 'Overview', ''], ['/admin/clubs', 'Clubs', 'Royal Snooker Lounge'], ['/admin/revenue', 'Revenue', ''],
       ['/admin/plans', 'Plans and pricing', 'Pro monthly'], ['/admin/clubs/' + mainClub, 'Crystal Cue Club', 'Crystal Cue Club'],
       ['/admin/settings', 'Settings', 'Pro sign-ups open'], ['/admin/settings/payments', 'Payment details', 'Account number'],
-      ['/admin/areas', 'Areas', 'Karachi'], ['/admin/map', 'Map', 'Karachi'],
+      ['/admin/areas', 'Areas', 'Karachi'], ['/admin/map', 'Map', 'Karachi'], ['/admin/health', 'App health', 'Announcement to clubs'],
+      ['/admin/growth', 'Growth', 'Leads pipeline'], ['/admin/support', 'Support', ''],
     ]) {
       const response = await call(path, { session: adminSession });
       assert.equal(response.status, 200, path);
@@ -205,6 +207,83 @@ async function main() {
     assert.ok(mapHtml.includes('Clifton'), 'The Map page lists the saved area');
     assert.ok(await prisma.auditLog.findFirst({ where: { action: 'SET_LOCATION', actorEmail: adminEmail, targetClubId: mainClub } }), 'Placing a club writes an audit row');
 
+    // App health: version floor, announcements and the public app config.
+    const send = (path: string, body: unknown, method = 'PUT', session = adminSession) => call(path, { ...json(body), method, session });
+    assert.equal((await send('/api/admin/health/min-version', { version: '1.3.2' }, 'PUT', ownerSession)).status, 401);
+    assert.equal((await send('/api/admin/health/min-version', { version: 'soon' })).status, 400);
+    assert.equal((await send('/api/admin/health/min-version', { version: '1.3.2' })).status, 200);
+    assert.equal((await prisma.consoleSetting.findUniqueOrThrow({ where: { key: 'minAppVersion' } })).value, '1.3.2');
+    const configUrl = '/api/app/config?pro=0&city=Lahore&version=';
+    const oldApp = await (await call(configUrl + '1.3.0')).json();
+    assert.equal(oldApp.updateRequired, true);
+    assert.equal((await (await call(configUrl + '1.4.0')).json()).updateRequired, false);
+    assert.equal((await send('/api/admin/health/announcements', { message: '', audience: 'all' }, 'POST')).status, 400);
+    assert.equal((await send('/api/admin/health/announcements', { message: 'Fixture notice', audience: 'city', city: 'lahore' }, 'POST', ownerSession)).status, 401);
+    const posted = await send('/api/admin/health/announcements', { message: 'Fixture notice', audience: 'city', city: 'lahore' }, 'POST');
+    assert.equal(posted.status, 200);
+    const announcementId = (await posted.json()).id as string;
+    assert.equal((await (await call(configUrl + '1.4.0')).json()).announcements.some((a: { message: string }) => a.message === 'Fixture notice'), true, 'A Lahore club sees the Lahore notice');
+    assert.equal((await (await call('/api/app/config?pro=0&city=Karachi&version=1.4.0')).json()).announcements.some((a: { message: string }) => a.message === 'Fixture notice'), false, 'A Karachi club does not');
+    assert.equal((await send('/api/admin/health/announcements', { id: announcementId })).status, 200);
+    assert.equal((await send('/api/admin/health/announcements', { id: announcementId })).status, 404, 'An ended announcement cannot be ended twice');
+    assert.equal((await (await call(configUrl + '1.4.0')).json()).announcements.some((a: { message: string }) => a.message === 'Fixture notice'), false, 'An ended notice stops showing');
+    assert.ok((await (await call('/admin/health', { session: adminSession })).text()).includes('Fixture notice'), 'The page lists the announcement');
+
+    // Growth: leads are validated, saved, moved and imported; the audit log records each.
+    assert.equal((await send('/api/admin/leads', { name: 'Cue Zone', city: 'rawalpindi' }, 'POST', ownerSession)).status, 401);
+    assert.equal((await send('/api/admin/leads', { name: 'X' }, 'POST')).status, 400);
+    const leadRes = await send('/api/admin/leads', { name: 'Fixture Lead', city: 'rawalpindi', area: 'Chaklala', rep: 'Abdullah' }, 'POST');
+    assert.equal(leadRes.status, 200);
+    const leadId = (await leadRes.json()).id as string;
+    assert.equal((await prisma.consoleLead.findUniqueOrThrow({ where: { id: leadId } })).city, 'Rawalpindi');
+    assert.equal((await send('/api/admin/leads', { id: leadId, stage: 'nope' })).status, 400);
+    assert.equal((await send('/api/admin/leads', { id: randomUUID(), stage: 'won' })).status, 404);
+    assert.equal((await send('/api/admin/leads', { id: leadId, stage: 'on_trial' })).status, 200);
+    assert.equal((await prisma.consoleLead.findUniqueOrThrow({ where: { id: leadId } })).stage, 'on_trial');
+    const imported = await (await send('/api/admin/leads/import', { csv: 'name,city,stage\nFixture Lead,Rawalpindi,\nImported One,Lahore,demo\nBad Row,Lahore,perhaps' }, 'POST')).json();
+    assert.deepEqual([imported.imported, imported.skippedTotal], [1, 2], 'One new club imported; a repeat and a bad stage skipped');
+    assert.equal((await send('/api/admin/leads/import', { csv: 'city\nLahore' }, 'POST')).status, 400);
+    assert.ok((await (await call('/admin/growth', { session: adminSession })).text()).includes('Fixture Lead'), 'The board lists the lead');
+
+    // Support: a request, a reply, a status change, and the audited read-only view.
+    const opened = await send('/api/admin/support/thread', { clubId: mainClub, subject: 'Cracked tablet screen', body: 'Can I use my phone?' }, 'PATCH');
+    assert.equal(opened.status, 200, output);
+    const ticketId = (await opened.json()).id as string;
+    assert.equal((await send('/api/admin/support/thread', { clubId: mainClub, subject: 'Cracked tablet screen', body: 'x' }, 'PATCH', ownerSession)).status, 401);
+    assert.equal((await send('/api/admin/support/thread', { ticketId, author: 'admin', body: 'Yes, sign in on your phone.' }, 'POST')).status, 200);
+    assert.equal((await prisma.supportTicket.findUniqueOrThrow({ where: { id: ticketId } })).status, 'in_progress', 'The first reply moves an open request to in progress');
+    assert.equal((await send('/api/admin/support/thread', { ticketId, author: 'robot', body: 'x' }, 'POST')).status, 400);
+    assert.equal((await send('/api/admin/support/thread', { ticketId, status: 'closed' })).status, 400);
+    assert.equal((await send('/api/admin/support/thread', { ticketId, status: 'resolved' })).status, 200);
+    assert.equal(await prisma.supportMessage.count({ where: { ticketId } }), 2);
+    assert.ok((await (await call('/admin/support?ticket=' + ticketId, { session: adminSession })).text()).includes('Yes, sign in on your phone.'), 'The page shows the conversation');
+    const views = () => prisma.auditLog.count({ where: { action: 'VIEW_AS_OWNER', actorEmail: adminEmail, createdAt: { gte: startedAt } } });
+    assert.equal(await views(), 0);
+    const denied = await call('/admin/clubs/' + mainClub + '/view', { session: ownerSession });
+    assert.notEqual(denied.status, 200, 'A club owner cannot use View as owner');
+    assert.equal(await views(), 0, 'A refused view writes nothing');
+    assert.equal((await call('/admin/clubs/' + mainClub + '/view', { session: adminSession })).status, 200);
+    assert.equal(await views(), 1, 'Opening View as owner writes one audit row');
+    assert.equal((await call('/admin/clubs/' + mainClub + '/view', { session: adminSession })).status, 200);
+    assert.equal(await views(), 2, 'Every open writes another');
+    assert.equal((await call('/admin/clubs/' + randomUUID() + '/view', { session: adminSession })).status, 404);
+    assert.equal(await views(), 2, 'An unknown club writes nothing');
+
+    // Free-app sharing: needs a sign-in, stores only the allowed fields, and turning it off deletes them.
+    const ownerToken = JSON.parse(Buffer.from(ownerSession.replace(/^base64-/, ''), 'base64url').toString()).access_token as string;
+    const share = (body: unknown, token?: string) => call('/api/owner/share', { method: 'PUT', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
+    const shared = { share: true, clubName: 'Fixture Free Club', city: 'lahore', area: 'DHA', tables: 4, billsPerDay: 12.3, appVersion: '' };
+    assert.equal((await share(shared)).status, 401, 'Sharing needs a sign-in');
+    assert.equal((await share({ ...shared, city: '' }, ownerToken)).status, 400);
+    assert.equal(await prisma.ownerShare.count({ where: { ownerSupabaseId: clubOwner.id } }), 0, 'Nothing is stored until the owner shares');
+    assert.equal((await share(shared, ownerToken)).status, 200);
+    const sharedRow = await prisma.ownerShare.findUniqueOrThrow({ where: { ownerSupabaseId: clubOwner.id } });
+    assert.deepEqual([sharedRow.shareUsage, sharedRow.city, sharedRow.area, sharedRow.tables, sharedRow.billsPerDay], [true, 'Lahore', 'DHA', 4, 12.3]);
+    assert.equal((await share({ ...shared, area: 'Gulberg' }, ownerToken)).status, 200, 'Sharing again updates the same row');
+    assert.equal(await prisma.ownerShare.count({ where: { ownerSupabaseId: clubOwner.id } }), 1);
+    assert.equal((await share({ share: false }, ownerToken)).status, 200);
+    assert.equal(await prisma.ownerShare.count({ where: { ownerSupabaseId: clubOwner.id } }), 0, 'Turning it off deletes what was shared');
+
     // Record payment: extends the period, writes the payment and the audit row, refuses a repeat.
     const payment = { ownerId: clubOwner.id, planKey: 'pro_monthly', method: 'jazzcash', amountRs: 2500, receivedDay: clubDay(Date.now()), reference: 'JC-TEST-1' };
     const paid = await call('/api/admin/payments', { ...json(payment), session: adminSession });
@@ -227,7 +306,7 @@ async function main() {
     if (process.argv.includes('--screens')) {
       const out = resolve('design/evidence/pro/phase7');
       mkdirSync(out, { recursive: true });
-      for (const [name, path] of [['overview', '/admin'], ['clubs', '/admin/clubs'], ['plans', '/admin/plans'], ['revenue', '/admin/revenue'], ['settings', '/admin/settings'], ['payments', '/admin/settings/payments'], ['areas', '/admin/areas'], ['map', '/admin/map']]) {
+      for (const [name, path] of [['overview', '/admin'], ['clubs', '/admin/clubs'], ['plans', '/admin/plans'], ['revenue', '/admin/revenue'], ['settings', '/admin/settings'], ['payments', '/admin/settings/payments'], ['areas', '/admin/areas'], ['map', '/admin/map'], ['health', '/admin/health'], ['growth', '/admin/growth'], ['support', '/admin/support?ticket=']]) {
         // Asynchronous on purpose: this process also hosts the fake Supabase auth server the page calls while rendering.
         const shot = spawn(process.execPath, ['design/tools/shot.mjs', 'page', origin + path, resolve(out, name + '-app.png')], {
           env: { ...process.env, CUE_SHOT_WIDTH: '1280', CUE_SHOT_HEIGHT: '800', CUE_SHOT_FIXTURE_COOKIE: JSON.stringify({ name: cookieName, value: adminSession }) },
@@ -254,6 +333,9 @@ async function main() {
       prisma.auditLog.deleteMany({ where: { actorEmail: adminEmail, createdAt: { gte: startedAt } } }),
       prisma.proSubscription.deleteMany({ where: { ownerSupabaseId: { in: ownerIds } } }),
       prisma.user.deleteMany({ where: { supabaseId: { in: ownerIds } } }),
+      prisma.ownerShare.deleteMany({ where: { ownerSupabaseId: { in: ownerIds } } }),
+      prisma.supportTicket.deleteMany({ where: { clubId: { in: websiteIds } } }),
+      prisma.consoleLead.deleteMany({ where: { createdBy: adminEmail } }),
       prisma.club.deleteMany({ where: { id: { in: websiteIds } } }),
       // Switches and payment details go back exactly as they were.
       prisma.platformSwitch.deleteMany(),
@@ -264,6 +346,9 @@ async function main() {
       prisma.consoleTerritory.createMany({ data: originalTerritories }),
       prisma.clubLocation.deleteMany(),
       prisma.clubLocation.createMany({ data: originalLocations }),
+      prisma.consoleAnnouncement.deleteMany({ where: { createdBy: adminEmail } }),
+      prisma.consoleSetting.deleteMany(),
+      prisma.consoleSetting.createMany({ data: originalConsoleSettings }),
     ]);
     // The plan table goes back exactly as it was, including who last changed each row.
     if (originalPlans.length) for (const { key, ...data } of originalPlans) await prisma.proPlan.update({ where: { key }, data });

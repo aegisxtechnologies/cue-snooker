@@ -4,6 +4,7 @@ import type { ClubRepository, ClubSnapshot, ClubTable } from './club-repository'
 import { changeAccountPassword, MIN_PASSWORD } from './club-signup';
 import type { LocalAccount } from './durable-club';
 import { DEV_TOOLS } from './pro-gate';
+import { setSharing, sharingOn } from './share-usage';
 import { rupees } from './TableBoard';
 import { Sheet } from './TableSheets';
 
@@ -405,7 +406,42 @@ function Durations({ data, locked, save, onNavigate, onToast }: Ctx) {
   </div>;
 }
 
-function Account({ account, onNavigate, onSignOut, proActive }: Ctx) {
+/** Free phones: an off-by-default choice to share city, area and two counts. Changing it asks for the password again. */
+function ShareUsage({ account, data, onToast }: Pick<Ctx, 'account' | 'data' | 'onToast'>) {
+  const [on, setOn] = useState(sharingOn);
+  const [asking, setAsking] = useState<boolean | null>(null);
+  const [password, setPassword] = useState('');
+  const [area, setArea] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const close = () => { setAsking(null); setPassword(''); setError(''); };
+  const confirm = async () => {
+    if (asking === null) return;
+    if (!password) { setError('Enter your password to confirm.'); return; }
+    if (asking && account.city.trim().length < 2) { setError('Add your city in Club settings first.'); return; }
+    setBusy(true); setError('');
+    try { await setSharing(asking, { email: account.email, clubName: account.clubName, city: account.city, data }, password, area); setOn(asking); onToast(asking ? 'Sharing is on' : 'Sharing is off and your details were deleted'); close(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save. Try again.'); } finally { setBusy(false); }
+  };
+  return <>
+    <button className="set-row" role="switch" aria-checked={on} onClick={() => setAsking(!on)}>
+      <Icon color="#A0A0A0"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></Icon>
+      <span className="set-row-t"><span>Share my area and basic usage</span><small>{on ? 'On. Tap to turn off' : 'Off. Helps CueCloud see where clubs are'}</small></span>
+      <span className={'set-pill' + (on ? ' pro' : '')}>{on ? 'On' : 'Off'}</span>
+    </button>
+    {asking !== null && <Sheet label="Share my area and basic usage" onClose={close}>
+      <div><h2>{asking ? 'Share with CueCloud?' : 'Stop sharing?'}</h2>
+        <p className="cc-body">{asking ? 'CueCloud will see your club name, city, the area you type, how many tables you have and about how many bills you log a day. Never customer names or phone numbers. Nothing else leaves this phone, and you can turn it off at any time.' : 'Everything you shared is deleted from CueCloud. Your tables, bills and reports stay on this phone.'}</p></div>
+      {asking && <Field label="Area (optional)" value={area} onChange={setArea} maxLength={60} placeholder="For example Saddar"/>}
+      <Field label="Your password" type="password" value={password} onChange={setPassword} autoComplete="current-password" maxLength={72}/>
+      {error && <div className="set-note" role="alert">{error}</div>}
+      <button className="cc-primary" disabled={busy} onClick={() => void confirm()}>{busy ? 'Saving…' : asking ? 'Share' : 'Stop sharing and delete'}</button>
+      <button className="cc-outline" onClick={close}>Cancel</button>
+    </Sheet>}
+  </>;
+}
+
+function Account({ account, data, onNavigate, onSignOut, onToast, proActive }: Ctx) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   return <div className="pg g16" role="region" aria-label="Account">
@@ -415,10 +451,11 @@ function Account({ account, onNavigate, onSignOut, proActive }: Ctx) {
     <Field label="Email" value={account.email} readOnly/>
     <div className="set-list">
       <button className="set-row" onClick={() => onNavigate('/settings/account/password')}><Lock size={22}/><span className="set-row-t"><span>Change password</span><small>At least {MIN_PASSWORD} characters</small></span><Chevron/></button>
+      {!proActive && <ShareUsage account={account} data={data} onToast={onToast}/>}
       <div className="set-row static"><Icon color="#A0A0A0"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon><span className="set-row-t"><span>CueCloud Pro</span><small>{proActive ? 'Active on this account' : 'Multi-club, sync and staff, coming later'}</small></span></div>
     </div>
     <div className="bill-card set-offline"><Icon color={GREEN}><path d="M3 3l18 18M2 9a15 15 0 0 1 5-3M22 9a15 15 0 0 0-8-4M5 12.5a10 10 0 0 1 3-2M19 12.5a10 10 0 0 0-3-2M8.5 16a5 5 0 0 1 7 0"/></Icon>
-      <div className="set-note">Your tables, bills and reports are saved on this phone and work without internet. Nothing is sent to a server.</div></div>
+      <div className="set-note">Your tables, bills and reports are saved on this phone and work without internet. Nothing is sent to a server unless you turn on sharing above.</div></div>
     <button className="cc-outline set-signout" onClick={() => setConfirm(true)}><Icon size={20}><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></Icon>Sign out</button>
     {confirm && <Sheet label="Sign out" onClose={() => setConfirm(false)}>
       <div><h2>Sign out of this phone?</h2><p className="cc-body">Your club data stays saved on this phone and comes back when you sign in again with the same account.</p></div>

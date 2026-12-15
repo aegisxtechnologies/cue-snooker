@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  IconActivity, IconBell, IconBrandWhatsapp, IconBuildingStore, IconCash, IconChartBar, IconDeviceMobile, IconHistory, IconLogout, IconMap2, IconMessage2, IconSettings, IconTag, IconTarget, IconUserCog, IconUserPlus,
+  IconActivity, IconBell, IconBrandWhatsapp, IconBuildingStore, IconCash, IconChartBar, IconDeviceMobile, IconFilter, IconHeadset, IconHistory, IconLogout, IconMap2, IconSettings, IconTag, IconTarget, IconUserCog, IconUserPlus,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
@@ -15,14 +15,15 @@ const console_ = [
   { label: 'Areas', path: '/admin/areas', Icon: IconTarget },
   { label: 'Plans and pricing', path: '/admin/plans', Icon: IconTag },
   { label: 'Revenue', path: '/admin/revenue', Icon: IconCash },
+  { label: 'Support', path: '/admin/support', Icon: IconHeadset },
+  { label: 'App health', path: '/admin/health', Icon: IconActivity },
+  { label: 'Growth', path: '/admin/growth', Icon: IconFilter },
   { label: 'Settings', path: '/admin/settings', Icon: IconSettings },
 ];
 const tools = [
   { label: 'Manage accounts', path: '/admin/clubs/manage', Icon: IconUserCog },
   { label: 'Onboard a club', path: '/admin/onboard', Icon: IconUserPlus },
-  { label: 'Support tickets', path: '/admin/support', Icon: IconMessage2 },
   { label: 'WhatsApp logs', path: '/admin/whatsapp', Icon: IconBrandWhatsapp },
-  { label: 'System health', path: '/admin/health', Icon: IconActivity },
   { label: 'Usage analytics', path: '/admin/analytics', Icon: IconChartBar },
   { label: 'Devices and stats', path: '/admin/devices', Icon: IconDeviceMobile },
   { label: 'Broadcasts', path: '/admin/announcements', Icon: IconBell },

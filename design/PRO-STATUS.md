@@ -130,16 +130,17 @@ Known limits of Phase 1:
 | 7 | AdminOverview | A1 | verified | | Postgres test passes; `design/evidence/pro/phase7/overview-side.png`. See Phase 7 notes above |
 | 7 | AdminClubs | A2 | verified | | Postgres test passes; `clubs-side.png`. No Area filter yet; Add club opens the existing onboarding page |
 | 7 | AdminClubDetail | A3 | verified | | Page renders against Postgres (no screenshot comparison yet). No private notes, Extend trial or View as owner yet |
-| 7 | AdminMap | A4 | not started | | |
-| 7 | AdminAreas | A5 | not started | | |
+| 7 | AdminMap | A4 | verified, partly built | d938d86 | Leaflet on OpenStreetMap tiles; pins by plan and health, city and plan filters, areas of the chosen city, and a form (or a click on the map) to place a club. Clubs with no saved position sit on their city centre, drawn dashed. No "good places to visit next" list: nothing stores it |
+| 7 | AdminAreas | A5 | verified | d938d86 | Clubs, MRR, rep and target per city, editable in the row; add a city |
 | 7 | AdminPlans | A6 | verified, partly built | | Postgres test passes; `plans-side.png`. Price, limits, trial days and on-sale are editable and audited. Discount codes are not built (needs a table and checkout wiring); the Free/Pro feature list is read-only because features are fixed in code |
 | 7 | AdminRevenue | A7 | verified | | Postgres test passes; `revenue-side.png`. Payments in the chosen month, overdue clubs and renewals |
 | 7 | AdminMarkPaid | A8 | verified | | Creates the `ProPayment` record that P35/P36 list and extends the subscription with `applyManualPayment`, with an audit row, in one transaction. Run against Postgres, including the duplicate guard |
-| 7 | AdminSupport | A9 | not started | | view as owner is read-only and audited |
-| 7 | AdminHealth | A10 | not started | | |
-| 7 | AdminGrowth | A11 | not started | | |
-| 7 | AdminSettings | A12 | not started | | Gets an "Edit payment details" link next to the "Accept manual payments" switch (= `PlatformSwitch.manualPayments`, already on the server) |
-| 7 | AdminPayMethods | A13 | planned | | `src/app/(owner)/owner/settings/payments`, SUPER_ADMIN_EMAIL only. Edit Easypaisa, JazzCash, Bank, WhatsApp number, message template, with a live "What clubs see" preview. Validation (03XXXXXXXXX or +923XXXXXXXXX, IBAN PK + 24 chars, template up to 300 chars with only {amount} {club} {code}) and the audit log helper (who, which method, last 4 digits only) already exist in `src/core/pro-payments.ts` with tests |
+| 7 | AdminSupport | A9 | built, not verified | | Requests with a conversation, status, WhatsApp, log a request, and View as owner (read-only, audit row written before any data is read, one row per open). Replies are saved here, not sent to the owner. Unit tests pass; Postgres test written but not run |
+| 7 | AdminHealth | A10 | built, not verified | | Versions in use, offline clubs, problems from club health, force-update floor, announcements, plus the public `GET /api/app/config`. The app does not read that endpoint yet. Unit tests pass; Postgres test written but not run |
+| 7 | AdminGrowth | A11 | built, not verified | | Funnel (from account, installs are not recorded) and leads board with add, move and CSV import. No "where sign-ups come from" card: nothing records the source. Unit tests pass; Postgres test written but not run |
+| 7 | AdminSettings | A12 | verified | e3308be | Single super admin (invites off), audit log, switches: Pro sign-ups open (enforced on subscribe) and Accept manual payments. "Nudge Free clubs" and "Maintenance mode" are left out because nothing in the app would read them |
+| 7 | AdminPayMethods | A13 | verified | e3308be | `/admin/settings/payments`; audit row keeps only the last 4 digits (checked against Postgres) |
+| 7 | Free app share switch | | built, not verified | | Settings > Account on a Free phone: off by default, password required to turn on or off, sends club name, city, a typed area, table count and bills per day. `PUT /api/owner/share`; off deletes the row. Unit tests and both typechecks pass; not run on a device or against Postgres |
 | last | Alerts | P30 | on hold | | idea, needs your word |
 | last | Customers | P31 | on hold | | idea, needs your word |
 | last | TopUp | P32 | on hold | | idea, needs your word |
