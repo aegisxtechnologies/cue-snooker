@@ -1,5 +1,5 @@
 /** Console pages already rebuilt in the dark style. Anything else under /admin still shows its website styling. */
-const REBUILT = new Set(['/admin', '/admin/clubs', '/admin/revenue', '/admin/plans', '/admin/settings', '/admin/settings/payments']);
+const REBUILT = new Set(['/admin', '/admin/clubs', '/admin/revenue', '/admin/plans', '/admin/map', '/admin/areas', '/admin/settings', '/admin/settings/payments']);
 
 export function isConsolePath(path: string) {
   return REBUILT.has(path) || /^\/admin\/clubs\/(?!manage$)[^/]+$/.test(path);

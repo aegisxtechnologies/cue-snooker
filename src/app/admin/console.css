@@ -118,6 +118,28 @@
 .admin-more .owner-button:disabled { opacity: .5; cursor: not-allowed; }
 .admin-audit { min-width: 460px; }
 .admin-audit td:first-child, .admin-audit td:nth-child(2) { white-space: nowrap; }
+.admin-cell { min-height: 40px; width: 100%; min-width: 120px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--owner-ink); font: inherit; }
+.admin-cell:hover { border-color: var(--owner-border); }
+.admin-cell:focus-visible { border-color: var(--owner-green); background: #0f0f0f; outline: 0; }
+.admin-cell-num { width: 7ch; min-width: 0; text-align: left; }
+.admin-coverage { display: flex; align-items: center; gap: 8px; min-width: 200px; }
+.admin-coverage .admin-track { width: 90px; flex: none; }
+.admin-add-city { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--owner-border); }
+.admin-add-city .admin-cell { border-color: var(--owner-border); width: auto; }
+.admin-areas { min-width: 760px; }
+.admin-map-card { padding: 0; overflow: hidden; display: grid; align-content: start; }
+.admin-map { height: 460px; background: #111; }
+.admin-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.5); }
+.admin-map .leaflet-popup-content a { color: #1a7f3c; font-weight: 600; }
+.admin-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px; color: var(--owner-muted); font-size: 13px; }
+.admin-legend li { display: flex; align-items: center; gap: 6px; }
+.admin-legend i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #0a0a0a; }
+.admin-legend i.is-approx { border: 2px dashed var(--owner-muted); background: transparent; }
+.admin-locate { padding: 16px; border-top: 1px solid var(--owner-border); }
+.admin-locate h3 { font-size: 15px; font-weight: 700; }
+.admin-locate > label, .admin-locate .admin-pair { margin: 0; }
+.admin-locate select { min-height: 44px; padding: 0 12px; border: 1px solid var(--owner-border); border-radius: 10px; background: #0f0f0f; color: var(--owner-ink); font-size: 15px; width: 100%; }
+.admin-hint { font-size: 13px; }
 .admin-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 16px; }
 .admin-pair label, .admin-form > label { display: grid; gap: 6px; color: var(--owner-muted); font-size: 13px; }
 @media (max-width: 640px) { .admin-pair { grid-template-columns: 1fr; } }

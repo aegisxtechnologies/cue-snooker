@@ -125,6 +125,7 @@ model SupportTicket {
   notes       String    @default("")
   createdAt   DateTime  @default(now())
   resolvedAt  DateTime?
+  messages    SupportMessage[]
 
   @@index([clubId])
   @@index([status])
@@ -391,4 +392,91 @@ model ProPaymentCode {
   ownerSupabaseId String   @id
   code            String   @unique
   createdAt       DateTime @default(now())
+}
+
+// ---- Owner console (prisma/pro-console.sql) ----
+// Replies in a support request; the request itself is SupportTicket.
+model SupportMessage {
+  id        String        @id @default(uuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author    String
+  body      String
+  createdBy String?
+  createdAt DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+// Small named settings. Row "minAppVersion": the oldest app version allowed (empty means no floor).
+model ConsoleSetting {
+  key       String   @id
+  value     String   @default("")
+  updatedBy String?
+  updatedAt DateTime @default(now())
+}
+
+// Messages shown inside the app: to everyone, to Pro clubs only, or to one city.
+model ConsoleAnnouncement {
+  id        String    @id @default(uuid())
+  message   String
+  audience  String
+  city      String    @default("")
+  createdBy String?
+  createdAt DateTime  @default(now())
+  endsAt    DateTime?
+
+  @@index([createdAt])
+}
+
+// Clubs the sales team plans to sign up.
+model ConsoleLead {
+  id        String   @id @default(uuid())
+  name      String
+  city      String   @default("")
+  area      String   @default("")
+  rep       String   @default("")
+  note      String   @default("")
+  stage     String
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+
+  @@index([stage])
+}
+
+// A target number of clubs and a sales rep for each city.
+model ConsoleTerritory {
+  city      String   @id
+  target    Int      @default(0)
+  rep       String   @default("")
+  updatedBy String?
+  updatedAt DateTime @default(now())
+}
+
+// Where a club is. clubKey is a website club id or a Pro club id.
+model ClubLocation {
+  clubKey   String   @id
+  lat       Float
+  lng       Float
+  area      String   @default("")
+  source    String   @default("admin")
+  updatedBy String?
+  updatedAt DateTime @default(now())
+}
+
+// A Free owner's choice to share their area and basic usage. Off unless switched on after signing in.
+// Only a city, an area, a position and counts are kept: never a customer name or phone number.
+model OwnerShare {
+  ownerSupabaseId String   @id
+  shareUsage      Boolean  @default(false)
+  clubName        String   @default("")
+  city            String   @default("")
+  area            String   @default("")
+  lat             Float?
+  lng             Float?
+  tables          Int      @default(0)
+  billsPerDay     Float    @default(0)
+  appVersion      String   @default("")
+  updatedAt       DateTime @default(now())
 }

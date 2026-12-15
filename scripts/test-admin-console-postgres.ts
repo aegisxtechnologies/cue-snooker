@@ -55,6 +55,8 @@ async function main() {
   const originalPlans = await prisma.proPlan.findMany();
   const originalSwitches = await prisma.platformSwitch.findMany();
   const originalMethods = await prisma.paymentMethodSetting.findMany();
+  const originalTerritories = await prisma.consoleTerritory.findMany();
+  const originalLocations = await prisma.clubLocation.findMany();
   const startedAt = new Date();
 
   try {
@@ -108,6 +110,7 @@ async function main() {
       ['/admin', 'Overview', ''], ['/admin/clubs', 'Clubs', 'Royal Snooker Lounge'], ['/admin/revenue', 'Revenue', ''],
       ['/admin/plans', 'Plans and pricing', 'Pro monthly'], ['/admin/clubs/' + mainClub, 'Crystal Cue Club', 'Crystal Cue Club'],
       ['/admin/settings', 'Settings', 'Pro sign-ups open'], ['/admin/settings/payments', 'Payment details', 'Account number'],
+      ['/admin/areas', 'Areas', 'Karachi'], ['/admin/map', 'Map', 'Karachi'],
     ]) {
       const response = await call(path, { session: adminSession });
       assert.equal(response.status, 200, path);
@@ -183,6 +186,25 @@ async function main() {
     assert.equal((await (await payPut(details)).json()).changed, 0, 'An unchanged save writes nothing');
     assert.ok((await (await call('/admin/settings/payments', { session: adminSession })).text()).includes('03001234567'), 'The form shows the saved number to the admin');
 
+    // Areas and Map: territories and positions are validated, saved and audited.
+    const areaPut = (body: unknown, session = adminSession) => call('/api/admin/areas', { ...json(body), method: 'PUT', session });
+    assert.equal((await areaPut({ city: 'Karachi', target: 100, rep: 'Ali' }, ownerSession)).status, 401);
+    assert.equal((await areaPut({ city: 'Karachi', target: -4, rep: 'Ali' })).status, 400);
+    assert.equal((await areaPut({ city: 'Karachi', target: 100, rep: 'Ali Raza' })).status, 200);
+    const territory = await prisma.consoleTerritory.findUniqueOrThrow({ where: { city: 'Karachi' } });
+    assert.deepEqual([territory.target, territory.rep, territory.updatedBy], [100, 'Ali Raza', adminEmail]);
+    assert.ok((await (await call('/admin/areas', { session: adminSession })).text()).includes('Ali Raza'), 'The Areas page shows the saved rep');
+    assert.ok(await prisma.auditLog.findFirst({ where: { action: 'UPDATE_TERRITORY', actorEmail: adminEmail } }), 'Saving a territory writes an audit row');
+    const locationPut = (body: unknown, session = adminSession) => call('/api/admin/locations', { ...json(body), method: 'PUT', session });
+    assert.equal((await locationPut({ clubKey: mainClub, lat: 24.81, lng: 67.03, area: 'Clifton' }, ownerSession)).status, 401);
+    assert.equal((await locationPut({ clubKey: mainClub, lat: 67.03, lng: 24.81, area: 'Swapped' })).status, 400, 'A swapped latitude and longitude is refused');
+    assert.equal((await locationPut({ clubKey: randomUUID(), lat: 24.81, lng: 67.03, area: '' })).status, 404);
+    assert.equal((await locationPut({ clubKey: mainClub, lat: 24.81, lng: 67.03, area: 'Clifton' })).status, 200);
+    assert.equal((await prisma.clubLocation.findUniqueOrThrow({ where: { clubKey: mainClub } })).area, 'Clifton');
+    const mapHtml = await (await call('/admin/map?city=Karachi', { session: adminSession })).text();
+    assert.ok(mapHtml.includes('Clifton'), 'The Map page lists the saved area');
+    assert.ok(await prisma.auditLog.findFirst({ where: { action: 'SET_LOCATION', actorEmail: adminEmail, targetClubId: mainClub } }), 'Placing a club writes an audit row');
+
     // Record payment: extends the period, writes the payment and the audit row, refuses a repeat.
     const payment = { ownerId: clubOwner.id, planKey: 'pro_monthly', method: 'jazzcash', amountRs: 2500, receivedDay: clubDay(Date.now()), reference: 'JC-TEST-1' };
     const paid = await call('/api/admin/payments', { ...json(payment), session: adminSession });
@@ -205,7 +227,7 @@ async function main() {
     if (process.argv.includes('--screens')) {
       const out = resolve('design/evidence/pro/phase7');
       mkdirSync(out, { recursive: true });
-      for (const [name, path] of [['overview', '/admin'], ['clubs', '/admin/clubs'], ['plans', '/admin/plans'], ['revenue', '/admin/revenue'], ['settings', '/admin/settings'], ['payments', '/admin/settings/payments']]) {
+      for (const [name, path] of [['overview', '/admin'], ['clubs', '/admin/clubs'], ['plans', '/admin/plans'], ['revenue', '/admin/revenue'], ['settings', '/admin/settings'], ['payments', '/admin/settings/payments'], ['areas', '/admin/areas'], ['map', '/admin/map']]) {
         // Asynchronous on purpose: this process also hosts the fake Supabase auth server the page calls while rendering.
         const shot = spawn(process.execPath, ['design/tools/shot.mjs', 'page', origin + path, resolve(out, name + '-app.png')], {
           env: { ...process.env, CUE_SHOT_WIDTH: '1280', CUE_SHOT_HEIGHT: '800', CUE_SHOT_FIXTURE_COOKIE: JSON.stringify({ name: cookieName, value: adminSession }) },
@@ -238,6 +260,10 @@ async function main() {
       prisma.platformSwitch.createMany({ data: originalSwitches }),
       prisma.paymentMethodSetting.deleteMany(),
       prisma.paymentMethodSetting.createMany({ data: originalMethods.map(row => ({ ...row, data: row.data as never })) }),
+      prisma.consoleTerritory.deleteMany(),
+      prisma.consoleTerritory.createMany({ data: originalTerritories }),
+      prisma.clubLocation.deleteMany(),
+      prisma.clubLocation.createMany({ data: originalLocations }),
     ]);
     // The plan table goes back exactly as it was, including who last changed each row.
     if (originalPlans.length) for (const { key, ...data } of originalPlans) await prisma.proPlan.update({ where: { key }, data });

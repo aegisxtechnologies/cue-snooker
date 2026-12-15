@@ -45,6 +45,12 @@ const SENTENCES: Record<string, (details: string) => string> = {
   RESET_PASSWORD: details => details || 'Reset a password',
   UPDATE_TICKET: details => details || 'Updated a support request',
   VIEW_AS_OWNER: details => details || 'Viewed a club as owner',
+  UPDATE_TERRITORY: details => details || 'Changed a territory',
+  SET_LOCATION: details => details || 'Set a club position',
+  SEND_ANNOUNCEMENT: details => details || 'Sent an announcement',
+  SET_MIN_VERSION: details => details || 'Changed the oldest allowed app version',
+  SUPPORT_REPLY: details => details || 'Replied to a support request',
+  UPDATE_LEAD: details => details || 'Changed a lead',
 };
 /** One readable sentence for an audit row, whatever action wrote it. */
 export function auditSentence(action: string, details: string): string {
