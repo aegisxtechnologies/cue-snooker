@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from 'tailwindcss';
 import theme from '../../tailwind.config';
@@ -30,8 +31,10 @@ function paymentUi(mode: string): 'manual' | 'off' {
   return !wanted && mode === 'development' ? 'manual' : 'off';
 }
 
+const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 export default defineConfig(({ mode }) => ({
-  define: { __CUE_DEV_TOOLS__: JSON.stringify(mode === 'development'), __CUE_PAYMENT_UI__: JSON.stringify(paymentUi(mode)) },
+  define: { __CUE_DEV_TOOLS__: JSON.stringify(mode === 'development'), __CUE_PAYMENT_UI__: JSON.stringify(paymentUi(mode)), __CUE_APP_VERSION__: JSON.stringify(appVersion) },
   esbuild: { jsx: 'automatic' },
   // Read the repo-root .env.local so the app and website share one Supabase config.
   // Only the public URL and publishable key are exposed; server secrets in the same file

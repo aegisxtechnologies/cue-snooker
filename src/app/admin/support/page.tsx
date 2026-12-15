@@ -39,7 +39,7 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
             {/* A plain link on purpose: opening it writes an audit row, so it must never be prefetched. */}
             {owner && <a className="owner-button owner-primary" href={'/admin/clubs/' + owner.clubId + '/view'}>View as owner</a>}
             {wa && <a className="owner-button" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>}</div></div>
-        <p className="admin-preview">View as owner is read-only. Every time you open a club's data it is written to the audit log.</p>
+        <p className="admin-preview">View as owner is read-only. Every time you open a club&apos;s data it is written to the audit log.</p>
         {thread && <SupportThread key={selected.id} ticketId={selected.id} status={selected.status} messages={thread.messages} owner={owner?.name || 'Owner'} now={now}/>}
       </section>}
     </div>}

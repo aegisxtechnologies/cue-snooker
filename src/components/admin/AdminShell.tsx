@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  IconActivity, IconBell, IconBrandWhatsapp, IconBuildingStore, IconCash, IconChartBar, IconDeviceMobile, IconFilter, IconHeadset, IconHistory, IconLogout, IconMap2, IconSettings, IconTag, IconTarget, IconUserCog, IconUserPlus,
+  IconActivity, IconBrandWhatsapp, IconBuildingStore, IconCash, IconChartBar, IconDeviceMobile, IconFilter, IconHeadset, IconHistory, IconLogout, IconMap2, IconSettings, IconTag, IconTarget, IconUserCog, IconUserPlus,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
@@ -26,7 +26,6 @@ const tools = [
   { label: 'WhatsApp logs', path: '/admin/whatsapp', Icon: IconBrandWhatsapp },
   { label: 'Usage analytics', path: '/admin/analytics', Icon: IconChartBar },
   { label: 'Devices and stats', path: '/admin/devices', Icon: IconDeviceMobile },
-  { label: 'Broadcasts', path: '/admin/announcements', Icon: IconBell },
   { label: 'Audit log', path: '/admin/audit', Icon: IconHistory },
 ];
 

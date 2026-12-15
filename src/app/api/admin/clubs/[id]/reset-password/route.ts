@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
+import { crossSiteBlock } from '@/lib/admin-write';
 import bcrypt from 'bcryptjs';
 
 // POST: Reset password of the club's owner user
@@ -11,11 +12,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const blocked = crossSiteBlock(req);
+    if (blocked) return blocked;
     const { id: clubId } = await params;
     const { password } = await req.json();
 
-    if (!password || password.length < 6) {
-      return NextResponse.json({ error: 'Password must be at least 6 characters long.' }, { status: 400 });
+    if (typeof password !== 'string' || password.length < 8 || password.length > 72) {
+      return NextResponse.json({ error: 'Password must be 8 to 72 characters long.' }, { status: 400 });
     }
 
     // 1. Locate the owner user of this club

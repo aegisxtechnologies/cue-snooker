@@ -284,6 +284,21 @@ async function main() {
     assert.equal((await share({ share: false }, ownerToken)).status, 200);
     assert.equal(await prisma.ownerShare.count({ where: { ownerSupabaseId: clubOwner.id } }), 0, 'Turning it off deletes what was shared');
 
+    // Hardening: the older club routes refuse other sites and bad values, the removed routes are gone, and the public config is rate limited.
+    assert.equal((await send('/api/admin/clubs/' + mainClub, { suspended: false }, 'PUT')).status, 200);
+    assert.equal((await call('/api/admin/clubs/' + mainClub, { ...json({ suspended: true }, { Origin: 'https://evil.example' }), method: 'PUT', session: adminSession })).status, 403, 'Another site cannot suspend a club');
+    assert.equal((await call('/api/admin/clubs/' + mainClub, { method: 'PUT', body: '{"suspended":true}', headers: { 'Content-Type': 'text/plain' }, session: adminSession })).status, 415);
+    assert.equal((await send('/api/admin/clubs/' + mainClub, { plan: 'platinum' }, 'PUT')).status, 400);
+    assert.equal((await send('/api/admin/clubs/' + mainClub, { suspended: 'yes' }, 'PUT')).status, 400);
+    assert.equal((await prisma.club.findUniqueOrThrow({ where: { id: mainClub } })).suspended, false, 'Refused requests changed nothing');
+    assert.equal((await send('/api/admin/clubs/' + mainClub + '/reset-password', { password: 'short' }, 'POST')).status, 400);
+    assert.equal((await call('/api/admin/clubs/' + mainClub + '/reset-password', { ...json({ password: 'long-enough-1' }, { Origin: 'https://evil.example' }), session: adminSession })).status, 403);
+    assert.equal((await call('/api/admin/support', { ...json({ clubId: mainClub, subject: 'Anyone can file this' }) })).status, 404, 'The unauthenticated ticket route is gone');
+    assert.equal((await call('/api/admin/announcements')).status, 404, 'The file-based announcements route is gone');
+    let limited = 0;
+    for (let i = 0; i < 130; i++) if ((await call('/api/app/config?version=1.0.0')).status === 429) limited++;
+    assert.ok(limited > 0, 'The public config endpoint is rate limited');
+
     // Record payment: extends the period, writes the payment and the audit row, refuses a repeat.
     const payment = { ownerId: clubOwner.id, planKey: 'pro_monthly', method: 'jazzcash', amountRs: 2500, receivedDay: clubDay(Date.now()), reference: 'JC-TEST-1' };
     const paid = await call('/api/admin/payments', { ...json(payment), session: adminSession });

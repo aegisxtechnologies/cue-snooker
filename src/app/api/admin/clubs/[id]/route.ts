@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
+import { crossSiteBlock } from '@/lib/admin-write';
 
 // PUT: Update club status (suspend, unsuspend, change plan, or details)
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -10,9 +11,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const blocked = crossSiteBlock(req);
+    if (blocked) return blocked;
     const { id: clubId } = await params;
     const body = await req.json();
     const { name, city, waNumber, suspended, plan } = body;
+    const text = (value: unknown, max: number) => value === undefined || (typeof value === 'string' && value.trim().length > 0 && value.length <= max);
+    if (!text(name, 100) || !text(city, 100) || !(waNumber === undefined || (typeof waNumber === 'string' && waNumber.length <= 30))
+      || !(suspended === undefined || typeof suspended === 'boolean') || !(plan === undefined || ['free', 'pro_monthly', 'pro_yearly'].includes(plan))) {
+      return NextResponse.json({ error: 'One of the values is not valid.' }, { status: 400 });
+    }
 
     const currentClub = await prisma.club.findUnique({
       where: { id: clubId }
@@ -84,6 +92,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const blocked = crossSiteBlock(req);
+    if (blocked) return blocked;
     const { id: clubId } = await params;
     const club = await prisma.club.findUnique({
       where: { id: clubId },

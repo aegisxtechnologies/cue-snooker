@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
+import { crossSiteBlock } from '@/lib/admin-write';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
@@ -69,7 +70,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const blocked = crossSiteBlock(req);
+    if (blocked) return blocked;
     const { clubName, city, fullName, phone, email, password } = await req.json();
+    if (typeof password !== 'string' || password.length < 8 || password.length > 72) {
+      return NextResponse.json({ error: 'The password must be 8 to 72 characters.' }, { status: 400 });
+    }
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+    }
 
     if (!clubName || !city || !fullName || !phone || !email || !password) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });

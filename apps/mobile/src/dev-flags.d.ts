@@ -9,3 +9,5 @@ declare const __CUE_DEV_TOOLS__: boolean;
  * "off" removes them from the bundle. Read it through `PAYMENT_MANUAL` in pro-gate.ts, never at runtime.
  */
 declare const __CUE_PAYMENT_UI__: 'manual' | 'off';
+/** The app's own version (apps/mobile/package.json), compared with the oldest version the console allows. */
+declare const __CUE_APP_VERSION__: string;

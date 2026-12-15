@@ -3,6 +3,7 @@ import { canonicalCity } from '@/core/admin-areas';
 import { verifiedOwner } from '@/lib/pro-auth';
 import { proError, proJson, proOptions, readJson } from '@/lib/pro-http';
 import { prisma } from '@/lib/prisma';
+import { enforceRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -13,6 +14,7 @@ export const runtime = 'nodejs';
 export const OPTIONS = proOptions;
 export async function PUT(request: Request) {
   try {
+    enforceRateLimit(request, 'owner-share', 20, 10 * 60_000);
     const user = await verifiedOwner(request);
     const input = validateShare(await readJson(request));
     if (!input.share) {

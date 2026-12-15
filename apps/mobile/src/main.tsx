@@ -22,6 +22,7 @@ import { starterKey } from './starter-tables';
 import { activeDbName, clearActiveClub, DEFAULT_CLUB_DB, DEV_TOOLS, proActiveFor, readProCache, retainedDbName, setActiveClub } from './pro-gate';
 import { DEFAULT_SERVER_URL, signUpConfigured } from './club-signup';
 import { shareReport } from './share-report';
+import { dismiss, fetchAppConfig, needsUpdate, rememberedFloor, unseen, type AppNotice } from './app-config';
 import { mayConfigureClub,mayViewReports } from '../../../src/core/staff-access';
 import '../../../src/app/globals.css';
 import './style.css';
@@ -61,6 +62,8 @@ function App() {
   const [now, setNow] = useState(() => Date.now());
   const [, setProVersion] = useState(0);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [floor, setFloor] = useState<string | null>(rememberedFloor);
+  const [notices, setNotices] = useState<AppNotice[]>([]);
   const refresh = async () => setData(repository.read());
   const announce = (message: string) => { setToast(message); tap(12); };
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 3600); return () => clearTimeout(timer); }, [toast]);
@@ -135,6 +138,13 @@ function App() {
     location.hash = '/tables';
     location.reload();
   }, [pausedOwnerId]);
+  // Ask the server for the oldest allowed app version and any messages for clubs. Offline or failing, it changes nothing.
+  const cityForConfig = account?.city ?? '';
+  useEffect(() => {
+    let live = true;
+    void fetchAppConfig(__CUE_APP_VERSION__, { pro: proActive, city: cityForConfig }).then(result => { if (live && result) { setFloor(result.minAppVersion); setNotices(unseen(result.announcements)); } });
+    return () => { live = false; };
+  }, [proActive, cityForConfig]);
   const hadPro = cachedPlan?.state === 'paused' || !!cachedPlan?.pro;
   const showBilling = !proActive && hadPro;
   const recoveryBilling = locked && !!account && hadPro && screenPath === '/settings' && sub[0] === 'pro' && ['billing', 'how-to-pay', 'cancel'].includes(sub[1]);
@@ -147,6 +157,7 @@ function App() {
     try { await repository.stop(sessionId); setStopId(null); await refresh(); announce(`${stopTable?.name ?? 'Table'} is free again`); }
     catch (cause) { setStopId(null); setError(String(cause)); }
   };
+  if (needsUpdate(__CUE_APP_VERSION__, floor)) return <main className="boot-fail" role="alert"><h1>Update CueCloud</h1><p>This version of CueCloud is too old to keep working. Update it from the Play Store, then open it again. Your tables, bills and reports are saved on this phone and will be there.</p></main>;
   if (path === '/shift' && durable && access?.currentStaff && access.paired && !access.cloudPaused) return <div className="club-app"><main className="club-content on-board">
     <Suspense fallback={null}><ProRoutes mode="shift" repository={durable} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>
   </main>{toast && <Toast message={toast}/>}</div>;
@@ -163,6 +174,9 @@ function App() {
     </header>}
     {!locked&&!(ported&&sub.length)&&<nav aria-label="Club navigation" className="club-nav">{visibleNavigation.map(item => <a key={item.path} href={'#' + item.path} aria-current={screenPath === item.path ? 'page' : undefined}><span className="nav-pill"><item.icon/></span><span>{item.name}</span></a>)}</nav>}
     <main className={'club-content' + (ported ? ' on-board' : '')}>
+      {notices[0] && <div className="bill-card" role="status" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <span>{notices[0].message}</span>
+        <button className="cc-outline" onClick={() => { dismiss(notices[0].id); setNotices(list => list.slice(1)); }}>Dismiss</button></div>}
       {!ported && <div className="screen-title"><h1>{title}</h1><time>{new Date(now).toLocaleDateString('en-PK', { day: 'numeric', month: 'short' })}</time></div>}
       {!free&&!ownerPhone&&!locked&&!access?.staffRequired&&<details className="demo-notice"><summary>{durable ? 'Saved on this device' : 'Browser preview'}</summary><p>{durable ? 'Local SQLite storage · Data survives closing the app. Cloud sharing requires device registration and pairing. Only designated devices can manage tables offline. Staff access is a development feature; billing is not implemented.' : 'Browser preview · temporary demo data resets on reload.'}</p></details>}
       {durable && !free && !ownerPhone && <SyncPanel repository={durable}/ >}
