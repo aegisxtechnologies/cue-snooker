@@ -45,6 +45,12 @@ have no grants. The app never uses the Supabase REST API for these tables.
 ## 3. Supabase project settings (dashboard, by hand)
 - Authentication, Providers, Email: **confirm email on** (the app refuses unconfirmed accounts).
 - Authentication, URL Configuration: Site URL = your domain; add the mobile redirect URL if you set `VITE_AUTH_REDIRECT_URL`.
+- Authentication, Email Templates: the phone app asks for a **6-digit code**, not a link. Put `{{ .Token }}` in the **Confirm signup** and
+  **Reset password** templates (the default templates only contain `{{ .ConfirmationURL }}`, so new owners get a link and the app's code
+  screen can never be completed). A link still confirms the address, but the owner then has to sign in again by hand.
+- Phone app builds take the Supabase project from `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the environment or the
+  repo-root `.env*` files. Set them to the **same** project as the server you point `VITE_CUE_SERVER_URL` at, or sign-in goes to one project
+  and sync to another.
 - Create the `SUPER_ADMIN_EMAIL` user, confirm its email, and use a strong unique password. Turn on MFA for that account if available.
 - Authentication, Rate limits: keep the defaults or tighter.
 - Do not put the service-role key in any environment variable the app reads. It is not used.
