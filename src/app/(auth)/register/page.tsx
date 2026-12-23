@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { PASSWORD_MIN } from '@/core/password-rule';
+import { errorMessage } from '@/lib/error-message';
 
 // 16px on a phone stops iPhone Safari zooming in when a field is tapped; the original 13px returns from the small breakpoint up.
 const FIELD = 'w-full px-[10px] py-2 text-[16px] sm:text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans';
@@ -124,10 +125,10 @@ export default function RegisterPage() {
       } else {
         setIsRegistered(true);
       }
-    } catch (e: any) {
+    } catch (e) {
       setLoading(false);
       console.error(e);
-      setError(e.message || 'Error occurred during registration.');
+      setError(errorMessage(e) || 'Error occurred during registration.');
     }
   };
 

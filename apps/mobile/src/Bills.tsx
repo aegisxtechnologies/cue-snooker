@@ -15,7 +15,9 @@ const PencilIcon = ({ size }: { size?: number }) => <Icon size={size} color={GRE
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: clubTimeZone });
-const status = (b: Bill) => b.due > 0 ? { cls: 'unpaid', text: `${rupees(b.due)} unpaid`, short: 'Unpaid' }
+// Same wording as the owner report on the website: a bill with some money paid and some still owed is "Part paid".
+const status = (b: Bill) => b.due > 0
+  ? b.cash > 0 ? { cls: 'unpaid', text: `Part paid · ${rupees(b.due)} unpaid`, short: 'Part paid' } : { cls: 'unpaid', text: `${rupees(b.due)} unpaid`, short: 'Unpaid' }
   : b.refunded > 0 ? { cls: 'refunded', text: 'Refunded', short: 'Refunded' } : { cls: 'paid', text: 'Paid', short: 'Paid' };
 const Status = ({ cls, children }: { cls: string; children: ReactNode }) => <span className={'st ' + cls}><i/>{children}</span>;
 const errorText = (cause: unknown) => cause instanceof Error && cause.message ? cause.message : 'Could not save. Try again.';
@@ -180,17 +182,17 @@ function LedgerSheet({ kind, log, b, repository, onClose, onSaved }: {
       ? <div className="cc-stepper-card">
         <div><b>Games played</b><small>Bill changes from {rupees(b.sales)} to {rupees(Math.max(0, newBill))}</small></div>
         <div className="cc-stepper">
-          <button aria-label="Fewer games" disabled={busy || games <= 0} onClick={() => setGames(g => Math.max(0, g - 1))}><Minus/></button>
+          <button aria-label="Fewer games" disabled={busy || games <= 0} onClick={() => { setGames(g => Math.max(0, g - 1)); setError(''); }}><Minus/></button>
           <span aria-live="polite">{games}</span>
-          <button aria-label="More games" disabled={busy || games >= 999} onClick={() => setGames(g => Math.min(999, g + 1))}><Plus/></button>
+          <button aria-label="More games" disabled={busy || games >= 999} onClick={() => { setGames(g => Math.min(999, g + 1)); setError(''); }}><Plus/></button>
         </div>
       </div>
       : <label className="cc-field"><span>{copy.label}</span>
-        <span className="cc-field-box"><span>Rs</span><input aria-label={copy.label} inputMode="numeric" autoComplete="off" value={amount} placeholder="0" disabled={busy} onChange={e => setAmount(e.target.value.replace(/\D/g, '').slice(0, 7))}/></span>
+        <span className="cc-field-box"><span>Rs</span><input aria-label={copy.label} inputMode="numeric" autoComplete="off" value={amount} placeholder="0" disabled={busy} onChange={e => { setAmount(e.target.value.replace(/\D/g, '').slice(0, 7)); setError(''); }}/></span>
         <span>{copy.hint}</span></label>}
     <label className="cc-field"><span>Reason (required)</span>
-      <span className="cc-field-box"><input aria-label="Reason" autoComplete="off" maxLength={300} value={reason} disabled={busy} onChange={e => setReason(e.target.value)}/></span></label>
-    <div className="cc-chips">{reasonChips[kind].map(chip => <button key={chip} disabled={busy} onClick={() => setReason(chip)}><span>{chip}</span></button>)}</div>
+      <span className="cc-field-box"><input aria-label="Reason" autoComplete="off" maxLength={300} value={reason} disabled={busy} onChange={e => { setReason(e.target.value); setError(''); }}/></span></label>
+    <div className="cc-chips">{reasonChips[kind].map(chip => <button key={chip} disabled={busy} onClick={() => { setReason(chip); setError(''); }}><span>{chip}</span></button>)}</div>
     <div className="cc-help">Saved as a new ledger entry. The original log is kept.</div>
     {error && <p role="alert" className="cc-error">{error}</p>}
     <button className="cc-primary" disabled={busy} onClick={() => { void save(); }}>{busy ? 'Saving…' : copy.cta}</button>

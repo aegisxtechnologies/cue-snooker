@@ -363,16 +363,16 @@ function RatesScreen({ data, locked, save, onNavigate, onToast }: Ctx) {
     <LockNote locked={locked}/>
     {data.tables.length === 0 ? <div className="set-note">Add a table first, then set its rates.</div> : <div className="rt-grid">
       <span/>{GAME_TYPES.map(g => <span key={g} className="rt-head">{g}</span>)}
-      {data.tables.map(t => <RateRow key={t.id} table={t} row={grid[t.id]} onChange={(g, v) => setGrid({ ...grid, [t.id]: { ...grid[t.id], [g]: v } })}/>)}
+      {data.tables.map(t => <RateRow key={t.id} table={t} row={grid[t.id]} disabled={locked || busy} onChange={(g, v) => setGrid({ ...grid, [t.id]: { ...grid[t.id], [g]: v } })}/>)}
     </div>}
-    {first && data.tables.length > 1 && <button className="set-link" onClick={() => setGrid(Object.fromEntries(data.tables.map(t => [t.id, { ...grid[first.id] }])))}><CopyIcon/>Set all tables to {first.name}’s rates</button>}
+    {first && data.tables.length > 1 && <button className="set-link" disabled={locked || busy} onClick={() => setGrid(Object.fromEntries(data.tables.map(t => [t.id, { ...grid[first.id] }])))}><CopyIcon/>Set all tables to {first.name}’s rates</button>}
     <SaveBar label="Save rates" busy={busy} disabled={locked || data.tables.length === 0} error={error} onSave={() => void submit()}/>
   </div>;
 }
-function RateRow({ table, row, onChange }: { table: ClubTable; row: Record<string, string>; onChange: (game: string, value: string) => void }) {
+function RateRow({ table, row, disabled, onChange }: { table: ClubTable; row: Record<string, string>; disabled?: boolean; onChange: (game: string, value: string) => void }) {
   return <>
     <span className="rt-name">{table.name}</span>
-    {GAME_TYPES.map(g => <input key={g} className="rt-in" inputMode="numeric" autoComplete="off" aria-label={`${table.name}, ${g} rate`} value={row[g]} onChange={e => onChange(g, digits(e.target.value))}/>)}
+    {GAME_TYPES.map(g => <input key={g} className="rt-in" inputMode="numeric" autoComplete="off" aria-label={`${table.name}, ${g} rate`} value={row[g]} disabled={disabled} onChange={e => onChange(g, digits(e.target.value))}/>)}
   </>;
 }
 
@@ -398,12 +398,12 @@ function Durations({ data, locked, save, onNavigate, onToast }: Ctx) {
     <div className="du-list">
       {GAME_TYPES.map((g, i) => <div key={g} className="du-row">
         <div className="du-t"><b>{g}</b><small>Overtime alert after {String(mins[i]).padStart(2, '0')}:00</small></div>
-        <button className="du-btn" aria-label={`${g} shorter`} onClick={() => step(i, -1)}><Icon size={20}><path d="M5 12h14"/></Icon></button>
+        <button className="du-btn" aria-label={`${g} shorter`} disabled={locked || busy} onClick={() => step(i, -1)}><Icon size={20}><path d="M5 12h14"/></Icon></button>
         <span className="du-min">{mins[i]} min</span>
-        <button className="du-btn" aria-label={`${g} longer`} onClick={() => step(i, 1)}><Icon size={20}><path d="M12 5v14M5 12h14"/></Icon></button>
+        <button className="du-btn" aria-label={`${g} longer`} disabled={locked || busy} onClick={() => step(i, 1)}><Icon size={20}><path d="M12 5v14M5 12h14"/></Icon></button>
       </div>)}
     </div>
-    <button className="set-link" onClick={() => setMins(DEFAULT_MINUTES)}>Reset to defaults ({DEFAULT_MINUTES.join(', ')})</button>
+    <button className="set-link" disabled={locked || busy} onClick={() => setMins(DEFAULT_MINUTES)}>Reset to defaults ({DEFAULT_MINUTES.join(', ')})</button>
     <SaveBar label="Save durations" busy={busy} disabled={locked} error={error} onSave={() => void submit()}/>
   </div>;
 }

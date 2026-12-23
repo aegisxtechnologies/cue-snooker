@@ -14,7 +14,7 @@ JDK 21.0.2 and API 36 are installed. Debug APK builds now pass; the Java 25 fail
 
 ## Run the temporary preview
 
-From the repository root, using Node 24 and pnpm 12.4.1:
+From the repository root, using Node 24 and pnpm 12.30.1:
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -56,7 +56,7 @@ are ignored by Git. Do not run `cap add android` again on this checkout.
 | Git | 2.55.0.windows.5 |
 | Node | 24.19.0 |
 | npm | 11.17.0 |
-| pnpm | 12.4.1 |
+| pnpm | 12.30.1 |
 | ADB | package 37.0.1; executable under the local Android SDK, absent from PATH |
 | Android platform | API 37.0 and API 36 installed; API 36 source.properties and android.jar confirmed after the user's download |
 | Build Tools | 36.0.0 |

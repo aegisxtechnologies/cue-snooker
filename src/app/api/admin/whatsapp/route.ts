@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { errorMessage } from '@/lib/error-message';
+import type { Prisma } from '../../../../generated/client';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin } from '@/lib/adminAuth';
 
@@ -16,7 +18,7 @@ export async function GET(req: Request) {
     const clubId = searchParams.get('clubId');
     const status = searchParams.get('status');
 
-    const whereClause: any = {};
+    const whereClause: Prisma.WhatsAppLogWhereInput = {};
     if (clubId) whereClause.clubId = clubId;
     if (status) whereClause.status = status;
 
@@ -42,8 +44,8 @@ export async function GET(req: Request) {
     }));
 
     return NextResponse.json({ logs: formattedLogs });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API Admin WhatsApp GET Error]:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error.' }, { status: 500 });
+    return NextResponse.json({ error: errorMessage(error) || 'Internal server error.' }, { status: 500 });
   }
 }

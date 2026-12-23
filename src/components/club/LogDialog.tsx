@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import DialogFrame from './DialogFrame';
+import type { BoardTable } from './board-types';
 
 interface LogModalProps {
   log: (sessionId: string, gamesCount: number,paidAmount?:number) => Promise<unknown>;
-  table: any;
+  table: BoardTable;
   paymentAware?:boolean;
   onClose: () => void;
-  onLogged: (msg: string, logData?: any) => void;
+  onLogged: (msg: string, logData?: unknown) => void;
 }
 
 export default function LogModal({ table, onClose, onLogged, log,paymentAware=false }: LogModalProps) {
@@ -28,6 +29,7 @@ export default function LogModal({ table, onClose, onLogged, log,paymentAware=fa
     setLoading(true);setError('');
     try {
       if(paymentAware&&paid!==null&&paid.trim()==='')throw new Error('Enter cash received, including 0 for unpaid.');
+      if(!table.sessionId)throw new Error('This table has no running game.');
       const logData = await log(table.sessionId, logCount,paymentAware?paid===null?rate*logCount:Number(paid):undefined);
       onLogged(`${table.name} · ${logCount} demo game(s) · PKR ${Math.round(rate * logCount).toLocaleString()}`, logData);
       onClose();

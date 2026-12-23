@@ -12,7 +12,12 @@ allowBuilds:
 # remaining audit advisories: source-map file disclosure and stringify XSS in
 # postcss, plus infinite-loop bugs in its nanoid and source-map-js dependencies.
 # Newer 8.x releases are compatible. Remove these once Next ships a fixed pin.
+#
+# recharts accepts es-toolkit ^1.39.3 but the lockfile had 1.46.1, where the compat
+# template function compiles untrusted options into code (GHSA-mc5p-3gj7-h877, fixed in 1.53.1).
+# Remove this once recharts raises its own minimum.
 overrides:
   'next>postcss': ^8.5.35
   nanoid@<3.3.18: ^3.3.18
   source-map-js@<1.2.2: ^1.2.2
+  es-toolkit@<1.53.1: ^1.53.1

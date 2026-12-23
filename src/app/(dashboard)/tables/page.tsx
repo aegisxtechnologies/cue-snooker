@@ -6,12 +6,13 @@ import StartModal from '@/components/tables/StartModal';
 import LogModal from '@/components/tables/LogModal';
 import Toast from '@/components/Toast';
 import TablesSkeleton from '@/components/skeletons/TablesSkeleton';
+import type { BoardLog, BoardSession, BoardTable } from '@/components/club/board-types';
 
 export default function TablesPage() {
   const [mounted, setMounted] = useState(false);
-  const [dbTables, setDbTables] = useState<any[]>([]);
-  const [activeSessions, setActiveSessions] = useState<any[]>([]);
-  const [gameLogs, setGameLogs] = useState<any[]>([]);
+  const [dbTables, setDbTables] = useState<BoardTable[]>([]);
+  const [activeSessions, setActiveSessions] = useState<BoardSession[]>([]);
+  const [gameLogs, setGameLogs] = useState<BoardLog[]>([]);
   const [loading, setLoading] = useState(true);
   
   const [startModalId, setStartModalId] = useState<string | null>(null);
@@ -58,7 +59,7 @@ export default function TablesPage() {
     return () => clearInterval(interval);
   }, [loadData, pollActiveSessions]);
 
-  const handleStartClose = (newSession?: any) => {
+  const handleStartClose = (newSession?: BoardSession) => {
     setStartModalId(null);
     if (newSession) {
       // Optimistic: add new session to active sessions instantly
@@ -68,7 +69,7 @@ export default function TablesPage() {
     }
   };
 
-  const handleLogged = (msg: string, logData?: any) => {
+  const handleLogged = (msg: string, logData?: BoardLog) => {
     setToastMsg(msg);
     setShowToast(true);
     setTimeout(() => setShowToast(false), 2500);

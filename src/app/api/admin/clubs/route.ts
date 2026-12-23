@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { errorMessage } from '@/lib/error-message';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 import { crossSiteBlock } from '@/lib/admin-write';
@@ -57,9 +58,9 @@ export async function GET() {
     });
 
     return NextResponse.json({ clubs: formattedClubs });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API Admin Clubs GET Error]:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error.' }, { status: 500 });
+    return NextResponse.json({ error: errorMessage(error) || 'Internal server error.' }, { status: 500 });
   }
 }
 
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
     }
 
     // 1. Check if email is already in use in auth.users
-    const existing = await prisma.$queryRawUnsafe<any[]>(
+    const existing = await prisma.$queryRawUnsafe<{ id: string }[]>(
       `SELECT id FROM auth.users WHERE email = $1 LIMIT 1`,
       email
     );
@@ -202,8 +203,8 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json({ success: true, club: result });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API Admin Clubs POST Error]:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error during onboarding.' }, { status: 500 });
+    return NextResponse.json({ error: errorMessage(error) || 'Internal server error during onboarding.' }, { status: 500 });
   }
 }

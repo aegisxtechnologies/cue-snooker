@@ -10,6 +10,9 @@ export interface ClubContext {
   userName: string;
 }
 
+/** The sign-up form's answers, kept on the Supabase user. Any of them can be missing. */
+type SignUpMetadata = { clubName?: string; city?: string; phone?: string; fullName?: string };
+
 /**
  * Retrieves the current authenticated club and user context.
  * Identity comes only from a Supabase Auth user verified with the Auth server.
@@ -45,7 +48,7 @@ async function resolveClubContext(): Promise<ClubContext | null> {
  * metadata. Callers must have verified the identity with the Auth server (getUser).
  * Shared by the website session and the phone's owner sign-in.
  */
-export async function ensureClubUser(authUser: { id: string; user_metadata?: Record<string, any> }) {
+export async function ensureClubUser(authUser: { id: string; user_metadata?: SignUpMetadata }) {
   const session = { user: authUser };
 
   // Locate the local User linked to this Auth identity
@@ -55,12 +58,13 @@ export async function ensureClubUser(authUser: { id: string; user_metadata?: Rec
 
   if (!user) {
     const meta = session.user.user_metadata;
-    if (meta && meta.clubName) {
+    const clubName = meta?.clubName;
+    if (meta && clubName) {
       try {
         const result = await prisma.$transaction(async (tx) => {
           const club = await tx.club.create({
             data: {
-              name: meta.clubName,
+              name: clubName,
               city: meta.city || 'Rawalpindi',
               waNumber: meta.phone || '',
               waSummaryTime: '23:00'

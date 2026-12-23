@@ -37,7 +37,7 @@ interface ReportsClientProps {
   initialLogs: LogEntry[];
 }
 
-export default function ReportsClient({ initialTables, initialLogs, onRefresh, onNavigate, demo = false }: ReportsClientProps) {
+export default function ReportsClient({ initialTables, initialLogs, onRefresh, demo = false }: ReportsClientProps) {
   const [refreshing, setRefreshing] = useState(false);
 
   const handleRefresh = async () => {

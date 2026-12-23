@@ -117,7 +117,7 @@ export async function POST(req: Request) {
     }, 0);
 
     return NextResponse.json(gameLog);
-  } catch (error: any) {
+  } catch (error) {
     if (error instanceof LogError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }

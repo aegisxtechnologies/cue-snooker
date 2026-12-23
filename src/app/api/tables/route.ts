@@ -94,7 +94,7 @@ export async function POST(req: Request) {
     bustCaches();
 
     return NextResponse.json(table);
-  } catch (error: any) {
+  } catch (error) {
     console.error('[POST /api/tables] Error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
@@ -152,7 +152,7 @@ export async function PUT(req: Request) {
     bustCaches();
 
     return NextResponse.json(updated);
-  } catch (error: any) {
+  } catch (error) {
     console.error('[PUT /api/tables] Error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
@@ -186,7 +186,7 @@ export async function DELETE(req: Request) {
     bustCaches();
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[DELETE /api/tables] Error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

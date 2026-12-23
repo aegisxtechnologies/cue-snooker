@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { errorMessage } from '@/lib/error-message';
+import type { Prisma } from '../../../../generated/client';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin } from '@/lib/adminAuth';
 
@@ -15,7 +17,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const action = searchParams.get('action');
 
-    const whereClause: any = {};
+    const whereClause: Prisma.AuditLogWhereInput = {};
     if (action) whereClause.action = action;
 
     const logs = await prisma.auditLog.findMany({
@@ -39,8 +41,8 @@ export async function GET(req: Request) {
     }));
 
     return NextResponse.json({ logs: formattedLogs });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API Admin Audit GET Error]:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error.' }, { status: 500 });
+    return NextResponse.json({ error: errorMessage(error) || 'Internal server error.' }, { status: 500 });
   }
 }

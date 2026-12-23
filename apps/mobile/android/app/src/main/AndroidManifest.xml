@@ -40,4 +40,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Short taps on the table board (navigator.vibrate). A normal permission: no prompt for the user. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>

@@ -90,7 +90,7 @@ export default function LoginPage() {
         </button>
         
         <div className="text-[11.5px] text-center mt-[18px] mb-[4px]">
-          <span className="text-textSecondary">Don't have an account? </span>
+          <span className="text-textSecondary">Don&apos;t have an account? </span>
           <Link href="/register" className="text-textPrimary font-medium hover:underline">
             Register club
           </Link>

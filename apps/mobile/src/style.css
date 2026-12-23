@@ -612,6 +612,7 @@ input { caret-color: var(--accent); }
 .rt-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .club-content .rt-in { width: 100%; min-width: 0; height: 48px; min-height: 0; box-sizing: border-box; padding: 0; text-align: center; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
 .club-content .rt-in:focus { border-color: var(--accent); outline: none; }
+.club-content .rt-in:disabled { opacity: .5; }
 .du-list { display: flex; flex-direction: column; gap: 10px; }
 .du-row { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 .du-t { flex: 1; min-width: 0; }

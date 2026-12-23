@@ -39,7 +39,7 @@ interface LogClientProps {
   initialLogs: LogEntry[];
 }
 
-export default function LogClient({ initialTables, initialLogs, onRefresh, onNavigate, demo = false,accounting=false,onManage }: LogClientProps) {
+export default function LogClient({ initialTables, initialLogs, onRefresh, accounting=false,onManage }: LogClientProps) {
   const [selTable, setSelTable] = useState('All tables');
   const [selType, setSelType] = useState('All game types');
   const [selPeriod, setSelPeriod] = useState('Today');

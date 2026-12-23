@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import type { BoardLog, BoardTable } from '@/components/club/board-types';
 
 interface LogModalProps {
-  table: any;
+  table: BoardTable;
   onClose: () => void;
-  onLogged: (msg: string, logData?: any) => void;
+  onLogged: (msg: string, logData?: BoardLog) => void;
 }
 
 export default function LogModal({ table, onClose, onLogged }: LogModalProps) {

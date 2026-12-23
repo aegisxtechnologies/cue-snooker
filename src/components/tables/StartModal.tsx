@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { GameType, GAME_TYPES } from '@/lib/constants';
+import type { BoardSession, BoardTable } from '@/components/club/board-types';
 
 interface StartModalProps {
-  table: any;
-  onClose: (newSession?: any) => void;
+  table: BoardTable;
+  onClose: (newSession?: BoardSession) => void;
 }
 
 export default function StartModal({ table, onClose }: StartModalProps) {
@@ -79,7 +80,7 @@ export default function StartModal({ table, onClose }: StartModalProps) {
           {loading ? 'Starting timer...' : 'Start timer'}
         </button>
         <button 
-          onClick={() => onClose(false)}
+          onClick={() => onClose()}
           disabled={loading}
           className="w-full p-[7px] rounded-md border-0.5 border-border bg-transparent text-[12px] text-textSecondary cursor-pointer hover:bg-secondary font-sans mt-[5px]"
         >

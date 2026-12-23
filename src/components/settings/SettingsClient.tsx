@@ -97,7 +97,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
   const handleSave = async () => {
     setSaving(true);
     try {
-      const promises: Promise<any>[] = [];
+      const promises: Promise<Response>[] = [];
 
       // 1. Delete removed tables
       for (const id of removedIds) {
@@ -149,11 +149,11 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
       // Fetch fresh tables to sync state
       const res = await fetch('/api/tables');
       if (res.ok) {
-        const freshTables = await res.json();
-        const mapped = freshTables.map((t: any) => ({
+        const freshTables: DbTable[] = await res.json();
+        const mapped = freshTables.map(t => ({
           id: t.id,
           name: t.name,
-          rates: t.rates as Record<string, number>,
+          rates: t.rates,
         }));
         setDbTables(mapped);
         setEditedTables(mapped);

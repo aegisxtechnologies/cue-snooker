@@ -74,6 +74,8 @@ export default function TableBoard({ tables, durations, now, dateLabel, clubLabe
 
   const worst = overtime[0];
   const worstClock = worst && clocks.get(worst.id)!;
+  // Starter tables begin with every rate at 0, so the nudge only stays until each table has a price.
+  const ratesMissing = tables.some(t => !Object.values(t.rates ?? {}).some(rate => rate > 0));
 
   return <section className="tb" aria-label="Live tables">
     <div className="tb-head">
@@ -99,7 +101,7 @@ export default function TableBoard({ tables, durations, now, dateLabel, clubLabe
     {firstRun && !!tables.length && <div className="tb-first" role="region" aria-label="Getting started">
       <div className="tb-first-title">Start your first game</div>
       <ol><li>1. Tap Start on a table and pick a game type.</li><li>2. When the game ends, log the games to make the bill.</li><li>3. Check your totals under Reports.</li></ol>
-      {canConfigure && onSetRates && <button className="tb-first-btn" onClick={onSetRates}>Set your rates first</button>}
+      {canConfigure && onSetRates && ratesMissing && <button className="tb-first-btn" onClick={onSetRates}>Set your rates first</button>}
     </div>}
     {tables.length ? <div className="tb-grid">{tables.map(table => {
       const clock = clocks.get(table.id);

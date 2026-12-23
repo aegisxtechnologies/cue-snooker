@@ -5,7 +5,7 @@ The existing Next.js club management website remains at the repository root.
 
 ## Cue v2 development
 
-Use Node 24 and the pinned pnpm version (`pnpm@12.4.1`). From the repository root:
+Use Node 24 and the pinned pnpm version (`pnpm@12.30.1`). From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile

@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import DialogFrame from './DialogFrame';
 import { GameType, GAME_TYPES } from '@/lib/constants';
+import type { BoardTable } from './board-types';
 
 interface StartModalProps {
   start: (tableId: string, gameType: GameType) => Promise<unknown>;
-  table: any;
-  onClose: (newSession?: any) => void;
+  table: BoardTable;
+  onClose: (newSession?: unknown) => void;
 }
 
 export default function StartModal({ table, onClose, start }: StartModalProps) {

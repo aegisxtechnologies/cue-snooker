@@ -95,12 +95,13 @@ export async function POST(req: Request) {
 
 
     return NextResponse.json(session);
-  } catch (error: any) {
+  } catch (error) {
     if (error instanceof SessionError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     // 40001 is a serialization failure: a concurrent request won the race.
-    if (error?.code === 'P2034' || error?.meta?.code === '40001') {
+    const failure = error as { code?: unknown; meta?: { code?: unknown } } | null | undefined;
+    if (failure?.code === 'P2034' || failure?.meta?.code === '40001') {
       return NextResponse.json({ error: 'Table is already running an active session' }, { status: 409 });
     }
     console.error('[POST /api/sessions] Error:', error);
@@ -149,7 +150,7 @@ export async function DELETE(req: Request) {
 
     const session = await prisma.session.findUnique({ where: { id: sessionId } });
     return NextResponse.json({ success: true, session });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[DELETE /api/sessions] Error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

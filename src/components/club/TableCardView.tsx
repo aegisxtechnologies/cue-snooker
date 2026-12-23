@@ -4,10 +4,11 @@ import { useState, useEffect, useRef } from 'react';
 import { GameType } from '@/lib/constants';
 import { timerSnapshot, formatTimer as formatSeconds } from '@/core/timer';
 import { IconPlayerPlay, IconCheck } from '@tabler/icons-react';
+import type { BoardTable } from './board-types';
 
 interface TableCardProps {
   durations: Record<string, number>;
-  table: any; // Enriched table containing active session startedAt, sessionId, type
+  table: BoardTable; // Enriched table containing active session startedAt, sessionId, type
   onStartClick: (id: string) => void;
   onLogClick: (id: string) => void;
   onStopClick: (sessionId: string) => void;
@@ -15,7 +16,7 @@ interface TableCardProps {
 
 const playBuzzer = () => {
   try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioContextClass) return;
     const ctx = new AudioContextClass();
 
@@ -49,10 +50,12 @@ const playBuzzer = () => {
 };
 
 export default function TableCard({ table, durations, onStartClick, onLogClick, onStopClick }: TableCardProps) {
-  const [tick, setTick] = useState(0);
+  const [, setTick] = useState(0);
   const buzzerPlayed = useRef(false);
 
-  const isActive = table.state === 'running' && table.startedAt !== null;
+  const startedAt = table.startedAt ?? null;
+  const sessionId = table.sessionId ?? null;
+  const isActive = table.state === 'running' && startedAt !== null;
 
   // 1-second interval to tick the timer
   useEffect(() => {
@@ -75,9 +78,9 @@ export default function TableCard({ table, durations, onStartClick, onLogClick, 
   let isOT = false;
   let duration = 600;
 
-  if (isActive && table.type) {
+  if (isActive && startedAt && table.type) {
     duration = durations[table.type as GameType] || 600;
-    const snapshot = timerSnapshot(table.startedAt, duration, Date.now());
+    const snapshot = timerSnapshot(startedAt, duration, Date.now());
     remaining = snapshot.remaining;
     isOT = snapshot.isOvertime;
 
@@ -135,7 +138,7 @@ export default function TableCard({ table, durations, onStartClick, onLogClick, 
       )}
 
       <div className="tc-stats">
-        <span className="tc-games text-[11px] text-textSecondary">{table.games} {table.games === 1 ? 'game' : 'games'} today</span>
+        <span className="tc-games text-[11px] text-textSecondary">{table.games ?? 0} {table.games === 1 ? 'game' : 'games'} today</span>
         {table.type && <span className="tc-rate text-[10px] text-textTertiary">PKR {(table.rate ?? rates[table.type] ?? 0)}/game</span>}
       </div>
 
@@ -156,7 +159,7 @@ export default function TableCard({ table, durations, onStartClick, onLogClick, 
             <IconCheck size={11} /> Log game
           </button>
           <button
-            onClick={() => onStopClick(table.sessionId)}
+            onClick={() => sessionId && onStopClick(sessionId)}
             className="tc-btn tc-btn-ghost w-full p-[6px] rounded-md text-[11px] border-0.5 border-border bg-transparent text-textSecondary hover:bg-secondary font-sans mt-[3px] cursor-pointer transition-colors"
           >
             Stop without logging
@@ -171,7 +174,7 @@ export default function TableCard({ table, durations, onStartClick, onLogClick, 
             Log early
           </button>
           <button
-            onClick={() => onStopClick(table.sessionId)}
+            onClick={() => sessionId && onStopClick(sessionId)}
             className="tc-btn tc-btn-ghost w-full p-[6px] rounded-md text-[11px] border-0.5 border-border bg-transparent text-textSecondary hover:bg-secondary font-sans mt-[3px] cursor-pointer transition-colors"
           >
             Stop
