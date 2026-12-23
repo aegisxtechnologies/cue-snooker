@@ -7,8 +7,11 @@ import { prisma } from './prisma';
  * Every website club and every extra Pro club, with its cloud copy and last check-in when it has synced.
  * Super admin only: callers must run checkSuperAdmin() first. Club state is read for totals and the bills-per-day chart
  * only; staff, devices and tokens are not part of these records.
+ *
+ * The cloud copy holds a club's whole bill history and grows with every bill, so pages that only need names, owners
+ * and last check-in pass `withState: false`; their records then have `state: null`.
  */
-export async function loadClubRecords(): Promise<AdminClubRecord[]> {
+export async function loadClubRecords({ withState = true }: { withState?: boolean } = {}): Promise<AdminClubRecord[]> {
   const [websiteClubs, proClubs, tableCounts, syncRows] = await Promise.all([
     prisma.club.findMany({ select: { id: true, name: true, city: true, suspended: true, createdAt: true,
       users: { where: { role: 'owner' }, orderBy: { createdAt: 'asc' }, take: 1, select: { name: true, phone: true, supabaseId: true } } } }),
@@ -16,16 +19,16 @@ export async function loadClubRecords(): Promise<AdminClubRecord[]> {
     prisma.table.groupBy({ by: ['clubId'], where: { isActive: true }, _count: { _all: true } }),
     prisma.deviceSyncClub.findMany({
       where: { OR: [{ websiteClubId: { not: null } }, { proClubId: { not: null } }] },
-      select: { websiteClubId: true, proClubId: true, state: true, devices: { where: { revoked: false, lastSeen: { not: null } }, orderBy: { lastSeen: 'desc' }, take: 1, select: { lastSeen: true } } },
+      select: { websiteClubId: true, proClubId: true, state: withState, devices: { where: { revoked: false, lastSeen: { not: null } }, orderBy: { lastSeen: 'desc' }, take: 1, select: { lastSeen: true } } },
     }),
   ]);
   const owners = new Map<string, { name: string; phone: string }>();
   for (const club of websiteClubs) { const owner = club.users[0]; if (owner?.supabaseId) owners.set(owner.supabaseId, { name: owner.name, phone: owner.phone }); }
   const tables = new Map(tableCounts.map(row => [row.clubId, row._count._all]));
-  const synced = new Map<string, { state: State; lastSync: string | null }>();
+  const synced = new Map<string, { state: State | null; lastSync: string | null }>();
   for (const row of syncRows) {
     const key = row.websiteClubId ?? row.proClubId;
-    if (key) synced.set(key, { state: row.state as unknown as State, lastSync: row.devices[0]?.lastSeen?.toISOString() ?? null });
+    if (key) synced.set(key, { state: (row.state ?? null) as unknown as State | null, lastSync: row.devices[0]?.lastSeen?.toISOString() ?? null });
   }
   return [
     ...websiteClubs.map((club): AdminClubRecord => ({

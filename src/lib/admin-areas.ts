@@ -9,7 +9,7 @@ const sharedOwners = () => prisma.ownerShare.findMany({ where: { shareUsage: tru
 
 /** Clubs and income per city with each city's target and rep. Super admin only. */
 export async function adminAreas(now = Date.now()) {
-  const [records, subscriptions, territories, shares] = await Promise.all([loadClubRecords(), loadSubscriptionData(), prisma.consoleTerritory.findMany(), sharedOwners()]);
+  const [records, subscriptions, territories, shares] = await Promise.all([loadClubRecords({ withState: false }), loadSubscriptionData(), prisma.consoleTerritory.findMany(), sharedOwners()]);
   const context = adminClubContext(subscriptions.records, subscriptions.plans, now);
   const rows = buildAreas({ clubs: records, entitlements: context.entitlements, territories, shares: shares.map(share => ({ ownerId: share.ownerSupabaseId, city: share.city })) });
   return { rows, totals: { clubs: rows.reduce((sum, row) => sum + row.clubs, 0), mrrRs: rows.reduce((sum, row) => sum + row.mrrRs, 0), target: rows.reduce((sum, row) => sum + row.target, 0) } };
@@ -48,7 +48,7 @@ export async function adminMap(query: { filter: PinFilter; city: string }, now =
 /** Saves a club's position and area, with an audit row. The club must exist. */
 export async function saveLocation(body: unknown, adminEmail: string) {
   const location = validateLocation(body);
-  const records = await loadClubRecords();
+  const records = await loadClubRecords({ withState: false });
   const club = records.find(row => row.id === location.clubKey);
   if (!club) throw new ProError(404, 'CLUB_NOT_FOUND', 'That club was not found.');
   const message = `Set position for ${club.name}${location.area ? ' (' + location.area + ')' : ''}`;

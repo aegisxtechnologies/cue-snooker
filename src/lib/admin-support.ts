@@ -9,7 +9,7 @@ import { prisma } from './prisma';
 export async function adminSupport(selectedId: string | null) {
   const [tickets, records] = await Promise.all([
     prisma.supportTicket.findMany({ take: 300, orderBy: { createdAt: 'desc' }, select: { id: true, subject: true, status: true, createdAt: true, clubId: true, club: { select: { name: true, city: true } }, messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } } } }),
-    loadClubRecords(),
+    loadClubRecords({ withState: false }),
   ]);
   const byClub = new Map(records.map(club => [club.id, club]));
   const rows = sortTickets(tickets.map(ticket => ({
@@ -73,7 +73,7 @@ export async function openRequest(body: unknown, adminEmail: string) {
  * so a view can never happen without a record of it. Every call writes one row. Nothing here changes club data.
  */
 export async function viewAsOwner(clubId: string, adminEmail: string, now = Date.now()) {
-  const club = (await loadClubRecords()).find(row => row.id === clubId);
+  const club = (await loadClubRecords({ withState: false })).find(row => row.id === clubId);
   if (!club) return null;
   await prisma.auditLog.create({ data: { actorEmail: adminEmail, action: 'VIEW_AS_OWNER', details: viewAsOwnerText(club.name), targetClubId: club.source === 'website' ? club.id : null } });
   if (!club.ownerId) return { club: club.name, report: null, clubs: [] as { id: string; name: string }[] };
