@@ -80,6 +80,8 @@ interface Props {
   onOpenPro?: () => void;
   onOpenCloud?: () => void;
   onOpenBilling?: () => void;
+  /** Opens the first-time tour again. The only way back to it once it has been closed. */
+  onShowGuide?: () => void;
 }
 
 /** Settings tab and everything under it. One component so the Undo toast survives moving between screens. */
@@ -115,7 +117,7 @@ export default function SettingsScreens(props: Props) {
 
 type Ctx = Props & { locked: boolean; save: (tables: ClubTable[], durations?: Record<string, number>) => Promise<void>; offerUndo: (text: string, previous: ClubTable[]) => void };
 
-function Home({ data, account, onNavigate, proActive, onOpenPro, onOpenCloud, onOpenBilling }: Ctx) {
+function Home({ data, account, onNavigate, proActive, onOpenPro, onOpenCloud, onOpenBilling, onShowGuide }: Ctx) {
   const row = (path: string, icon: ReactNode, title: string, sub: string) =>
     <button className="set-row" onClick={() => onNavigate(path)}>{icon}<span className="set-row-t"><span>{title}</span><small>{sub}</small></span><Chevron/></button>;
   const durations = GAME_TYPES.map(g => minutes(data.durations[g] ?? GAME_DURATIONS[g])).join(' · ') + ' min';
@@ -132,6 +134,7 @@ function Home({ data, account, onNavigate, proActive, onOpenPro, onOpenCloud, on
       {row('/settings/rates', <Icon color="#A0A0A0"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/></Icon>, 'Rates', 'Rs per game, for each table')}
       {row('/settings/durations', <Icon color="#A0A0A0"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></Icon>, 'Game durations', durations)}
       {row('/settings/account', <Icon color="#A0A0A0"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></Icon>, 'Account', account.email)}
+      {onShowGuide && <button className="set-row" onClick={onShowGuide}><Icon color="#A0A0A0"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/></Icon><span className="set-row-t"><span>App guide</span><small>A quick tour of the app</small></span><Chevron/></button>}
     </div>
     {!proActive && (onOpenCloud || onOpenBilling) && <div className="set-list">
       {onOpenCloud && <button className="set-row" onClick={onOpenCloud}><span className="set-row-t">Connect to an existing Pro club</span><Chevron/></button>}

@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconCircleCheck } from '@tabler/icons-react';
 import AccountingView from './AccountingView';
@@ -18,6 +18,8 @@ import { openDatabase } from './sqlite-store';
 import SyncPanel from './SyncPanel';
 import StaffPanel from './StaffPanel';
 import FreeWelcome from './FreeWelcome';
+import AppGuide from './AppGuide';
+import { guideDue, guideSteps, markGuideDone } from './app-guide';
 import { starterKey } from './starter-tables';
 import { activeDbName, clearActiveClub, DEFAULT_CLUB_DB, DEV_TOOLS, proActiveFor, readProCache, retainedDbName, setActiveClub } from './pro-gate';
 import { DEFAULT_SERVER_URL, signUpConfigured } from './club-signup';
@@ -64,6 +66,9 @@ function App() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [floor, setFloor] = useState<string | null>(rememberedFloor);
   const [notices, setNotices] = useState<AppNotice[]>([]);
+  const [guideOpen, setGuideOpen] = useState(false);
+  // Set by the "App guide" row in Settings: the tour opens as soon as the board is on screen.
+  const [guideAsked, setGuideAsked] = useState(false);
   const refresh = async () => setData(repository.read());
   const announce = (message: string) => { setToast(message); tap(12); };
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 3600); return () => clearTimeout(timer); }, [toast]);
@@ -152,6 +157,16 @@ function App() {
   // Nothing played yet on a signed-in Free phone: the board shows the three-step intro.
   const firstRun = free && !!account && !data.logs.length && !data.sessions.length;
   const starterAdded = !!account && (() => { try { return localStorage.getItem(starterKey(account.userId)) === '1'; } catch { return false; } })();
+  // First-time tour. Remembered per person: the staff member signed in, otherwise the owner's account.
+  const guideId = access?.currentStaff?.id ?? account?.userId;
+  const guideForStaff = !!access?.currentStaff && access.currentStaff.role !== 'owner';
+  const hasHistory = data.logs.length > 0 || data.sessions.length > 0;
+  useEffect(() => {
+    if (!board || guideOpen || !guideId) return;
+    if (guideAsked) { setGuideAsked(false); setGuideOpen(true); }
+    else if (guideDue({ id: guideId, staff: guideForStaff, hasHistory })) setGuideOpen(true);
+  }, [board, guideOpen, guideId, guideAsked, guideForStaff, hasHistory]);
+  const closeGuide = useCallback(() => { if (guideId) markGuideDone(guideId); setGuideOpen(false); }, [guideId]);
   const clubLabel = account?.clubName || (durable ? 'Local club' : 'Browser demo');
   const stopSession = async (sessionId: string) => {
     try { await repository.stop(sessionId); setStopId(null); await refresh(); announce(`${stopTable?.name ?? 'Table'} is free again`); }
@@ -193,6 +208,7 @@ function App() {
          ? (sub[0] === 'pro' || (proActive && (!sub.length || sub[0] === 'clubs')))
            ? <Suspense fallback={null}><ProRoutes repository={durable!} account={account} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>
            : <SettingsScreens data={data} account={account} repository={repository} sub={sub} onNavigate={navigate} onRefresh={refresh} onToast={announce} proActive={proActive} onOpenPro={DEV_TOOLS && !proActive ? () => navigate('/settings/pro') : undefined}
+             onShowGuide={() => { setGuideAsked(true); navigate('/tables'); }}
              onOpenCloud={!access?.localOnly && !!DEFAULT_SERVER_URL && signUpConfigured() ? () => navigate('/settings/pro/sync') : undefined}
              onOpenBilling={showBilling ? () => navigate('/settings/pro/billing') : undefined}
              onSaveProfile={async profile => { await durable!.updateProfile(profile); await refresh(); }} onSignOut={async () => { if (access?.paired) await durable!.signOut(); else await durable!.clearAccount(); clearActiveClub(); }}/>
@@ -212,6 +228,7 @@ function App() {
     {!locked&&stopTable && <StopSheet table={stopTable} onClose={() => setStopId(null)} onBack={() => { setStopId(null); setLogId(stopTable.id); }} onConfirm={() => { tap(18); void stopSession(stopTable.sessionId!); }}/>}
     {switcherOpen && board && proActive && account && <Suspense fallback={null}><ProRoutes mode="switcher" account={account} sub={sub} data={data} openDb={openDb} now={now} onClose={() => setSwitcherOpen(false)} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>}
     {toast && <Toast message={toast}/>}
+    {guideOpen && board && <AppGuide steps={guideSteps(visibleNavigation.map(item => item.path))} onClose={closeGuide}/>}
   </div>;
 }
 const root=createRoot(document.getElementById('root')!);
