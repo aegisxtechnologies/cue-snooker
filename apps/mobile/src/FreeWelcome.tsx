@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { DurableClubRepository } from './durable-club';
 import {
-  MIN_PASSWORD, WRONG_CODE, WRONG_SIGN_IN, cleanCode, requestPasswordReset, resendSignUpCode, setRecoveredPassword, signInAccount,
-  signUpClub, signUpConfigured, validateSignUp, verifyRecoveryCode, verifySignUpCode, type AccountProfile,
+  DEFAULT_SERVER_URL, MIN_PASSWORD, WRONG_CODE, WRONG_SIGN_IN, cleanCode, requestPasswordReset, resendSignUpCode, setRecoveredPassword, signInAccount,
+  signUpClub, signUpConfigured, validateSignUp, verifyRecoveryCode, verifySignUp, type AccountProfile,
 } from './club-signup';
+import { shareAtSignUp } from './share-usage';
 import { addStarterTables } from './starter-tables';
 
 /** What the sign-in gate needs from the phone's club store. */
@@ -11,6 +12,8 @@ export type WelcomeRepository = Pick<DurableClubRepository, 'setAccount' | 'read
 
 type View = 'signin' | 'register' | 'verify' | 'name' | 'forgot' | 'recover-code' | 'recover-new';
 const RESEND_SECONDS = 60;
+/** The share choice is only shown when this build has a CueCloud server to send it to. */
+const SHARE_OFFERED = !!DEFAULT_SERVER_URL;
 
 const Icon = ({ size = 20, color, children }: { size?: number; color?: string; children: ReactNode }) =>
   <svg style={{ flex: 'none' }} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? 'currentColor'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
@@ -18,6 +21,7 @@ const MailIcon = ({ size, color = '#A0A0A0' }: { size?: number; color?: string }
 const LockIcon = () => <Icon color="#A0A0A0"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></Icon>;
 const ClubIcon = () => <Icon color="#A0A0A0"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></Icon>;
 const PersonIcon = () => <Icon color="#A0A0A0"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></Icon>;
+const PinIcon = () => <Icon color="#A0A0A0"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></Icon>;
 const WarnIcon = ({ size = 20 }: { size?: number }) => <Icon size={size} color="#F0846C"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></Icon>;
 const CheckIcon = () => <Icon color="#2FCB5E"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></Icon>;
 
@@ -84,6 +88,10 @@ export default function FreeWelcome({ repository }: { repository: WelcomeReposit
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [clubName, setClubName] = useState('');
+  const [city, setCity] = useState('');
+  // Ticked to begin with; the line says what is shared and that Settings turns it off. Only offered when this build knows a server.
+  const [share, setShare] = useState(true);
+  const [area, setArea] = useState('');
   const [fullName, setFullName] = useState('');
   const [code, setCode] = useState('');
   const [pending, setPending] = useState<AccountProfile | null>(null);
@@ -96,10 +104,13 @@ export default function FreeWelcome({ repository }: { repository: WelcomeReposit
     try { await task(); } catch (cause) { setError(cause instanceof Error ? cause.message : fallback); } finally { setBusy(false); }
   };
 
-  const finish = async (profile: AccountProfile) => {
+  // `token` is only passed straight after the email code of a new sign-up. It makes the one "share" request the owner left ticked, then is dropped.
+  const finish = async (profile: AccountProfile, token?: string) => {
     if (!profile.clubName) { setPending(profile); setClubName(''); go('name'); return; }
     await repository.setAccount({ ...profile, signedInAt: new Date().toISOString() });
     await addStarterTables(repository, profile.userId);
+    // In the background: it never throws, and a slow network must not keep the owner out of their club.
+    if (token && share && SHARE_OFFERED) void shareAtSignUp(token, { clubName: profile.clubName, city: profile.city, data: repository.read() }, area);
   };
 
   const submitSignIn = (event: FormEvent) => { event.preventDefault(); void run(async () => { await finish(await signInAccount(email, password)); }, 'Sign-in failed. Try again.'); };
@@ -128,10 +139,11 @@ export default function FreeWelcome({ repository }: { repository: WelcomeReposit
   if (view === 'register') {
     const submit = (event: FormEvent) => {
       event.preventDefault();
-      const invalid = validateSignUp({ clubName, city: '', fullName, phone: '', email, password });
+      const details = { clubName, city, fullName, phone: '', email, password };
+      const invalid = validateSignUp(details, { cityRequired: true });
       if (invalid) { setError(invalid); return; }
       void run(async () => {
-        const result = await signUpClub({ clubName, city: '', fullName, phone: '', email, password });
+        const result = await signUpClub(details);
         if (result.status === 'already_registered') { setError('This email already has a CueCloud account. Sign in instead, or use a different email.'); return; }
         setEmail(result.email); setPassword(''); setCode(''); restart(); setView('verify');
       }, 'Sign-up failed. Try again.');
@@ -140,9 +152,16 @@ export default function FreeWelcome({ repository }: { repository: WelcomeReposit
       <TopBar title="Create account" onBack={() => go('signin')}/>
       <div><h1>Create your club account</h1><p className="wl-lead tight">We set up your club and two starter tables. You can change everything later.</p></div>
       <WField label="Club name" icon={<ClubIcon/>} autoComplete="organization" placeholder="Crystal Cue Club" value={clubName} onChange={setClubName} maxLength={80}/>
+      <WField label="City" icon={<PinIcon/>} autoComplete="address-level2" placeholder="Rawalpindi" value={city} onChange={setCity} maxLength={60}/>
       <WField label="Your name" icon={<PersonIcon/>} autoComplete="name" placeholder="Ali Raza" value={fullName} onChange={setFullName} maxLength={80}/>
       <WField label="Email" icon={<MailIcon/>} type="email" inputMode="email" autoComplete="email" placeholder="owner@yourclub.pk" value={email} onChange={setEmail} maxLength={254}/>
       <WField label="Password" icon={<LockIcon/>} type="password" autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={setPassword} maxLength={72}/>
+      {SHARE_OFFERED && <div className="wl-share">
+        <label className="wl-check"><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)}/>
+          <span><b>Share my area and basic usage with CueCloud</b>
+            <small>We see your club name, city, area, how many tables you have and about how many bills you log a day. Never customer names or phone numbers. You can turn this off any time in Settings.</small></span></label>
+        {share && <WField label="Area (optional)" icon={<PinIcon/>} autoComplete="off" placeholder="For example Saddar" value={area} onChange={setArea} maxLength={60}/>}
+      </div>}
       <div className="wl-note">We email a 6-digit code to confirm your address.</div>
       <div className="wl-bar">{error && <p role="alert" className="wl-bar-error">{error}</p>}<button className="wl-primary" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button></div>
     </form></Screen>;
@@ -155,8 +174,8 @@ export default function FreeWelcome({ repository }: { repository: WelcomeReposit
       event.preventDefault();
       void run(async () => {
         if (recovering) { setRecoveryToken(await verifyRecoveryCode(email, code)); go('recover-new'); return; }
-        const profile = await verifySignUpCode(email, code);
-        await finish({ ...profile, clubName: profile.clubName || clubName.trim() });
+        const { profile, token } = await verifySignUp(email, code);
+        await finish({ ...profile, clubName: profile.clubName || clubName.trim(), city: profile.city || city.trim() }, token);
       }, 'Couldn’t confirm. Try again.');
     };
     const resend = () => void run(async () => {

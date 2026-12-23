@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: 'CueCloud · Privacy policy', description: 'What CueCloud collects, why, and how to have it deleted.' };
 
-const UPDATED = '15 December 2026';
+const UPDATED = '23 December 2026';
 const contact = process.env.NEXT_PUBLIC_PRIVACY_CONTACT?.trim();
 
 // Written to match what the app and server actually store. If a feature changes what is collected, change this page and
@@ -15,7 +15,7 @@ export default function PrivacyPage() {
     <h2 style={{ fontSize: 20, marginTop: 28 }}>The short version</h2>
     <ul style={{ paddingLeft: 20 }}>
       <li>On a Free phone your tables, bills and reports stay on that phone. We do not receive them.</li>
-      <li>We receive your club data only if you use Pro (sync, backup, staff, web dashboard), or if you choose to share your area and basic usage.</li>
+      <li>We receive your club data only if you use Pro (sync, backup, staff, web dashboard), or if you leave “Share my area and basic usage” ticked when you create a Free account (it is ticked to begin with; you can untick it, or turn it off later in Settings).</li>
       <li>We never sell your data and we do not show advertising.</li>
       <li>You can ask us to delete your account and everything we hold. See “Deleting your data”.</li>
     </ul>
@@ -25,8 +25,8 @@ export default function PrivacyPage() {
     <p>Your email address, your name, your phone number if you give one, your club’s name and city, and the password you choose (stored only as a hash by our sign-in provider). We use these to sign you in and to contact you about your account.</p>
     <h3 style={{ fontSize: 16, marginTop: 16 }}>If you use Pro</h3>
     <p>Your club’s tables and rates, the bills you log (table, game, amount, time, who logged it), staff names, roles and shift records, and the names and models of the phones you connect. We keep daily cloud backups. If you switch on WhatsApp summaries, we also keep the phone numbers you ask us to send to, and a record of what was sent. We keep a record of your plan and of each payment you make to us (amount, date, method, and the reference you give).</p>
-    <h3 style={{ fontSize: 16, marginTop: 16 }}>If you choose “Share my area and basic usage” (Free phones)</h3>
-    <p>Off by default. If you turn it on after confirming your password, we receive your club name, city, an area you type, how many tables you have and roughly how many bills you log per day. We never receive customer names or phone numbers. Turning it off deletes what you shared.</p>
+    <h3 style={{ fontSize: 16, marginTop: 16 }}>“Share my area and basic usage” (Free phones)</h3>
+    <p>When you create a Free account the sign-up screen shows this choice ticked, with what it covers written next to it. If you leave it ticked, we receive your club name, city, an area you type, how many tables you have and roughly how many bills you log per day. This is sent when you confirm your email, and again if you turn it on later. We never receive customer names or phone numbers. You can turn it off at any time in Settings, then Account; that asks for your password and deletes what you shared. Accounts created before this choice existed stay off unless you turn it on yourself.</p>
     <h3 style={{ fontSize: 16, marginTop: 16 }}>Help and support</h3>
     <p>The messages you send us and our replies.</p>
     <h3 style={{ fontSize: 16, marginTop: 16 }}>Technical data</h3>

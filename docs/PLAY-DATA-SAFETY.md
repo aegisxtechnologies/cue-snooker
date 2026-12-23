@@ -1,6 +1,6 @@
 # Google Play: Data safety and policy answers (draft for the Play Console)
 
-Prepared from what the code actually does on 15 Dec 2026. **Check each answer against the build you upload**, and change this file and
+Prepared from what the code actually does on 23 Dec 2026. **Check each answer against the build you upload**, and change this file and
 `src/app/privacy/page.tsx` together whenever a feature changes what is collected. Play holds the developer responsible for these answers.
 
 Privacy policy URL to enter: `https://<your website domain>/privacy`
@@ -17,8 +17,8 @@ providers, which Play does not count as sharing. Answers below assume that. Conf
 | Phone number | Yes | Account management; Pro summaries | Yes | Owner phone is optional; summary recipients only if Pro summaries are on |
 | User IDs | Yes | Account management | No | Account id |
 | Other in-app content (bills, tables, rates, shifts) | Pro only | App functionality | Yes | Free phones keep this on the phone and send nothing. Pro syncs and backs it up |
-| Approximate location (city, area typed by the owner) | Yes, if the owner turns on sharing | Analytics (where clubs are) | **Yes, off by default** | No GPS is read by the app. The owner types the area |
-| App activity (table count, bills per day) | Yes, if the owner turns on sharing | Analytics | **Yes, off by default** | Counts only |
+| Approximate location (city, area typed by the owner) | Yes, unless the owner unticks sharing at sign-up or turns it off later | Analytics (where clubs are) | **Yes. Ticked by default on the sign-up screen with the details shown; turning it off in Settings deletes it** | No GPS is read by the app. The owner types the city and the area. Accounts created before this default stay off until the owner turns sharing on |
+| App activity (table count, bills per day) | Yes, unless the owner unticks sharing at sign-up or turns it off later | Analytics | **Yes. Same choice as above** | Counts only, sent once at sign-up and again whenever the owner turns sharing on |
 | Purchase history | Yes | Account management (manual payment records) | No | Amount, date, method, reference. No card data is handled |
 | Messages (support) | Yes | Customer support | Yes | Only if the owner writes to support |
 | App info (version) | Yes | App functionality, update checks | No | Sent to `/api/app/config` |

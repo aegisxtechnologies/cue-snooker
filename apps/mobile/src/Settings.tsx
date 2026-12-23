@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { GAME_DURATIONS, GAME_TYPES } from '../../../src/lib/constants';
 import type { ClubRepository, ClubSnapshot, ClubTable } from './club-repository';
-import { changeAccountPassword, MIN_PASSWORD } from './club-signup';
+import { changeAccountPassword, DEFAULT_SERVER_URL, MIN_PASSWORD } from './club-signup';
 import type { LocalAccount } from './durable-club';
 import { DEV_TOOLS } from './pro-gate';
 import SupportScreen from './SupportScreen';
@@ -457,11 +457,12 @@ function Account({ account, data, onNavigate, onSignOut, onToast, proActive }: C
     <div className="set-list">
       <button className="set-row" onClick={() => onNavigate('/settings/account/password')}><Lock size={22}/><span className="set-row-t"><span>Change password</span><small>At least {MIN_PASSWORD} characters</small></span><Chevron/></button>
       <button className="set-row" onClick={() => onNavigate('/settings/account/support')}><Icon color="#A0A0A0"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H4zM17 14h3v5h-3z"/></Icon><span className="set-row-t"><span>Help and support</span><small>Ask a question and read our replies</small></span><Chevron/></button>
-      {!proActive && <ShareUsage account={account} data={data} onToast={onToast}/>}
+      {!proActive && !!DEFAULT_SERVER_URL && <ShareUsage account={account} data={data} onToast={onToast}/>}
       <div className="set-row static"><Icon color="#A0A0A0"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon><span className="set-row-t"><span>CueCloud Pro</span><small>{proActive ? 'Active on this account' : 'Multi-club, sync and staff, coming later'}</small></span></div>
     </div>
     <div className="bill-card set-offline"><Icon color={GREEN}><path d="M3 3l18 18M2 9a15 15 0 0 1 5-3M22 9a15 15 0 0 0-8-4M5 12.5a10 10 0 0 1 3-2M19 12.5a10 10 0 0 0-3-2M8.5 16a5 5 0 0 1 7 0"/></Icon>
-      <div className="set-note">Your tables, bills and reports are saved on this phone and work without internet. Nothing is sent to a server unless you turn on sharing above.</div></div>
+      <div className="set-note">Your tables, bills and reports are saved on this phone and work without internet. {proActive ? 'Nothing is sent to a server unless you turn on sharing above.'
+        : DEFAULT_SERVER_URL ? 'The only thing we receive from this phone is what the sharing switch above covers.' : 'Nothing is sent to a server.'}</div></div>
     <button className="cc-outline set-signout" onClick={() => setConfirm(true)}><Icon size={20}><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></Icon>Sign out</button>
     {confirm && <Sheet label="Sign out" onClose={() => setConfirm(false)}>
       <div><h2>Sign out of this phone?</h2><p className="cc-body">Your club data stays saved on this phone and comes back when you sign in again with the same account.</p></div>

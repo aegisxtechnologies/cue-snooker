@@ -30,8 +30,10 @@ const messages: Record<string, string> = {
   signup_disabled: 'New sign-ups are currently closed.',
 };
 
-export function validateSignUp(input: ClubSignUp): string | null {
+/** `cityRequired` is for the Free sign-up, which has to know the city. The staff and Pro form leaves it optional. */
+export function validateSignUp(input: ClubSignUp, options: { cityRequired?: boolean } = {}): string | null {
   if (input.clubName.trim().length < 2) return 'Enter your club name.';
+  if (options.cityRequired && input.city.trim().length < 2) return 'Enter your city.';
   if (input.fullName.trim().length < 2) return 'Enter your name.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) return 'Enter a valid email address.';
   if (input.password.length < MIN_PASSWORD) return `Password must be at least ${MIN_PASSWORD} characters.`;
@@ -119,10 +121,19 @@ export const cleanCode = (value: string) => value.replace(/\D/g, '').slice(0, 10
 // the app's own sign-in is staff accounts, and the club is provisioned on the owner's
 // first website sign-in. Nothing from Supabase is stored on the device.
 export async function verifySignUpCode(email: string, code: string, fetcher: typeof fetch = fetch): Promise<AccountProfile> {
+  return (await verifySignUp(email, code, fetcher)).profile;
+}
+
+/**
+ * The same confirmation, for the Free sign-up screen, which also gets the short-lived access token back. The caller may use it
+ * for the one request the owner agreed to on the sign-up screen (the first "share my area and basic usage" snapshot) and must
+ * then drop it. It is never stored.
+ */
+export async function verifySignUp(email: string, code: string, fetcher: typeof fetch = fetch): Promise<{ profile: AccountProfile; token: string }> {
   const token = cleanCode(code);
   if (token.length < 6) throw new Error('Enter the code from the email.');
   const { response, body } = await authPost('verify', { type: 'signup', email: email.trim().toLowerCase(), token }, fetcher);
-  if (response.ok && body.access_token && body.user) return profileOf(body.user);
+  if (response.ok && typeof body.access_token === 'string' && body.user) return { profile: profileOf(body.user), token: body.access_token };
   const code_ = body.error_code ?? body.code;
   if (code_ === 'over_request_rate_limit') throw new Error(messages.over_request_rate_limit);
   throw new Error(WRONG_CODE);
