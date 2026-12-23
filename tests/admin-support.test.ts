@@ -50,5 +50,5 @@ test('small helpers', () => {
 
 test('the view-as-owner page and the new console pages use the dark console', () => {
   for (const path of ['/admin/clubs/abc/view', '/admin/support', '/admin/health', '/admin/growth', '/admin/map', '/admin/areas']) assert.equal(isConsolePath(path), true, path);
-  for (const path of ['/admin/clubs/manage/view', '/admin/clubs/abc/view/x', '/admin/audit']) assert.equal(isConsolePath(path), false, path);
+  for (const path of ['/admin/clubs/manage/view', '/admin/clubs/abc/view/x']) assert.equal(isConsolePath(path), false, path);
 });

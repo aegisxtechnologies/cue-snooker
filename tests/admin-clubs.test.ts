@@ -78,6 +78,9 @@ test('tabs count each group, the city filter narrows them, and pages are clamped
   assert.deepEqual(listClubs(rows, { tab: 'at_risk', city: '', page: 1 }).rows.map(row => row.id), ['e']);
   const karachi = listClubs(rows, { tab: 'all', city: 'Karachi', page: 1 });
   assert.deepEqual([karachi.total, karachi.counts.pro], [1, 1]);
+  const unknown = listClubs(rows, { tab: 'all', city: '<b>Nowhere</b>', page: 1 });
+  assert.deepEqual([unknown.city, unknown.total], ['', 5], 'a city nobody is in is ignored, so it cannot appear in the page or empty the list');
+  assert.equal(karachi.city, 'Karachi');
   const paged = listClubs(rows, { tab: 'all', city: '', page: 99 }, 2);
   assert.deepEqual([paged.page, paged.pages, paged.rows.length], [3, 3, 1]);
 });

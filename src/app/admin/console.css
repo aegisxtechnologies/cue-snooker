@@ -1,12 +1,28 @@
 /* Owner console additions. The shell, cards and tables come from owner.css; these are the admin-only parts. */
 .admin-role { padding: 0 8px 10px; color: var(--owner-green); font-size: 12px; font-weight: 650; letter-spacing: .06em; }
 .admin-group { padding: 14px 12px 4px; color: var(--owner-muted); font-size: 12px; }
-.owner-sidebar nav.admin-tools { overflow-y: auto; min-height: 0; }
+/* The tools list keeps its full height; the sidebar itself scrolls (owner.css), so the links are never squeezed to zero. */
+.owner-sidebar nav.admin-tools { flex: none; min-height: auto; overflow: visible; }
 .owner-sidebar nav.admin-tools a { min-height: 38px; font-size: 13px; }
+/* On a laptop the menu parts sit straight in the sidebar. On a phone they fold behind the Menu button. */
+.admin-sidebar-top, .admin-menu { display: contents; }
+.admin-menu-button { display: none; }
+@media (max-width: 720px) {
+  .admin-sidebar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .admin-menu-button { display: inline-flex; max-width: 62%; min-height: 44px; }
+  .admin-menu-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .admin-menu { display: none; }
+  .admin-menu[data-open=true] { display: flex; flex-direction: column; gap: 8px; }
+  .owner-sidebar .admin-menu nav { display: grid; overflow: visible; }
+  .owner-sidebar .admin-menu nav a { flex: none; padding-inline: 12px; gap: 11px; }
+  .owner-sidebar .admin-menu nav svg { width: 20px; }
+  .admin-menu .owner-account { border-top: 1px solid var(--owner-border); padding: 12px 0 0; }
+}
 .admin-signout { margin-left: auto; display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; color: var(--owner-muted); }
 .admin-signout:hover { background: #1c1c1c; color: var(--owner-ink); }
-.admin-legacy-host { max-width: none; padding: 0; }
-.admin-legacy { min-height: 100dvh; padding: 24px; background: #f6f6f4; color: #1a1a1a; color-scheme: light; }
+/* The shared club views on the Devices page keep their light styling, so they sit on a light card inside the dark console. */
+.admin-light-island { padding: 16px; border-radius: 12px; background: #f6f6f4; color: #1a1a1a; color-scheme: light; }
+.admin-light-island summary { cursor: pointer; font-weight: 600; }
 
 .admin-attention { display: grid; padding: 0 16px 6px; }
 .admin-attention li { display: flex; align-items: center; gap: 12px; min-height: 56px; border-bottom: 1px solid var(--owner-border); }
@@ -19,6 +35,8 @@
 .admin-attention strong { font-weight: 500; }
 .admin-attention small { color: var(--owner-muted); font-size: 12px; }
 .admin-more { padding: 11px 16px; border-top: 1px solid var(--owner-border); color: var(--owner-muted); font-size: 13px; }
+.admin-more-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.admin-more.admin-more-row .owner-button { margin-left: 0; }
 .admin-bars { display: grid; gap: 4px; padding: 0 16px 14px; }
 .admin-bars li { display: flex; align-items: center; gap: 10px; min-height: 30px; }
 .admin-bars li > span:first-child { width: 96px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -76,7 +94,7 @@
 .admin-dialog input:not([type=radio]), .admin-dialog select { min-height: 44px; padding: 0 12px; border: 1px solid var(--owner-border); border-radius: 10px; background: #0f0f0f; color: var(--owner-ink); font-size: 15px; width: 100%; }
 .admin-dialog fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .admin-segments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
-.admin-segments label { display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--owner-border); border-radius: 10px; color: var(--owner-ink); cursor: pointer; }
+.admin-segments label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--owner-border); border-radius: 10px; color: var(--owner-ink); cursor: pointer; }
 .admin-segments label.is-on { background: #14391f; border-color: var(--owner-green); font-weight: 650; }
 .admin-segments input { position: absolute; opacity: 0; pointer-events: none; }
 .admin-segments label:focus-within { outline: 2px solid var(--owner-green); outline-offset: 2px; }
@@ -84,7 +102,8 @@
 .admin-preview { padding: 12px 14px; border-radius: 12px; background: #102a18; color: #c9efd5; font-size: 14px; }
 .admin-submit { min-height: 48px; width: 100%; }
 .admin-submit:disabled { opacity: .5; cursor: not-allowed; }
-.admin-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+/* As many columns as fit at a readable width: three on a wide screen, two or one on a laptop or phone. */
+.admin-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-bottom: 14px; }
 .admin-plan { display: grid; gap: 8px; align-content: start; padding: 16px 18px; }
 .admin-plan.is-off { opacity: .72; }
 .admin-plan-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -96,11 +115,17 @@
 .admin-plan-price input { width: 8ch; }
 .admin-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
 .admin-plan-row > span { color: var(--owner-muted); }
-.admin-plan input[type=number], .admin-plan output { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; min-height: 40px; padding: 0 12px; border: 1px solid #4d4d4d; border-radius: 8px; background: #0a0a0a; color: var(--owner-ink); font: inherit; font-size: 15px; text-align: center; }
+.admin-plan input[type=number] { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; min-height: 40px; padding: 0 12px; border: 1px solid #4d4d4d; border-radius: 8px; background: #0a0a0a; color: var(--owner-ink); font: inherit; font-size: 15px; text-align: center; }
 .admin-plan .admin-plan-price input[type=number] { width: 9ch; min-width: 0; min-height: 44px; padding: 0 6px; border-color: transparent; background: transparent; font-size: 28px; font-weight: 700; text-align: left; }
 .admin-plan .admin-plan-price input[type=number]:hover { border-color: #4d4d4d; }
 .admin-plan .admin-plan-price input[type=number]:focus-visible { border-color: var(--owner-green); outline: 0; }
 .admin-plan input[aria-invalid=true] { border-color: #f0846c; }
+/* Fixed limits on the Free card are plain text, not boxes that look editable. */
+.admin-plan output { color: var(--owner-ink); font-size: 15px; font-weight: 600; }
+.admin-field-error { margin: 0; color: #f0846c; font-size: 13px; }
+.admin-plan-row + .admin-field-error { margin-top: -4px; text-align: right; }
+.admin-plan-price + .admin-field-error { margin-top: -2px; }
+.admin-plan-price { flex-wrap: wrap; }
 .admin-switch { appearance: none; position: relative; flex: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: #3a3a3a; cursor: pointer; transition: background .15s; }
 .admin-switch::after { content: ''; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #9a9a9a; transition: left .15s, background .15s; }
 .admin-switch:checked { background: var(--owner-green); }
@@ -121,11 +146,17 @@
 .admin-cell { min-height: 40px; width: 100%; min-width: 120px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--owner-ink); font: inherit; }
 .admin-cell:hover { border-color: var(--owner-border); }
 .admin-cell:focus-visible { border-color: var(--owner-green); background: #0f0f0f; outline: 0; }
-.admin-cell-num { width: 7ch; min-width: 0; text-align: left; }
+.admin-cell-num { width: 9ch; min-width: 0; text-align: left; }
 .admin-coverage { display: flex; align-items: center; gap: 8px; min-width: 200px; }
 .admin-coverage .admin-track { width: 90px; flex: none; }
-.admin-add-city { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--owner-border); }
+.admin-add-city { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--owner-border); }
+.admin-add-city > strong { align-self: center; min-width: 100%; }
+.admin-add-city label { display: grid; gap: 4px; color: var(--owner-muted); font-size: 12px; }
 .admin-add-city .admin-cell { border-color: var(--owner-border); width: auto; }
+.admin-add-city .admin-cell-num { width: 11ch; }
+/* Fields inside a table line their text up with the column heading above them. */
+.owner-table .admin-cell { margin-left: -11px; }
+.owner-table .admin-cell:not(.admin-cell-num) { width: calc(100% + 11px); }
 .admin-areas { min-width: 760px; }
 .admin-map-card { padding: 0; overflow: hidden; display: grid; align-content: start; }
 .admin-map { height: 460px; background: #111; }
@@ -137,7 +168,8 @@
 .admin-legend i.is-approx { border: 2px dashed var(--owner-muted); background: transparent; }
 .admin-locate { padding: 16px; border-top: 1px solid var(--owner-border); }
 .admin-locate h3 { font-size: 15px; font-weight: 700; }
-.admin-locate > label, .admin-locate .admin-pair { margin: 0; }
+.admin-form.admin-locate > label, .admin-form.admin-locate .admin-pair { margin: 0; }
+.admin-locate .admin-pair label { margin: 0; }
 .admin-locate select { min-height: 44px; padding: 0 12px; border: 1px solid var(--owner-border); border-radius: 10px; background: #0f0f0f; color: var(--owner-ink); font-size: 15px; width: 100%; }
 .admin-hint { font-size: 13px; }
 .admin-banner { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid #5a4a1e; border-radius: 12px; background: #2a2210; color: #f2d58a; }
@@ -202,7 +234,7 @@
 .admin-stack-form > label { display: grid; gap: 6px; color: var(--owner-muted); font-size: 13px; }
 .admin-audience { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 0; }
 .admin-audience legend { margin-bottom: 6px; color: var(--owner-muted); font-size: 13px; }
-.admin-audience label { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--owner-border); border-radius: 99px; color: var(--owner-ink); cursor: pointer; }
+.admin-audience label { position: relative; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--owner-border); border-radius: 99px; color: var(--owner-ink); cursor: pointer; }
 .admin-audience label.is-on { background: #14391f; border-color: var(--owner-green); font-weight: 650; }
 .admin-audience input { position: absolute; opacity: 0; pointer-events: none; }
 .admin-audience label:focus-within { outline: 2px solid var(--owner-green); outline-offset: 2px; }
@@ -223,7 +255,6 @@
 .admin-features .admin-yes svg { color: var(--owner-green); }
 .admin-note-card { display: flex; align-items: center; gap: 12px; padding: 16px; border-color: var(--owner-green); background: #10261a; align-self: start; }
 .admin-note-card svg { flex: none; color: var(--owner-green); }
-@media (max-width: 960px) { .admin-plans { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .admin-two { grid-template-columns: 1fr; } }
 
 /* Loading placeholder (admin/loading.tsx). currentColor keeps it readable on the dark console and the light legacy pages. */
@@ -237,3 +268,55 @@
 @keyframes admin-sk-pulse { 50% { opacity: .45; } }
 @media (max-width: 700px) { .admin-sk-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .admin-sk { animation: none; } }
+
+/* Map: the wheel scrolls the page, so say how to zoom. */
+.admin-map-wrap { position: relative; }
+.admin-map-hint { position: absolute; left: 50%; bottom: 14px; z-index: 1000; transform: translateX(-50%); max-width: calc(100% - 24px); margin: 0; padding: 8px 14px; border-radius: 99px; background: rgba(10, 10, 10, .88); color: var(--owner-ink); font-size: 13px; text-align: center; pointer-events: none; }
+
+/* Confirm step before a change that locks clubs out. */
+.admin-confirm { flex-wrap: wrap; justify-content: space-between; margin: 0 16px; }
+.admin-confirm p { flex: 1; min-width: 220px; margin: 0; }
+
+/* Account tools pages (manage, onboard, WhatsApp, analytics, devices, audit) share the console look. */
+.admin-input { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--owner-border); border-radius: 10px; background: #0f0f0f; color: var(--owner-ink); font: inherit; font-size: 15px; }
+.admin-input:focus-visible { border-color: var(--owner-green); outline: 0; }
+.admin-input[aria-invalid=true] { border-color: #f0846c; }
+.admin-search { position: relative; display: flex; align-items: center; flex: 1 1 260px; max-width: 420px; }
+.admin-search > svg { position: absolute; left: 12px; color: var(--owner-muted); pointer-events: none; }
+.admin-search .admin-input { padding-left: 38px; }
+.admin-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--owner-border); border-radius: 99px; color: var(--owner-muted); background: var(--owner-panel); cursor: pointer; }
+.admin-tabs button:hover { color: var(--owner-ink); border-color: #636363; }
+.admin-tabs button[aria-pressed=true] { color: var(--owner-ink); background: #14391f; border-color: #1f5a31; font-weight: 650; }
+.admin-select { min-height: 44px; padding: 0 12px; border: 1px solid var(--owner-border); border-radius: 10px; background: #0f0f0f; color: var(--owner-ink); font: inherit; font-size: 15px; }
+.admin-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.owner-button.admin-icon-button { min-width: 40px; padding: 7px 10px; }
+.owner-button.admin-danger { color: #f0846c; border-color: #5a2a22; }
+.owner-button.admin-danger > svg { color: inherit; }
+.owner-button.admin-danger:hover:not(:disabled) { background: #2a1b17; border-color: #f0846c; }
+.owner-button.owner-primary.admin-danger { background: #c4452d; border-color: transparent; color: #fff; }
+.owner-button.owner-primary.admin-danger:hover:not(:disabled) { background: #d9573e; }
+.admin-dialog .admin-dialog-body { display: grid; gap: 14px; padding: 20px; }
+.admin-dialog-risk { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: #2a1b17; color: #ffb4a3; font-size: 14px; }
+.admin-dialog-risk ul { margin: 0; padding-left: 18px; list-style: disc; }
+.admin-code { margin: 0; padding: 14px; border: 1px solid var(--owner-border); border-radius: 10px; background: #0f0f0f; color: var(--owner-ink); font-family: var(--font-jetbrains-mono), ui-monospace, monospace; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50dvh; overflow: auto; }
+.admin-summary { max-width: 38ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-whatsapp, .admin-ledger { min-width: 760px; }
+.admin-cell-detail { min-width: 220px; overflow-wrap: anywhere; }
+.admin-mono { font-family: var(--font-jetbrains-mono), ui-monospace, monospace; font-size: 12px; }
+.admin-hours { display: flex; align-items: flex-end; gap: 8px; height: 220px; padding: 8px 16px 14px; overflow-x: auto; }
+.admin-hours li { display: flex; flex: 1 0 36px; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; height: 100%; }
+.admin-hours li > i { display: block; width: min(100%, 24px); border-radius: 5px 5px 0 0; background: var(--owner-green); }
+.admin-hours li > span { color: var(--owner-muted); font-size: 12px; white-space: nowrap; }
+.admin-hours li > b { font-size: 12px; font-weight: 600; }
+.admin-device-list { display: grid; gap: 6px; padding: 0 16px 12px; }
+.admin-device-list li { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--owner-border); }
+.admin-device-list li:last-child { border-bottom: 0; }
+.admin-pad-card { padding: 0 16px 16px; }
+.admin-success { display: grid; gap: 14px; justify-items: start; padding: 20px 16px; }
+.admin-success svg { color: var(--owner-green); }
+.admin-form .admin-hint { margin: 0 16px; }
+.admin-form .admin-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin: 4px 16px 0; }
+.admin-form .admin-section { margin: 4px 16px 0; padding-top: 12px; border-top: 1px solid var(--owner-border); font-size: 13px; font-weight: 650; letter-spacing: .02em; color: var(--owner-muted); }
+.admin-form > .admin-error { margin: 0 16px; }
+/* The Place a club form already has its own padding, so its notes sit flush with its fields. */
+.admin-form.admin-locate .admin-hint, .admin-form.admin-locate > .admin-error, .admin-form.admin-locate .admin-preview { margin: 0; }

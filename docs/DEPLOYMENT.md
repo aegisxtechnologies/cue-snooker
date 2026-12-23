@@ -21,6 +21,7 @@ Set these on the host. Never commit them. `.env.example` lists them with comment
 | `PIN_PEPPER` | Random, 32+ characters. Enables staff PINs. Changing it later invalidates every PIN |
 | `CRON_SECRET` | Random, 32+ characters, different from the others |
 | `CUE_SYNC_ADMIN_TOKEN` | Only if you use the device-sync admin routes |
+| `APP_ENV` | Set to `staging` on the staging host. It adds `noindex` (page tag, `X-Robots-Tag` header and a `robots.txt` that blocks everything) so search engines skip it. Vercel preview deployments get the same without setting it. Read at **build** time. Leave it unset in production |
 | `NEXT_PUBLIC_PRIVACY_CONTACT` | Email shown on `/privacy` for deletion requests. Public, and read at **build** time: set it before `pnpm build` |
 
 Phone app build (`apps/mobile`): `VITE_CUE_SERVER_URL` (your server), `VITE_AUTH_REDIRECT_URL` (optional), and `VITE_PAYMENT_UI`
@@ -79,6 +80,8 @@ Call these on a schedule with `Authorization: Bearer <CRON_SECRET>`:
 6. `GET /api/app/config?version=1.0.0` returns JSON; hammering it returns 429.
 7. Record a test payment for a test owner, then delete the test owner.
 8. Run `node scripts/check-secrets.mjs`.
+9. `curl -I https://<your domain>/login` shows `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy`. On staging it also shows `X-Robots-Tag: noindex, nofollow`.
+10. An address that does not exist (for example `/nope`) shows the CueCloud "Page not found" screen with a link home.
 
 ## 7. Monitoring and backups (not set up here)
 Nothing in this repo sends alerts. Before launch choose: an uptime check on `/login`, error reporting for the server, database backups with

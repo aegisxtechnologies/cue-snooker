@@ -30,20 +30,23 @@ export default async function AdminClubsPage({ searchParams }: { searchParams: P
   }
   const totalAll = list.counts.all;
   const shown = list.rows.length;
+  // Only a city that really has clubs is used. Anything else in the address is ignored.
+  const city = list.city;
+  const filtered = query.tab !== 'all' || !!city;
   return <>
-    <header className="owner-heading"><div><h1>Clubs</h1><p>{totalAll} {totalAll === 1 ? 'club' : 'clubs'} on the platform{query.city ? ' in ' + query.city : ''}</p></div>
+    <header className="owner-heading"><div><h1>Clubs</h1><p>{totalAll} {totalAll === 1 ? 'club' : 'clubs'} on the platform{city ? ' in ' + city : ''}</p></div>
       <div className="owner-actions">
-        <a className="owner-button" href={'/api/admin/clubs/export' + href({ tab: query.tab, city: query.city }).replace('/admin/clubs', '')}><IconDownload size={18} aria-hidden="true"/>Export CSV</a>
+        <a className="owner-button" href={'/api/admin/clubs/export' + href({ tab: query.tab, city }).replace('/admin/clubs', '')}><IconDownload size={18} aria-hidden="true"/>Export CSV</a>
         <Link className="owner-button owner-primary" href="/admin/onboard"><IconPlus size={18} aria-hidden="true"/>Add club</Link>
       </div>
     </header>
     <div className="owner-toolbar">
-      <nav className="admin-tabs" aria-label="Filter clubs">{CLUB_TABS.map(tab => <Link key={tab} href={href({ tab, city: query.city })}
+      <nav className="admin-tabs" aria-label="Filter clubs">{CLUB_TABS.map(tab => <Link key={tab} href={href({ tab, city })}
         aria-current={tab === query.tab ? 'page' : undefined}>{TAB_LABEL[tab]} <span>{list.counts[tab]}</span></Link>)}</nav>
       <form className="owner-filters" action="/admin/clubs">
         {query.tab !== 'all' && <input type="hidden" name="tab" value={query.tab}/>}
         <label className="owner-select"><span className="sr-only">City</span>
-          <select name="city" defaultValue={query.city}><option value="">City: All</option>{list.cities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
+          <select name="city" defaultValue={city}><option value="">City: All</option>{list.cities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
         <button type="submit" className="owner-button owner-apply">Apply</button>
       </form>
     </div>
@@ -62,11 +65,12 @@ export default async function AdminClubsPage({ searchParams }: { searchParams: P
           <td className="owner-align-end">{row.salesToday === null ? 'n/a' : rs(row.salesToday)}</td>
           <td>{row.ownerName || 'No owner'}</td>
         </tr>)}</tbody>
-      </table></div> : <p className="owner-empty">No clubs match these filters.</p>}
+      </table></div> : filtered ? <p className="owner-empty">No clubs match these filters.</p>
+        : <div className="owner-empty"><p>No clubs yet. Clubs appear here when an owner signs up in the app or you onboard one.</p><Link className="admin-link" href="/admin/onboard">Onboard a club</Link></div>}
       <div className="owner-pagination"><span>Showing {shown} of {list.total}</span>
         <span>{list.page} / {list.pages}</span>
-        {list.page > 1 && <Link className="owner-button" href={href({ tab: query.tab, city: query.city, page: list.page - 1 })}>Previous</Link>}
-        {list.page < list.pages && <Link className="owner-button" href={href({ tab: query.tab, city: query.city, page: list.page + 1 })}>Next</Link>}
+        {list.page > 1 && <Link className="owner-button" href={href({ tab: query.tab, city, page: list.page - 1 })}>Previous</Link>}
+        {list.page < list.pages && <Link className="owner-button" href={href({ tab: query.tab, city, page: list.page + 1 })}>Next</Link>}
       </div>
     </section>
   </>;

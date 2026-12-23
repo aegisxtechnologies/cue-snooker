@@ -24,8 +24,8 @@ export default async function AdminSettingsPage() {
         <section className="owner-card" aria-labelledby="set-team"><div className="owner-card-heading"><h2 id="set-team">Admin team</h2><span>1 person</span></div>
           <div className="owner-table-scroll"><table className="owner-table"><thead><tr><th>Person</th><th>Role</th><th>Access</th></tr></thead>
             <tbody><tr><td>{email || 'Super admin'}</td><td>Owner</td><td>Everything</td></tr></tbody></table></div>
-          <p className="admin-more">This console has a single super admin, so inviting others is off.
-            <button type="button" className="owner-button" disabled aria-disabled="true" title="This console has a single super admin">Invite admin</button></p>
+          <div className="admin-more admin-more-row"><span>This console has a single super admin, so inviting others is off.</span>
+            <button type="button" className="owner-button" disabled aria-disabled="true" title="This console has a single super admin">Invite admin</button></div>
         </section>
         <section className="owner-card" aria-labelledby="set-audit"><div className="owner-card-heading"><h2 id="set-audit">Audit log</h2><span>Every admin action</span></div>
           {data.audit.length ? <div className="owner-table-scroll"><table className="owner-table admin-audit"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>

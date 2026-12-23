@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { IconCheck, IconMinus, IconShieldCheck } from '@tabler/icons-react';
 import { FEATURE_ROWS, PLAN_LIMITS } from '@/core/admin-plans';
@@ -29,6 +29,12 @@ export default function PlansEditor({ plans, subscribers }: { plans: PlanConfig[
     const value = parsed(drafts[plan.key], field), { min, max } = PLAN_LIMITS[field];
     return Number.isInteger(value) && value >= min && value <= max;
   }));
+  /** The sentence that explains why a number cannot be saved, or null when it is fine. Shown beside the field. */
+  const problem = (draft: Draft, field: Field) => {
+    const value = parsed(draft, field), { min, max, label } = PLAN_LIMITS[field];
+    if (Number.isInteger(value) && value >= min && value <= max) return null;
+    return `${label} must be a whole number from ${min.toLocaleString('en-US')} to ${max.toLocaleString('en-US')}.`;
+  };
   const set = (key: string, patch: Partial<Draft>) => { setSaved(''); setDrafts(current => ({ ...current, [key]: { ...current[key], ...patch } })); };
   const discard = () => { setError(''); setSaved(''); setDrafts(Object.fromEntries(pro.map(plan => [plan.key, toDraft(plan)]))); };
 
@@ -50,11 +56,17 @@ export default function PlansEditor({ plans, subscribers }: { plans: PlanConfig[
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The plans were not saved.'); } finally { setBusy(false); }
   };
 
-  const field = (key: string, name: Field, label: string) => <label className="admin-plan-row" key={name}>
-    <span>{label}</span>
-    <input type="number" inputMode="numeric" min={PLAN_LIMITS[name].min} max={PLAN_LIMITS[name].max} step={1} value={drafts[key][name]}
-      onChange={event => set(key, { [name]: event.target.value })} aria-invalid={!Number.isInteger(parsed(drafts[key], name))}/>
-  </label>;
+  const field = (key: string, name: Field, label: string) => {
+    const message = problem(drafts[key], name);
+    return <Fragment key={name}>
+      <label className="admin-plan-row">
+        <span>{label}</span>
+        <input type="number" inputMode="numeric" min={PLAN_LIMITS[name].min} max={PLAN_LIMITS[name].max} step={1} value={drafts[key][name]}
+          onChange={event => set(key, { [name]: event.target.value })} aria-invalid={!!message} aria-describedby={message ? `err-${key}-${name}` : undefined}/>
+      </label>
+      {message && <p id={`err-${key}-${name}`} className="admin-field-error" role="alert">{message}</p>}
+    </Fragment>;
+  };
 
   return <form onSubmit={save} noValidate>
     <header className="owner-heading"><div><h1>Plans and pricing</h1><p>Prices here are examples until you confirm them</p></div>
@@ -63,6 +75,7 @@ export default function PlansEditor({ plans, subscribers }: { plans: PlanConfig[
         <button type="submit" className="owner-button owner-primary" disabled={busy || !changed || !valid}><IconCheck size={18} aria-hidden="true"/>{busy ? 'Saving…' : 'Save changes'}</button>
       </div></header>
     {(error || saved) && <p role={error ? 'alert' : 'status'} className={error ? 'admin-error' : 'admin-preview'}>{error || saved}</p>}
+    {changed && !valid && !error && <p className="admin-error">Save is off until the numbers marked in red are fixed.</p>}
     <div className="admin-plans">
       {free && <section className="owner-card admin-plan" aria-labelledby="plan-free">
         <div className="admin-plan-head"><h2 id="plan-free">{free.name}</h2><span className="admin-badge">Offline only</span></div>
@@ -75,12 +88,14 @@ export default function PlansEditor({ plans, subscribers }: { plans: PlanConfig[
         <div className="admin-plan-head"><h2 id={'plan-' + plan.key}>{plan.name}</h2><span className="admin-badge is-green">{badge(plan)}</span></div>
         <label className="admin-plan-price"><span className="sr-only">{plan.name} price in rupees</span>
           <span aria-hidden="true">Rs</span><input type="number" inputMode="numeric" min={PLAN_LIMITS.priceRs.min} max={PLAN_LIMITS.priceRs.max} step={1}
-            value={drafts[plan.key].priceRs} onChange={event => set(plan.key, { priceRs: event.target.value })} aria-invalid={!Number.isInteger(parsed(drafts[plan.key], 'priceRs'))}/>
+            value={drafts[plan.key].priceRs} onChange={event => set(plan.key, { priceRs: event.target.value })} aria-invalid={!!problem(drafts[plan.key], 'priceRs')}
+            aria-describedby={problem(drafts[plan.key], 'priceRs') ? `err-${plan.key}-priceRs` : undefined}/>
           <small>{PERIOD[plan.period]}</small></label>
+        {problem(drafts[plan.key], 'priceRs') && <p id={`err-${plan.key}-priceRs`} className="admin-field-error" role="alert">{problem(drafts[plan.key], 'priceRs')}</p>}
         {FIELDS.map(name => field(plan.key, name, PLAN_LIMITS[name].label))}
         <label className="admin-plan-row admin-plan-sale"><span>On sale</span>
           <input type="checkbox" role="switch" className="admin-switch" checked={drafts[plan.key].active} onChange={event => set(plan.key, { active: event.target.checked })}/></label>
-        <p className="admin-plan-note">{subscribers[plan.key] ?? 0} club{(subscribers[plan.key] ?? 0) === 1 ? '' : 's'} on this plan now{plan.priceRs !== Number(drafts[plan.key].priceRs) && Number.isFinite(Number(drafts[plan.key].priceRs)) ? ` · ${rupees(plan.priceRs)} becomes ${rupees(Number(drafts[plan.key].priceRs))} for new subscribers` : ''}</p>
+        <p className="admin-plan-note">{subscribers[plan.key] ?? 0} club{(subscribers[plan.key] ?? 0) === 1 ? '' : 's'} on this plan now{plan.priceRs !== Number(drafts[plan.key].priceRs) && !problem(drafts[plan.key], 'priceRs') ? ` · ${rupees(plan.priceRs)} becomes ${rupees(Number(drafts[plan.key].priceRs))} for new subscribers` : ''}</p>
       </section>)}
     </div>
     <div className="admin-grid-wide">

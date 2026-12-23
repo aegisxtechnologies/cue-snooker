@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { whenLabel } from '@/core/admin-settings';
+import { parseVersion } from '@/core/admin-health';
 
 interface Item { id: string; message: string; audience: string; city: string; createdAt: string; active: boolean }
 
@@ -9,6 +10,7 @@ interface Item { id: string; message: string; audience: string; city: string; cr
 export default function HealthControls({ minVersion, announcements, cities, now }: { minVersion: string; announcements: Item[]; cities: string[]; now: number }) {
   const router = useRouter();
   const [floor, setFloor] = useState(minVersion);
+  const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState('');
   const [audience, setAudience] = useState<'all' | 'pro' | 'city'>('all');
   const [city, setCity] = useState(cities[0] ?? '');
@@ -26,13 +28,32 @@ export default function HealthControls({ minVersion, announcements, cities, now 
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'That did not save.'); } finally { setBusy(''); }
   };
 
+  // The same rule the server applies: empty clears the limit, otherwise a version such as 1.4.0.
+  const wanted = floor.trim().replace(/^v/i, '');
+  const floorProblem = wanted !== '' && !parseVersion(wanted) ? 'Enter a version like 1.4.0, or leave it empty for no limit.' : null;
+  const saveFloor = () => send('floor', '/api/admin/health/min-version', 'PUT', { version: wanted }, wanted ? 'Clubs older than ' + wanted + ' will see an update screen.' : 'No oldest version is set.', () => setConfirming(false));
+
   return <>
     {(error || note) && <p role={error ? 'alert' : 'status'} className={error ? 'admin-error' : 'admin-preview'}>{error || note}</p>}
     <section className="owner-card admin-form" aria-labelledby="hc-floor"><div className="owner-card-heading"><h2 id="hc-floor">Force update</h2></div>
-      <form className="admin-inline-form" onSubmit={event => { event.preventDefault(); void send('floor', '/api/admin/health/min-version', 'PUT', { version: floor }, floor.trim() ? 'Clubs older than ' + floor.trim() + ' will see an update screen.' : 'No oldest version is set.'); }}>
-        <label>Block versions older than<input type="text" inputMode="decimal" placeholder="1.3.2" value={floor} onChange={event => setFloor(event.target.value)} aria-describedby="hc-floor-hint"/></label>
-        <button type="submit" className="owner-button" disabled={!!busy || floor.trim() === minVersion}>{busy === 'floor' ? 'Saving…' : 'Save'}</button>
+      <form className="admin-inline-form" noValidate onSubmit={event => {
+        event.preventDefault();
+        if (floorProblem || wanted === minVersion) return;
+        // Clearing the limit is safe. Setting one locks out every older app, so ask first.
+        if (wanted && !confirming) { setConfirming(true); return; }
+        void saveFloor();
+      }}>
+        <label>Block versions older than<input type="text" inputMode="decimal" placeholder="1.3.2" value={floor} onChange={event => { setFloor(event.target.value); setConfirming(false); }}
+          aria-invalid={!!floorProblem} aria-describedby={floorProblem ? 'hc-floor-error hc-floor-hint' : 'hc-floor-hint'}/></label>
+        <button type="submit" className="owner-button" disabled={!!busy || wanted === minVersion || !!floorProblem}>{busy === 'floor' ? 'Saving…' : 'Save'}</button>
       </form>
+      {floorProblem && <p id="hc-floor-error" className="admin-field-error admin-pad" role="alert">{floorProblem}</p>}
+      {confirming && !floorProblem && <div className="admin-banner admin-confirm" role="alertdialog" aria-labelledby="hc-confirm-text">
+        <p id="hc-confirm-text">Every club on an app older than <strong>{wanted}</strong> will see an update screen and cannot use the app until it updates. Block them?</p>
+        <div className="owner-actions">
+          <button type="button" className="owner-button owner-primary" disabled={!!busy} onClick={() => void saveFloor()}>{busy === 'floor' ? 'Saving…' : 'Yes, block older versions'}</button>
+          <button type="button" className="owner-button" disabled={!!busy} onClick={() => setConfirming(false)}>Cancel</button>
+        </div></div>}
       <p id="hc-floor-hint" className="owner-muted admin-pad">Clubs on older versions see an update screen. Use this only for serious bugs. Leave it empty for no limit.</p>
     </section>
     <section className="owner-card admin-form" aria-labelledby="hc-ann"><div className="owner-card-heading"><h2 id="hc-ann">Announcement to clubs</h2></div>

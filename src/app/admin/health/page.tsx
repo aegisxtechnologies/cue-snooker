@@ -28,7 +28,7 @@ export default async function AdminHealthPage() {
       <div className="admin-stack">
         <section className="owner-card" aria-labelledby="hv-title"><div className="owner-card-heading"><h2 id="hv-title">App versions in use</h2><span>{usage.total} {usage.total === 1 ? 'club' : 'clubs'}</span></div>
           {usage.rows.length ? <ul className="admin-bars" aria-label="Share of clubs by app version">{usage.rows.map(row => <li key={row.version}>
-            <span title={row.version}>{row.version}</span><span className="admin-track"><i style={{ width: row.share + '%' }}/></span><span>{row.share}%</span></li>)}</ul>
+            <span title={row.version}>{row.version}</span><span className="admin-track">{row.share > 0 && <i style={{ width: row.share + '%' }}/>}</span><span>{row.share}%</span></li>)}</ul>
             : <p className="owner-empty">No device has reported its app version yet.</p>}
           <p className="admin-more">Sync failures and edit conflicts are not recorded yet, so they are not shown.</p></section>
         <section className="owner-card" aria-labelledby="hp-title"><div className="owner-card-heading"><h2 id="hp-title">Recent problems</h2><span>{data.problems.length}</span></div>

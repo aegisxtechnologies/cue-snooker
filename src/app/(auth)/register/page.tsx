@@ -4,6 +4,19 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
+import { PASSWORD_MIN } from '@/core/password-rule';
+
+// 16px on a phone stops iPhone Safari zooming in when a field is tapped; the original 13px returns from the small breakpoint up.
+const FIELD = 'w-full px-[10px] py-2 text-[16px] sm:text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans';
+
+function Field({ id, label, ...input }: { id: string; label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-[11px] text-textSecondary mb-[5px]">{label}</label>
+      <input id={id} className={FIELD} {...input} />
+    </div>
+  );
+}
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -70,11 +83,11 @@ export default function RegisterPage() {
       return;
     }
 
-    // Supabase's own floor is 6. 8 matches its recommendation; raise the dashboard
+    // Supabase's own floor is 6. PASSWORD_MIN matches its recommendation and the console's own forms; raise the dashboard
     // minimum (Authentication > Sign In / Providers > Email) to match, so the
     // server enforces it too and this is not only a client-side check.
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (password.length < PASSWORD_MIN) {
+      setError(`Password must be at least ${PASSWORD_MIN} characters.`);
       setLoading(false);
       return;
     }
@@ -121,7 +134,7 @@ export default function RegisterPage() {
   if (isRegistered) {
     return (
       <div className="fixed inset-0 bg-page flex items-center justify-center z-[300]">
-        <div className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[340px] text-center">
+        <div className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[340px] max-w-[calc(100vw-24px)] text-center">
           <div className="w-[50px] h-[50px] rounded-full bg-greenLight flex items-center justify-center mx-auto mb-[18px]">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="20 6 9 17 4 12" />
@@ -133,10 +146,10 @@ export default function RegisterPage() {
             Enter it below to confirm your account and start your club. Check spam if it isn’t in your inbox.
           </p>
           {error && (
-            <div className="mb-3 text-[11px] text-red bg-red/10 p-2.5 rounded-md border border-red/20 text-left">{error}</div>
+            <div role="alert" className="mb-3 text-[11px] text-red bg-red/10 p-2.5 rounded-md border border-red/20 text-left">{error}</div>
           )}
           {notice && (
-            <div className="mb-3 text-[11px] text-greenDark bg-greenLight p-2.5 rounded-md text-left">{notice}</div>
+            <div role="status" className="mb-3 text-[11px] text-greenDark bg-greenLight p-2.5 rounded-md text-left">{notice}</div>
           )}
           <form onSubmit={handleVerify}>
             <input
@@ -152,17 +165,17 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading || code.length < 6}
-              className="block w-full p-[10px] rounded-md bg-textPrimary text-white text-[13px] font-medium hover:opacity-90 transition-opacity font-sans disabled:opacity-50"
+              className="block w-full p-[10px] rounded-md bg-textPrimary text-white text-[13px] font-medium hover:opacity-90 transition-opacity font-sans disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? 'Checking…' : 'Confirm and continue →'}
             </button>
           </form>
           <div className="text-[11.5px] mt-[16px]">
-            <span className="text-textTertiary">No code? </span>
+            <span className="text-textSecondary">No code? </span>
             <button type="button" onClick={handleResend} disabled={loading} className="text-textPrimary font-medium hover:underline disabled:opacity-50">
               Send a new one
             </button>
-            <span className="text-textTertiary"> · </span>
+            <span className="text-textSecondary"> · </span>
             <Link href="/login" className="text-textPrimary font-medium hover:underline">Sign in</Link>
           </div>
         </div>
@@ -172,102 +185,41 @@ export default function RegisterPage() {
 
   return (
     <div className="fixed inset-0 bg-page flex items-center justify-center z-[300] overflow-y-auto py-10">
-      <div className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[340px] my-auto">
-        <div className="text-[20px] font-medium mb-[3px] text-textPrimary">Create Account</div>
-        <div className="text-[12px] text-textTertiary mb-[22px]">Register your snooker club today</div>
+      <div className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[340px] max-w-[calc(100vw-24px)] my-auto">
+        <h1 className="text-[20px] font-medium mb-[3px] text-textPrimary">Create Account</h1>
+        <div className="text-[12px] text-textSecondary mb-[22px]">Register your snooker club today</div>
         
         {error && (
-          <div className="mb-4 text-[11px] text-red bg-red/10 p-2.5 rounded-md border border-red/20">
+          <div role="alert" className="mb-4 text-[11px] text-red bg-red/10 p-2.5 rounded-md border border-red/20">
             {error}
           </div>
         )}
 
         <form onSubmit={handleRegister} className="space-y-3.5">
-          <div>
-            <div className="text-[11px] text-textSecondary mb-[5px]">Club Name</div>
-            <input 
-              type="text" 
-              value={clubName}
-              onChange={(e) => setClubName(e.target.value)}
-              placeholder="e.g. Star Snooker Club" 
-              className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
-              required
-            />
-          </div>
-
-          <div>
-            <div className="text-[11px] text-textSecondary mb-[5px]">City</div>
-            <input 
-              type="text" 
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              placeholder="e.g. Rawalpindi" 
-              className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
-              required
-            />
-          </div>
-
-          <div>
-            <div className="text-[11px] text-textSecondary mb-[5px]">Owner's Full Name</div>
-            <input 
-              type="text" 
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="e.g. Ahmed Khan" 
-              className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
-              required
-            />
-          </div>
-
-          <div>
-            <div className="text-[11px] text-textSecondary mb-[5px]">WhatsApp / Phone</div>
-            <input 
-              type="tel" 
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. 03001234567" 
-              className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
-              required
-            />
-          </div>
-
-          <div>
-            <div className="text-[11px] text-textSecondary mb-[5px]">Email Address</div>
-            <input 
-              type="email" 
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@club.com" 
-              className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
-              required
-            />
-          </div>
-          
-          <div>
-            <div className="text-[11px] text-textSecondary mb-[5px]">Password</div>
-            <input 
-              type="password" 
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="•••••••• (min 8 chars)"
-              minLength={8}
-              autoComplete="new-password"
-              className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
-              required
-            />
-          </div>
+          <Field id="reg-club" label="Club Name" name="clubName" type="text" autoComplete="organization" value={clubName}
+            onChange={(e) => setClubName(e.target.value)} placeholder="e.g. Star Snooker Club" required />
+          <Field id="reg-city" label="City" name="city" type="text" autoComplete="address-level2" value={city}
+            onChange={(e) => setCity(e.target.value)} placeholder="e.g. Rawalpindi" required />
+          <Field id="reg-name" label="Owner's Full Name" name="fullName" type="text" autoComplete="name" value={fullName}
+            onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Ahmed Khan" required />
+          <Field id="reg-phone" label="WhatsApp / Phone" name="phone" type="tel" autoComplete="tel" value={phone}
+            onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 03001234567" required />
+          <Field id="reg-email" label="Email Address" name="email" type="email" autoComplete="email" value={email}
+            onChange={(e) => setEmail(e.target.value)} placeholder="name@club.com" required />
+          <Field id="reg-password" label="Password" name="password" type="password" autoComplete="new-password" value={password}
+            onChange={(e) => setPassword(e.target.value)} placeholder={`•••••••• (min ${PASSWORD_MIN} chars)`} minLength={PASSWORD_MIN} required />
           
           <button 
             type="submit"
             disabled={loading}
-            className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 transition-opacity font-sans disabled:opacity-50 mt-2"
+            className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 transition-opacity font-sans disabled:opacity-50 disabled:cursor-not-allowed mt-2"
           >
             {loading ? 'Sending code...' : 'Sign up →'}
           </button>
         </form>
         
         <div className="text-[11.5px] text-center mt-[18px]">
-          <span className="text-textTertiary">Already have an account? </span>
+          <span className="text-textSecondary">Already have an account? </span>
           <Link href="/login" className="text-textPrimary font-medium hover:underline">
             Sign in
           </Link>

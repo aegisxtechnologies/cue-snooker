@@ -4,6 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 
+// 16px on a phone stops iPhone Safari zooming in when a field is tapped; the original 13px returns from the small breakpoint up.
+const FIELD = 'w-full px-[10px] py-2 text-[16px] sm:text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans';
+
 export default function LoginPage() {
   const supabase = createSupabaseBrowserClient();
   const [email, setEmail] = useState('');
@@ -11,7 +14,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async () => {
+  const handleLogin = async (event: React.FormEvent) => {
+    event.preventDefault();
     setLoading(true);
     setError(null);
 
@@ -36,59 +40,66 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="fixed inset-0 bg-page flex items-center justify-center z-[300]">
-      <div className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[300px]">
-        <div className="text-[20px] font-medium mb-[3px]">CueCloud</div>
-        <div className="text-[12px] text-textTertiary mb-[22px]">Sign in to your club</div>
+    <div className="fixed inset-0 bg-page flex items-center justify-center z-[300] overflow-y-auto">
+      <form onSubmit={handleLogin} className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[300px] max-w-[calc(100vw-24px)]">
+        <h1 className="text-[20px] font-medium mb-[3px]">CueCloud</h1>
+        <div className="text-[12px] text-textSecondary mb-[22px]">Sign in to your club</div>
         
         {error && (
-          <div className="mb-3 text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">
+          <div role="alert" className="mb-3 text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">
             {error}
           </div>
         )}
 
         <div className="mb-3">
-          <div className="text-[11px] text-textSecondary mb-[5px]">Email</div>
+          <label htmlFor="login-email" className="block text-[11px] text-textSecondary mb-[5px]">Email</label>
           <input 
-            type="email" 
+            id="login-email"
+            name="email"
+            type="email"
+            autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@club.com" 
-            className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
+            required
+            className={FIELD}
           />
         </div>
         
         <div className="mb-5">
-          <div className="text-[11px] text-textSecondary mb-[5px]">Password</div>
+          <label htmlFor="login-password" className="block text-[11px] text-textSecondary mb-[5px]">Password</label>
           <input 
-            type="password" 
+            id="login-password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••" 
-            onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
-            className="w-full px-[10px] py-2 text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
+            required
+            className={FIELD}
           />
         </div>
         
         <button 
-          onClick={handleLogin}
+          type="submit"
           disabled={loading}
-          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
+          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? 'Signing in...' : 'Sign in →'}
         </button>
         
         <div className="text-[11.5px] text-center mt-[18px] mb-[4px]">
-          <span className="text-textTertiary">Don't have an account? </span>
+          <span className="text-textSecondary">Don't have an account? </span>
           <Link href="/register" className="text-textPrimary font-medium hover:underline">
             Register club
           </Link>
         </div>
         
-        <div className="text-[11px] text-textTertiary text-center mt-[14px]">
-          Star Snooker Club · Rawalpindi
+        <div className="text-[11px] text-textSecondary text-center mt-[14px]">
+          CueCloud · Snooker club management
         </div>
-      </div>
+      </form>
     </div>
   );
 }

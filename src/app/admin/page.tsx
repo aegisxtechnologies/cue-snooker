@@ -40,7 +40,7 @@ function Bars({ rows, label }: { rows: { key: string; name: string; value: numbe
   const high = Math.max(1, ...rows.map(row => row.value));
   return <ul className="admin-bars" aria-label={label}>{rows.map(row => <li key={row.key}>
     <span title={row.name}>{row.name}</span>
-    <span className="admin-track"><i className={row.tone ? 'is-' + row.tone : undefined} style={{ width: (row.value / high) * 100 + '%' }}/></span>
+    <span className="admin-track">{row.value > 0 && <i className={row.tone ? 'is-' + row.tone : undefined} style={{ width: (row.value / high) * 100 + '%' }}/>}</span>
     <span>{row.value}</span>
   </li>)}</ul>;
 }

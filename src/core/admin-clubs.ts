@@ -76,14 +76,16 @@ export function parseClubQuery(params: URLSearchParams): ClubQuery {
   const page = Math.floor(Number(params.get('page')));
   return { tab: CLUB_TABS.includes(tab) ? tab : 'all', city: params.get('city') ?? '', page: Number.isFinite(page) && page > 0 ? page : 1 };
 }
-export function listClubs(rows: readonly AdminClubRow[], { tab, city, page }: ClubQuery, pageSize = CLUBS_PAGE_SIZE) {
+export function listClubs(rows: readonly AdminClubRow[], { tab, city: asked, page }: ClubQuery, pageSize = CLUBS_PAGE_SIZE) {
+  const cities = [...new Set(rows.map(row => row.city).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  // Only a city some club is really in counts. Anything else typed into the address is ignored, so it never shows up in the page.
+  const city = cities.includes(asked) ? asked : '';
   const inCity = city ? rows.filter(row => row.city === city) : rows;
   const counts = Object.fromEntries(CLUB_TABS.map(key => [key, inCity.filter(row => inTab(row, key)).length])) as Record<ClubTab, number>;
   const matching = inCity.filter(row => inTab(row, tab));
   const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   const current = Math.min(page, pages);
-  return { rows: matching.slice((current - 1) * pageSize, current * pageSize), total: matching.length, counts, page: current, pages,
-    cities: [...new Set(rows.map(row => row.city).filter(Boolean))].sort((a, b) => a.localeCompare(b)) };
+  return { rows: matching.slice((current - 1) * pageSize, current * pageSize), total: matching.length, counts, page: current, pages, city, cities };
 }
 
 export const CATEGORY_LABEL: Record<ClubCategory, string> = { pro_monthly: 'Pro', pro_yearly: 'Pro', trial: 'Trial', free: 'Free' };

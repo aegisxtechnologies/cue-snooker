@@ -19,7 +19,7 @@ export default async function AdminGrowthPage() {
     <header className="owner-heading"><div><h1>Growth</h1><p>Sign-ups, trials and leads</p></div></header>
     <section className="owner-card" aria-labelledby="gf-title"><div className="owner-card-heading"><h2 id="gf-title">From account to Pro</h2><span>Clubs created in the last {funnel.days} days</span></div>
       <ol className="admin-funnel">{funnel.steps.map(step => <li key={step.key}>
-        <span>{step.label}</span><span className="admin-track" aria-hidden="true"><i style={{ width: step.percent + '%' }}/></span><strong>{step.count}</strong><span>{step.percent}%</span></li>)}</ol>
+        <span>{step.label}</span><span className="admin-track" aria-hidden="true">{step.percent > 0 && <i style={{ width: step.percent + '%' }}/>}</span><strong>{step.count}</strong><span>{step.percent}%</span></li>)}</ol>
       <p className="admin-more">App installs are not recorded, so the funnel starts at the account. “Still logging” means a bill a week or more after the club joined.</p></section>
     <section className="owner-card" aria-labelledby="gl-title"><div className="owner-card-heading"><h2 id="gl-title">Leads pipeline</h2><span>Clubs you plan to sign up</span></div>
       <LeadsBoard columns={data.board} lost={data.lost}/></section>

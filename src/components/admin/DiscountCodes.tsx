@@ -31,10 +31,10 @@ export default function DiscountCodes({ codes }: { codes: DiscountCode[] }) {
       : <p className="owner-empty">No codes yet.</p>}
     <form className="admin-add-city" onSubmit={event => { event.preventDefault(); void send('new', 'POST', { code: draft.code, percentOff: number(draft.percentOff), periods: number(draft.periods), maxUses: draft.maxUses.trim() === '' ? null : number(draft.maxUses) }, () => setDraft({ code: '', percentOff: '', periods: '1', maxUses: '' })); }}>
       <strong>New code</strong>
-      <input aria-label="Code" className="admin-cell" placeholder="FOUNDER50" maxLength={20} value={draft.code} onChange={event => setDraft({ ...draft, code: event.target.value.toUpperCase() })} required/>
-      <input aria-label="Percent off" className="admin-cell admin-cell-num" type="number" min={1} max={100} step={1} placeholder="% off" value={draft.percentOff} onChange={event => setDraft({ ...draft, percentOff: event.target.value })} required/>
-      <input aria-label="Number of payments it covers" className="admin-cell admin-cell-num" type="number" min={1} max={24} step={1} placeholder="Payments" value={draft.periods} onChange={event => setDraft({ ...draft, periods: event.target.value })} required/>
-      <input aria-label="Maximum uses (optional)" className="admin-cell admin-cell-num" type="number" min={1} step={1} placeholder="Max uses" value={draft.maxUses} onChange={event => setDraft({ ...draft, maxUses: event.target.value })}/>
+      <label>Code<input className="admin-cell" placeholder="FOUNDER50" maxLength={20} value={draft.code} onChange={event => setDraft({ ...draft, code: event.target.value.toUpperCase() })} required/></label>
+      <label>Percent off<input className="admin-cell admin-cell-num" type="number" min={1} max={100} step={1} placeholder="1 to 100" value={draft.percentOff} onChange={event => setDraft({ ...draft, percentOff: event.target.value })} required/></label>
+      <label>Payments it covers<input className="admin-cell admin-cell-num" type="number" min={1} max={24} step={1} placeholder="1 to 24" value={draft.periods} onChange={event => setDraft({ ...draft, periods: event.target.value })} required/></label>
+      <label>Max uses (optional)<input className="admin-cell admin-cell-num" type="number" min={1} step={1} placeholder="No limit" value={draft.maxUses} onChange={event => setDraft({ ...draft, maxUses: event.target.value })}/></label>
       <button type="submit" className="owner-button owner-primary" disabled={!!busy}>{busy === 'new' ? 'Saving…' : 'Add code'}</button>
     </form>
     <p className="admin-more">An owner applies a code in the app. It lowers what they pay for the next payments; the amount you see when recording a payment already includes it.</p>

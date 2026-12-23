@@ -13,13 +13,17 @@
   color-scheme: dark;
   min-height: 100dvh;
 }
+/* The page behind the console is dark too, so nothing light shows when the content is short or the sidebar scrolls. */
+html:has(.owner-shell, .owner-unavailable) { background: #0a0a0a; color-scheme: dark; }
 .owner-shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); }
 .owner-shell ::selection, .owner-unavailable ::selection { background: #245834; color: #fff; }
 .owner-shell :focus-visible, .owner-unavailable :focus-visible { outline: 2px solid var(--owner-green); outline-offset: 3px; }
 .owner-shell a, .owner-unavailable a { text-underline-offset: 4px; }
 .owner-skip { position: fixed; left: 16px; top: 16px; z-index: 4; padding: 10px 16px; background: #123b21; transform: translateY(-180%); }
 .owner-skip:focus { transform: translateY(0); }
-.owner-sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: 20px 12px 8px; background: var(--owner-nav); border-right: 1px solid var(--owner-border); }
+/* The whole sidebar scrolls when the window is short; its parts keep their size instead of squeezing to nothing. */
+.owner-sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: 20px 12px 0; background: var(--owner-nav); border-right: 1px solid var(--owner-border); overflow-y: auto; overscroll-behavior: contain; }
+.owner-sidebar > *, .owner-sidebar nav { flex-shrink: 0; }
 .owner-brand { display: inline-flex; align-items: center; gap: 10px; width: fit-content; padding: 0 8px; margin-bottom: 12px; font-size: 19px; font-weight: 750; letter-spacing: -.02em; }
 .owner-brand > span { width: 32px; height: 32px; border: 10px solid var(--owner-green); border-radius: 50%; background: var(--owner-bg); }
 .owner-sidebar nav { display: grid; gap: 3px; }
@@ -27,7 +31,7 @@
 .owner-sidebar nav a:hover { color: var(--owner-ink); background: #1c1c1c; }
 .owner-sidebar nav a[aria-current] { color: var(--owner-ink); background: #14391f; font-weight: 650; }
 .owner-sidebar nav a[aria-current] svg { color: var(--owner-green); }
-.owner-account { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 14px 8px; border-top: 1px solid var(--owner-border); }
+.owner-account { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 14px 8px; border-top: 1px solid var(--owner-border); position: sticky; bottom: 0; background: var(--owner-nav); }
 .owner-account > div { min-width: 0; }
 .owner-account strong, .owner-account small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .owner-account small { color: var(--owner-muted); }
@@ -54,6 +58,11 @@
 .owner-custom input { padding: 0 5px; }
 .owner-button { padding: 7px 13px; display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
 .owner-button:hover { background: #222; border-color: #636363; }
+/* A button that cannot be used looks like it: dimmed, no hover, and a not-allowed pointer. */
+.owner-button:disabled, .owner-button[aria-disabled=true] { opacity: .45; cursor: not-allowed; }
+.owner-button:disabled:hover, .owner-button[aria-disabled=true]:hover { background: var(--owner-panel); border-color: var(--owner-border); }
+.owner-button.owner-primary:disabled, .owner-button.owner-primary[aria-disabled=true] { filter: saturate(.55); }
+.owner-button.owner-primary:disabled:hover, .owner-button.owner-primary[aria-disabled=true]:hover { background: var(--owner-green); border-color: transparent; }
 .owner-button > svg { color: var(--owner-green); }
 .owner-button.owner-primary { background: var(--owner-green); color: #0a170d; border-color: transparent; }
 .owner-button.owner-primary:hover { background: #65e78b; }
@@ -89,7 +98,8 @@
 .owner-dot { display: inline-block; width: 8px; height: 8px; background: #818181; border-radius: 50%; margin-right: 8px; }
 .owner-dot.is-online { background: var(--owner-green); }
 .owner-backup-line { padding: 13px 16px; border-top: 1px solid var(--owner-border); }
-.owner-table-scroll { overflow-x: auto; border-radius: inherit; }
+/* position: relative keeps visually hidden labels (sr-only is absolutely positioned) inside the scroll area instead of widening the page. */
+.owner-table-scroll { position: relative; overflow-x: auto; border-radius: inherit; }
 .owner-bills { min-width: 750px; }
 .owner-bills th:nth-child(5), .owner-bills td:nth-child(5) { text-align: right; white-space: nowrap; }
 .owner-bills td:nth-child(1) { white-space: nowrap; color: #cdcdcd; }
@@ -112,9 +122,17 @@
   .owner-main { padding-inline: 22px; }
   .owner-overview-grid { grid-template-columns: 1fr; }
 }
+/* Short laptop windows: tighter sidebar rows so more of the menu fits before it scrolls. */
+@media (min-width: 721px) and (max-height: 820px) {
+  .owner-brand { margin-bottom: 4px; }
+  .owner-sidebar nav a { min-height: 38px; padding-block: 6px; }
+}
 @media (max-width: 720px) {
   .owner-shell { grid-template-columns: minmax(0, 1fr); }
-  .owner-sidebar { position: static; height: auto; padding: 12px 14px; border-right: 0; border-bottom: 1px solid var(--owner-border); gap: 10px; }
+  .owner-sidebar { position: static; height: auto; overflow: visible; padding: 12px 14px; border-right: 0; border-bottom: 1px solid var(--owner-border); gap: 10px; }
+  .owner-account { position: static; }
+  /* 16px keeps iPhone Safari from zooming the page when a field is tapped. */
+  .owner-shell input:not([type=checkbox]):not([type=radio]), .owner-shell select, .owner-shell textarea { font-size: 16px; }
   .owner-brand { padding-left: 0; margin: 0; }
   .owner-sidebar nav { display: flex; overflow: auto; max-width: 100%; gap: 4px; }
   .owner-sidebar nav a { flex: none; padding-inline: 9px; gap: 5px; }
