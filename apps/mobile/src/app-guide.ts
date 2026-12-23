@@ -47,7 +47,7 @@ export function guideDue(who: { id: string; staff: boolean; hasHistory: boolean 
   try { return store.getItem(guideKey(who.id)) === null; } catch { return false; }
 }
 
-/** Every way out of the tour (Skip, the close button, tapping outside, Escape, Done) ends up here. */
+/** Every way out of the tour (Skip, the close button, tapping outside, Escape, the Android Back button, Done) ends up here. */
 export function markGuideDone(id: string, store: Store | undefined = phoneStore()): void {
   closedThisSession.add(id);
   try { store?.setItem(guideKey(id), '1'); } catch { /* the session memory above still holds */ }

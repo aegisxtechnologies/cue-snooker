@@ -13,6 +13,8 @@ import { LogSheet, RunSheet, StartSheet, StopSheet } from './TableSheets';
 import { DemoClubRepository, type ClubRepository } from './club-repository';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { Network } from '@capacitor/network';
+import { App as CapApp } from '@capacitor/app';
+import { backAction } from './back-rules';
 import { DurableClubRepository } from './durable-club';
 import { openDatabase } from './sqlite-store';
 import SyncPanel from './SyncPanel';
@@ -35,6 +37,9 @@ let repository: ClubRepository;
 let durable: DurableClubRepository | undefined;
 // The club database that is open. Always the original one on a Free phone.
 let openDb = DEFAULT_CLUB_DB;
+// What the Android Back button does right now. It leaves the app until the main screen takes over (so the
+// "database could not open" screen and the first moments of start-up still let Back out). See back-rules.ts.
+let handleBack: () => void = () => { void CapApp.exitApp(); };
 const NavIcon = ({ children }: { children: React.ReactNode }) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 // Four tabs, as in the approved mockups. /dashboard still opens when linked to, it just has no tab.
 const navigation = [
@@ -167,6 +172,20 @@ function App() {
     else if (guideDue({ id: guideId, staff: guideForStaff, hasHistory })) setGuideOpen(true);
   }, [board, guideOpen, guideId, guideAsked, guideForStaff, hasHistory]);
   const closeGuide = useCallback(() => { if (guideId) markGuideDone(guideId); setGuideOpen(false); }, [guideId]);
+  // Android Back, from the top down: the tour, then an open sheet (the same close Escape gives it), then the screen's own back
+  // arrow, then the Tables tab, then out of the app. Runs after every render so it always sees the screen that is showing.
+  useEffect(() => {
+    handleBack = () => {
+      const dialogs = document.querySelectorAll('dialog[open]');
+      const arrow = document.querySelector<HTMLButtonElement>('button.bill-back');
+      const action = backAction({ guideOpen, dialogOpen: dialogs.length > 0, hasBackArrow: !!arrow, locked, screenPath });
+      if (action === 'close-guide') closeGuide();
+      else if (action === 'close-dialog') dialogs[dialogs.length - 1].dispatchEvent(new Event('cancel', { cancelable: true }));
+      else if (action === 'press-arrow') arrow?.click();
+      else if (action === 'go-tables') navigate('/tables');
+      else void CapApp.exitApp();
+    };
+  });
   const clubLabel = account?.clubName || (durable ? 'Local club' : 'Browser demo');
   const stopSession = async (sessionId: string) => {
     try { await repository.stop(sessionId); setStopId(null); await refresh(); announce(`${stopTable?.name ?? 'Table'} is free again`); }
@@ -233,6 +252,8 @@ function App() {
 }
 const root=createRoot(document.getElementById('root')!);
 async function boot() {
+ // Take over Back once, before anything can fail to open. If that is refused, hand Back back to Android so it still leaves the app.
+ if (Capacitor.getPlatform()==='android') void CapApp.addListener('backButton',()=>handleBack()).catch(()=>CapApp.toggleBackButtonHandler({enabled:false})).catch(()=>{});
  try {
    if (Capacitor.getPlatform()==='android') { openDb=activeDbName(Date.now());durable=await new DurableClubRepository(await openDatabase(openDb),undefined,async()=>(await Network.getStatus()).connected,secretsFor(openDb)).open(); repository=durable; }
    else repository=new DemoClubRepository();
