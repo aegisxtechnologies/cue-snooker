@@ -40,8 +40,14 @@ export function clubHealth(input: { category: ClubCategory; lastSync: string | n
 /** Bills logged on each of the last `days` club days (Karachi), oldest first, ending today. */
 export function billsByDay(state: State | null, days: number, now: number) {
   const counts = new Map<string, number>();
-  for (const log of state?.logs ?? []) counts.set(clubDay(log.timestamp), (counts.get(clubDay(log.timestamp)) ?? 0) + 1);
   const today = dayStart(clubDay(now));
+  // Bills before the first day of the window cannot be counted, so skip them before the (slower) day lookup.
+  const from = today - (days - 1) * DAY;
+  for (const log of state?.logs ?? []) {
+    if (!(Date.parse(log.timestamp) >= from)) continue;
+    const day = clubDay(log.timestamp);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
   return Array.from({ length: days }, (_, i) => { const date = clubDay(today - (days - 1 - i) * DAY); return { date, bills: counts.get(date) ?? 0 }; });
 }
 const sum = (values: { bills: number }[]) => values.reduce((total, row) => total + row.bills, 0);

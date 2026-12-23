@@ -22,8 +22,10 @@ export function bill(log:Log,entries:LedgerEntry[]=[]):Bill {
 }
 export const clubTimeZone='Asia/Karachi';
 export type Period='daily'|'weekly'|'monthly'|'all';
+// Building an Intl formatter is slow; reports call clubDay once or twice per bill, so one shared instance is reused.
+const clubDayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:clubTimeZone,year:'numeric',month:'2-digit',day:'2-digit'});
 export function clubDay(value:string|number|Date):string {
- const parts=new Intl.DateTimeFormat('en-CA',{timeZone:clubTimeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));
+ const parts=clubDayFormat.formatToParts(new Date(value));
  return ['year','month','day'].map(k=>parts.find(p=>p.type===k)!.value).join('-');
 }
 export const dayStart=(day:string)=>Date.parse(day+'T00:00:00+05:00');
@@ -38,24 +40,34 @@ export interface Movement {
  id:string;logId:string;timestamp:string;tableId:string;tableName:string;gameType:string;
  kind:string;games:number;sales:number;collected:number;refunded:number;reason:string;actor:string;
 }
+/** Ledger entries grouped by bill, each group in its original order. One pass instead of a full ledger scan per bill. */
+function entriesByLog(entries:readonly LedgerEntry[]){
+ const groups=new Map<string,LedgerEntry[]>();
+ for(const entry of entries){const group=groups.get(entry.logId);if(group)group.push(entry);else groups.set(entry.logId,[entry]);}
+ return groups;
+}
 export function movements(state:Pick<State,'logs'|'ledger'>):Movement[]{
  const result:Movement[]=[];
+ const ledger=entriesByLog(state.ledger??[]);
  for(const log of state.logs){
   const applied:LedgerEntry[]=[];
   result.push({id:log.id,logId:log.id,timestamp:log.timestamp,tableId:log.tableId,tableName:log.tableName,gameType:log.gameType,kind:'charge',games:log.gamesCount,sales:log.cashAmount,collected:log.initialPaid??log.cashAmount,refunded:0,reason:'',actor:log.loggedBy?.name??'Legacy (no staff identity)'});
-  for(const entry of (state.ledger??[]).filter(e=>e.logId===log.id)){
+  for(const entry of ledger.get(log.id)??[]){
    const before=bill(log,applied);applied.push(entry);const after=bill(log,applied);
    result.push({id:entry.id,logId:log.id,timestamp:entry.timestamp,tableId:log.tableId,tableName:log.tableName,gameType:log.gameType,kind:entry.action,games:after.games-before.games,sales:after.sales-before.sales,collected:after.collected-before.collected,refunded:after.refunded-before.refunded,reason:entry.reason,actor:entry.actor?.name??'Legacy (no staff identity)'});
   }
  }
- return result.sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)||a.id.localeCompare(b.id));
+ // Parse each timestamp once rather than twice per comparison.
+ const at=new Map(result.map(m=>[m,Date.parse(m.timestamp)]));
+ return result.sort((a,b)=>at.get(a)!-at.get(b)!||a.id.localeCompare(b.id));
 }
 export function accountingReport(state:Pick<State,'logs'|'ledger'>,start:number,end:number,now=Date.now(),tableId=''){
  if(Number.isNaN(start)||Number.isNaN(end)||start>=end)throw Error('Choose a valid date range.');
  const cutoff=Math.min(end,now+1);
  const rows=movements(state).filter(r=>(!tableId||r.tableId===tableId)&&Date.parse(r.timestamp)>=start&&Date.parse(r.timestamp)<cutoff);
  const sum=(key:'games'|'sales'|'collected'|'refunded')=>rows.reduce((n,r)=>n+r[key],0);
- const balances=state.logs.filter(l=>(!tableId||l.tableId===tableId)&&Date.parse(l.timestamp)<cutoff).map(l=>bill(l,(state.ledger??[]).filter(e=>Date.parse(e.timestamp)<cutoff)));
+ const ledger=entriesByLog((state.ledger??[]).filter(e=>Date.parse(e.timestamp)<cutoff));
+ const balances=state.logs.filter(l=>(!tableId||l.tableId===tableId)&&Date.parse(l.timestamp)<cutoff).map(l=>bill(l,ledger.get(l.id)));
  const collected=sum('collected'),refunded=sum('refunded');
  return {rows,games:sum('games'),sales:sum('sales'),collected,refunded,cash:collected-refunded,due:balances.reduce((n,b)=>n+b.due,0),credit:balances.reduce((n,b)=>n+b.credit,0)};
 }
