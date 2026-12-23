@@ -1,12 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 
 export default function LoginPage() {
-  const router = useRouter();
   const supabase = createSupabaseBrowserClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,7 +23,9 @@ export default function LoginPage() {
     
     if (!error) {
       const next = new URLSearchParams(window.location.search).get('next');
-      router.push(next === '/overview' ? '/overview' : '/dashboard');
+      // Reload /login so the middleware picks the destination: the super admin goes to /admin,
+      // club users to /dashboard, and next=/overview is kept.
+      window.location.assign(next === '/overview' ? '/login?next=/overview' : '/login');
     } else {
       if (error.message === 'Invalid login credentials') {
         setError('Invalid email or password');
