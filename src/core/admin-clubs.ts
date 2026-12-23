@@ -1,7 +1,7 @@
 // Pure rules behind the owner console Clubs list (A2) and Club detail (A3). No I/O.
-import { accountingReport, clubDay, csvCell, dayStart } from './accounting';
+import { csvCell } from './accounting';
 import { rs, type ClubCategory } from './admin-overview';
-import type { State } from './club-sync';
+import { billsByDay, salesToday, type ClubStats } from './club-stats';
 import { DEFAULT_PLANS, entitlementFor, paymentLateness, type Entitlement, type PlanConfig, type SubscriptionRecord } from './entitlements';
 
 const DAY = 86_400_000;
@@ -10,11 +10,11 @@ export const CLUB_TABS = ['all', 'pro', 'trial', 'free', 'at_risk'] as const;
 export type ClubTab = typeof CLUB_TABS[number];
 export type HealthStatus = 'healthy' | 'watch' | 'at_risk';
 
-/** One club as stored: a website club or an extra Pro club, with its cloud copy when it has synced. */
+/** One club as stored: a website club or an extra Pro club, with figures from its cloud copy when it has synced. */
 export interface AdminClubRecord {
   id: string; name: string; city: string; source: 'website' | 'pro'; suspended: boolean; joinedAt: string;
   ownerId: string | null; ownerName: string; ownerPhone: string;
-  state: State | null; /** Tables on the website database, used when the club has no cloud copy. */ websiteTables: number; lastSync: string | null;
+  stats: ClubStats | null; /** Tables on the website database, used when the club has no cloud copy. */ websiteTables: number; lastSync: string | null;
 }
 export interface Health { score: number; status: HealthStatus; reasons: string[] }
 
@@ -37,19 +37,7 @@ export function clubHealth(input: { category: ClubCategory; lastSync: string | n
   return { score, status: score >= 70 ? 'healthy' : score >= 40 ? 'watch' : 'at_risk', reasons };
 }
 
-/** Bills logged on each of the last `days` club days (Karachi), oldest first, ending today. */
-export function billsByDay(state: State | null, days: number, now: number) {
-  const counts = new Map<string, number>();
-  const today = dayStart(clubDay(now));
-  // Bills before the first day of the window cannot be counted, so skip them before the (slower) day lookup.
-  const from = today - (days - 1) * DAY;
-  for (const log of state?.logs ?? []) {
-    if (!(Date.parse(log.timestamp) >= from)) continue;
-    const day = clubDay(log.timestamp);
-    counts.set(day, (counts.get(day) ?? 0) + 1);
-  }
-  return Array.from({ length: days }, (_, i) => { const date = clubDay(today - (days - 1 - i) * DAY); return { date, bills: counts.get(date) ?? 0 }; });
-}
+export { billsByDay };
 const sum = (values: { bills: number }[]) => values.reduce((total, row) => total + row.bills, 0);
 
 export interface AdminClubRow {
@@ -68,13 +56,12 @@ function categoryOf(entitlement: Entitlement | undefined): ClubCategory {
 export function buildClubRow(club: AdminClubRecord, { entitlements, now }: Context): AdminClubRow {
   const entitlement = club.ownerId ? entitlements.get(club.ownerId) : undefined;
   const category = categoryOf(entitlement);
-  const last7 = sum(billsByDay(club.state, 7, now));
+  const last7 = sum(billsByDay(club.stats, 7, now));
   const late = entitlement?.pro ? paymentLateness(entitlement, now) : null;
-  const today = dayStart(clubDay(now));
   return {
     id: club.id, name: club.name, city: club.city.trim(), source: club.source, suspended: club.suspended, category, ownerName: club.ownerName,
-    lastSync: club.lastSync, tables: club.state ? club.state.tables.length : club.websiteTables, joinedAt: club.joinedAt,
-    salesToday: club.state ? accountingReport(club.state, today, today + DAY, now).sales : null,
+    lastSync: club.lastSync, tables: club.stats ? club.stats.tables : club.websiteTables, joinedAt: club.joinedAt,
+    salesToday: club.stats ? salesToday(club.stats, now) : null,
     health: clubHealth({ category, lastSync: club.lastSync, bills7: last7, daysLate: late?.daysLate ?? null }, now),
   };
 }
@@ -140,7 +127,7 @@ export function buildClubDetail(input: ClubDetailInput, context: Context) {
   const { club } = input, { now, entitlements } = context;
   const row = buildClubRow(club, context);
   const entitlement = club.ownerId ? entitlements.get(club.ownerId) : undefined;
-  const series = billsByDay(club.state, 14, now);
+  const series = billsByDay(club.stats, 14, now);
   const bills7 = sum(series.slice(7)), previous7 = sum(series.slice(0, 7));
   const latestDevice = [...input.devices].filter(device => device.lastSeen).sort((a, b) => b.lastSeen!.localeCompare(a.lastSeen!))[0] ?? null;
   const activity: ClubActivity[] = [

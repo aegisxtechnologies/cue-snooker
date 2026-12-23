@@ -4,6 +4,7 @@ import {
   adminClubContext, agoShort, billsByDay, buildClubDetail, buildClubRows, clubHealth, clubsCsv, listClubs, parseClubQuery, whatsappLink, type AdminClubRecord,
 } from '../src/core/admin-clubs';
 import { emptyState, type State } from '../src/core/club-sync';
+import { clubStats } from '../src/core/club-stats';
 import type { SubscriptionRecord } from '../src/core/entitlements';
 
 const DAY = 86_400_000;
@@ -18,9 +19,11 @@ const withBills = (...stamps: { at: string; cash: number }[]): State => ({
   ...emptyState(), tables: [{ id: 't1' } as never, { id: 't2' } as never],
   logs: stamps.map((s, i) => ({ id: 'l' + i, sessionId: 's' + i, tableId: 't1', tableName: 'Table 1', gameType: '6 Ball' as never, gamesCount: 1, cashAmount: s.cash, initialPaid: s.cash, timestamp: s.at })),
 });
+/** Figures as the server saves them at the last sync, one hour ago. */
+const figures = (state: State) => clubStats(state, 0, NOW - 3_600_000);
 const club = (id: string, ownerId: string | null, over: Partial<AdminClubRecord> = {}): AdminClubRecord => ({
   id, name: 'Club ' + id, city: 'Rawalpindi', source: 'website', suspended: false, joinedAt: iso(-90), ownerId, ownerName: 'Owner ' + id, ownerPhone: '+92 300 0000001',
-  state: withBills({ at: iso(0, -1), cash: 500 }), websiteTables: 4, lastSync: iso(0, -1), ...over,
+  stats: figures(withBills({ at: iso(0, -1), cash: 500 })), websiteTables: 4, lastSync: iso(0, -1), ...over,
 });
 const context = (subs: SubscriptionRecord[]) => adminClubContext(subs, undefined, NOW);
 
@@ -43,7 +46,7 @@ test('health explains its score: fresh sync is healthy, two days is watch, nine 
 
 test('bills per day cover the last N Karachi days ending today, oldest first', () => {
   const state = withBills({ at: iso(0, -1), cash: 1 }, { at: iso(0, -2), cash: 1 }, { at: iso(-1), cash: 1 }, { at: iso(-20), cash: 1 });
-  const days = billsByDay(state, 3, NOW);
+  const days = billsByDay(figures(state), 3, NOW);
   assert.deepEqual(days.map(row => row.date), ['2026-12-12', '2026-12-13', '2026-12-14']);
   assert.deepEqual(days.map(row => row.bills), [0, 1, 2]);
   assert.deepEqual(billsByDay(null, 2, NOW).map(row => row.bills), [0, 0]);
@@ -51,8 +54,8 @@ test('bills per day cover the last N Karachi days ending today, oldest first', (
 
 test('rows take the owner plan, today sales from synced bills and the website table count when there is no cloud copy', () => {
   const rows = buildClubRows([
-    club('pro', 'o1'), club('free', null, { state: null, lastSync: null, websiteTables: 7 }),
-    club('old', 'o2', { lastSync: iso(-9), state: withBills({ at: iso(-9), cash: 500 }) }),
+    club('pro', 'o1'), club('free', null, { stats: null, lastSync: null, websiteTables: 7 }),
+    club('old', 'o2', { lastSync: iso(-9), stats: clubStats(withBills({ at: iso(-9), cash: 500 }), 0, Date.parse(iso(-9))) }),
   ], context([sub('o1'), sub('o2')]));
   const byId = Object.fromEntries(rows.map(row => [row.id, row]));
   assert.equal(byId.pro.category, 'pro_monthly');
@@ -66,8 +69,8 @@ test('rows take the owner plan, today sales from synced bills and the website ta
 
 test('tabs count each group, the city filter narrows them, and pages are clamped', () => {
   const rows = buildClubRows([
-    club('a', 'o1'), club('b', 'o1', { city: 'Karachi' }), club('c', 'o2'), club('d', null, { state: null, lastSync: null }),
-    club('e', 'o3', { lastSync: iso(-9), state: withBills({ at: iso(-9), cash: 1 }) }),
+    club('a', 'o1'), club('b', 'o1', { city: 'Karachi' }), club('c', 'o2'), club('d', null, { stats: null, lastSync: null }),
+    club('e', 'o3', { lastSync: iso(-9), stats: clubStats(withBills({ at: iso(-9), cash: 1 }), 0, Date.parse(iso(-9))) }),
   ], context([sub('o1'), sub('o2', { status: 'trialing', trialEndsAt: iso(5), currentPeriodEnd: null }), sub('o3')]));
   const all = listClubs(rows, { tab: 'all', city: '', page: 1 });
   assert.deepEqual(all.counts, { all: 5, pro: 3, trial: 1, free: 1, at_risk: 1 });
@@ -85,7 +88,7 @@ test('query strings fall back to safe defaults', () => {
 });
 
 test('the CSV export quotes values and does not invent health for Free clubs', () => {
-  const rows = buildClubRows([club('a', 'o1', { name: 'Cue, "Masters"' }), club('f', null, { state: null, lastSync: null }),
+  const rows = buildClubRows([club('a', 'o1', { name: 'Cue, "Masters"' }), club('f', null, { stats: null, lastSync: null }),
     club('x', null, { name: '=HYPERLINK("http://evil")' })], context([sub('o1')]));
   const lines = clubsCsv(rows).replace('﻿', '').split('\r\n');
   assert.ok(lines[0].includes('"Sales today (PKR)"'));
@@ -110,7 +113,7 @@ test('the owner WhatsApp link accepts local and international numbers and refuse
 test('club detail compares this week with last week and lists activity newest first', () => {
   const logs = [...Array(4)].map((_, i) => ({ at: iso(-i), cash: 100 })).concat([...Array(2)].map((_, i) => ({ at: iso(-8 - i), cash: 100 })));
   const detail = buildClubDetail({
-    club: club('a', 'o1', { state: withBills(...logs) }),
+    club: club('a', 'o1', { stats: figures(withBills(...logs)) }),
     devices: [{ name: 'Counter tablet', appVersion: '1.3.0', lastSeen: iso(-9) }, { name: "Waqas's phone", appVersion: '1.5.0', lastSeen: iso(0, -1) }],
     staffAccounts: 2,
     payments: [{ receivedAt: iso(-12), amountRs: 2500, method: 'jazzcash' }],

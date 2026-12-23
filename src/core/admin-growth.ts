@@ -16,10 +16,11 @@ export interface FunnelStep { key: string; label: string; count: number; percent
 export function buildFunnel(clubs: readonly AdminClubRecord[], entitlements: ReadonlyMap<string, Entitlement>, now: number): { steps: FunnelStep[]; days: number } {
   const since = now - FUNNEL_DAYS * DAY;
   const cohort = clubs.filter(club => Date.parse(club.joinedAt) >= since && club.ownerId);
-  const tables = (club: AdminClubRecord) => (club.state ? club.state.tables.length : club.websiteTables);
+  const tables = (club: AdminClubRecord) => (club.stats ? club.stats.tables : club.websiteTables);
   const started = cohort.filter(club => tables(club) > 0);
-  const billed = started.filter(club => (club.state?.logs.length ?? 0) > 0);
-  const active = billed.filter(club => club.state!.logs.some(log => Date.parse(log.timestamp) - Date.parse(club.joinedAt) >= 7 * DAY));
+  const billed = started.filter(club => (club.stats?.bills ?? 0) > 0);
+  // A bill a week or more after joining exists exactly when the latest bill is that late.
+  const active = billed.filter(club => Date.parse(club.stats!.lastBillAt ?? '') - Date.parse(club.joinedAt) >= 7 * DAY);
   const paying = cohort.filter(club => { const e = entitlements.get(club.ownerId!); return !!e?.pro && !e.trial; });
   const counts: [string, string, number][] = [
     ['account', 'Created an account', cohort.length], ['table', 'Started a first table', started.length], ['bill', 'Logged a first bill', billed.length],

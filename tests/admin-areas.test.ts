@@ -8,7 +8,7 @@ const NOW = Date.parse('2026-12-14T06:00:00Z');
 const day = 86_400_000;
 const sub = (ownerId: string, planKey: SubscriptionRecord['planKey']): SubscriptionRecord => ({ ownerId, planKey, status: 'active', trialEndsAt: null, currentPeriodEnd: new Date(NOW + 20 * day).toISOString(),
   provider: 'manual', providerLabel: null, providerRef: null, priceSnapshotRs: planKey === 'pro_yearly' ? 25000 : 2500, discountCode: null, activeClubId: null, cancelledAt: null, trialUsed: false, createdAt: new Date(NOW - 60 * day).toISOString() });
-const club = (id: string, city: string, ownerId: string | null): AdminClubRecord => ({ id, name: 'Club ' + id, city, source: 'website', suspended: false, joinedAt: new Date(NOW - day).toISOString(), ownerId, ownerName: '', ownerPhone: '', state: null, websiteTables: 0, lastSync: null });
+const club = (id: string, city: string, ownerId: string | null): AdminClubRecord => ({ id, name: 'Club ' + id, city, source: 'website', suspended: false, joinedAt: new Date(NOW - day).toISOString(), ownerId, ownerName: '', ownerPhone: '', stats: null, websiteTables: 0, lastSync: null });
 const refused = (run: () => unknown, code: string) => assert.throws(run, (error: unknown) => error instanceof ProError && error.code === code);
 
 test('city names are one spelling: known cities by their proper name, others tidied', () => {

@@ -143,6 +143,8 @@ model DeviceSyncClub {
   staff DeviceSyncStaff[]
   revision Int @default(0)
   state Json
+  // The table also has a nullable "stats" JSONB column (prisma/device-sync.sql): owner console figures read and written only with raw
+  // SQL in src/lib/club-stats.ts. It is deliberately not a model field, so every query here keeps working before that SQL is applied.
   devices DeviceSyncDevice[]
   receipts DeviceSyncReceipt[]
   shifts DeviceSyncShift[]

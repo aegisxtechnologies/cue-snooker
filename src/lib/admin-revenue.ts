@@ -17,7 +17,7 @@ function ownersOf(records: Awaited<ReturnType<typeof loadClubRecords>>): Revenue
 export async function adminRevenue(month: string | null, now = Date.now()) {
   const window = monthWindow(month, now);
   const [records, subscriptions, payments] = await Promise.all([
-    loadClubRecords({ withState: false }), loadSubscriptionData(),
+    loadClubRecords({ withStats: false }), loadSubscriptionData(),
     prisma.proPayment.findMany({ where: { receivedAt: { gte: new Date(window.start), lt: new Date(window.end) } }, orderBy: { receivedAt: 'desc' }, take: 2000,
       select: { id: true, ownerSupabaseId: true, receivedAt: true, amountRs: true, method: true, reference: true } }),
   ]);
@@ -45,7 +45,7 @@ const DUPLICATE_WINDOW_MS = 10 * 60_000;
  * The same owner, method, amount and date saved twice within ten minutes is refused, which covers a double click.
  */
 export async function recordManualPayment(request: PaymentRequest, adminEmail: string, now = Date.now()) {
-  const records = await loadClubRecords({ withState: false });
+  const records = await loadClubRecords({ withStats: false });
   const owner = records.find(club => club.ownerId === request.ownerId);
   return prisma.$transaction(async tx => {
     const store = createProStore(tx);

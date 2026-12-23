@@ -45,3 +45,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncClub_websiteClubId_key" ON "DeviceS
 ALTER TABLE "DeviceSyncStaff" ADD COLUMN IF NOT EXISTS "supabaseId" TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS "DeviceSyncStaff_clubId_supabaseId_key" ON "DeviceSyncStaff"("clubId","supabaseId");
 CREATE INDEX IF NOT EXISTS "DeviceSyncStaff_supabaseId_idx" ON "DeviceSyncStaff"("supabaseId");
+-- Owner console figures (tables, bills, recent sales per day) saved at sync, so console pages skip the full bill history.
+-- A cache tagged with the revision it came from; the server recomputes it when it is missing or stale.
+ALTER TABLE "DeviceSyncClub" ADD COLUMN IF NOT EXISTS "stats" JSONB;

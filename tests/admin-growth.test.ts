@@ -4,6 +4,7 @@ import { boardColumns, buildFunnel, parseCsv, parseLeadsCsv, validateLead, valid
 import type { AdminClubRecord } from '../src/core/admin-clubs';
 import { DEFAULT_PLANS, entitlementFor, ProError, type SubscriptionRecord } from '../src/core/entitlements';
 import { emptyState, type State } from '../src/core/club-sync';
+import { clubStats } from '../src/core/club-stats';
 
 const NOW = Date.parse('2026-12-14T06:00:00Z');
 const day = 86_400_000;
@@ -57,7 +58,7 @@ const stateWith = (tables: number, billDaysAfterJoin: number[], joined: number):
   state.logs = billDaysAfterJoin.map((d, i) => ({ id: 'l' + i, sessionId: 's' + i, tableId: 't0', tableName: 'T0', gameType: '10 Ball', loggedBy: { id: 'x', name: 'x' }, gamesCount: 1, cashAmount: 100, rate: 100, initialPaid: 100, timestamp: new Date(joined + d * day).toISOString() })) as State['logs'];
   return state;
 };
-const club = (id: string, joinedDaysAgo: number, ownerId: string | null, state: State | null): AdminClubRecord => ({ id, name: id, city: '', source: 'website', suspended: false, joinedAt: new Date(NOW - joinedDaysAgo * day).toISOString(), ownerId, ownerName: '', ownerPhone: '', state, websiteTables: 0, lastSync: null });
+const club = (id: string, joinedDaysAgo: number, ownerId: string | null, state: State | null): AdminClubRecord => ({ id, name: id, city: '', source: 'website', suspended: false, joinedAt: new Date(NOW - joinedDaysAgo * day).toISOString(), ownerId, ownerName: '', ownerPhone: '', stats: state ? clubStats(state, 0, NOW) : null, websiteTables: 0, lastSync: null });
 
 test('the funnel counts only clubs from the last 30 days and only steps the server can see', () => {
   const joined = (ago: number) => NOW - ago * day;

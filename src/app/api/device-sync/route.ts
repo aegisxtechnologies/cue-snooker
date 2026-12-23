@@ -1,6 +1,7 @@
 import { accessAudit } from '@/lib/access-audit';
 import { prisma } from '@/lib/prisma';
 import { digest } from '@/lib/device-sync';
+import { refreshClubStats } from '@/lib/club-stats';
 import { applyEvent, type State, type Event } from '@/core/club-sync';
 import { syncEntitlementOf } from '@/lib/pro-auth';
 import { mayPerform } from '@/core/staff-access';
@@ -13,6 +14,8 @@ export async function POST(request:Request){
   const text=await request.text();if(text.length>1000000)return Response.json({error:'Request too large'},{status:413,headers});
   const body=JSON.parse(text);if(!Array.isArray(body.events)||body.events.length>1)throw new Error('Send at most one event');
   const device=await deviceFor(request,body.deviceId);
+  // Set inside the transaction; the cast keeps TypeScript from narrowing it to null, since it cannot see the callback assign it.
+  let changed=null as {id:string;state:State;revision:number}|null;
   const result=await prisma.$transaction(async tx=>{
    await tx.$queryRaw`SELECT id FROM "DeviceSyncClub" WHERE id=${device.clubId} FOR UPDATE`;
    const currentDevice=await tx.deviceSyncDevice.findUniqueOrThrow({where:{id:device.id}});
@@ -97,8 +100,11 @@ export async function POST(request:Request){
     acknowledged.push(event.id);
    }
    await tx.deviceSyncClub.update({where:{id:club.id},data:{state:JSON.parse(JSON.stringify(state)),revision}});
+   if(revision!==club.revision)changed={id:club.id,state,revision};
    return {clubId:club.id,state,revision,acknowledged,staffRequired:club.staffRequired,staffSession:staffSession?publicGrant(staffSession):null,plan};
   });
+  // Owner console figures for the new revision, computed after the phone has its response.
+  if(changed)await refreshClubStats(changed.id,changed.state,changed.revision);
   return Response.json(result,{status:'proRequired' in result?402:'conflict' in result?409:200,headers});
  }catch(error){return accessResponse(error);}
 }
