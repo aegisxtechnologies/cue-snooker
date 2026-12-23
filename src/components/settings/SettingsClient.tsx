@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTableStore } from '@/stores/useTableStore';
 import { GameType } from '@/lib/constants';
 import Toast from '@/components/Toast';
@@ -17,9 +17,12 @@ interface SettingsClientProps {
   clubCity: string;
   waNumber: string;
   ownerName: string;
+  /** Set for a Pro owner: the game timer lengths of the club the phones sync with. They win over this browser's saved ones. */
+  syncedDurations?: Record<string, number>;
 }
 
-export default function SettingsClient({ initialTables, clubName, clubCity, waNumber, ownerName }: SettingsClientProps) {
+export default function SettingsClient({ initialTables, clubName, clubCity, waNumber, ownerName, syncedDurations }: SettingsClientProps) {
+  const synced = syncedDurations !== undefined;
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -42,10 +45,17 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
   const updateDuration = useTableStore(s => s.updateDuration);
   const eraseAllData = useTableStore(s => s.eraseAllData);
 
-  const triggerToast = (msg: string) => {
+  // For a synced club the timer lengths belong to the club, not to this browser.
+  const savedDurations = useRef<string>(JSON.stringify(syncedDurations ?? {}));
+  useEffect(() => {
+    if (syncedDurations) useTableStore.setState({ durations: syncedDurations as typeof durations });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const triggerToast = (msg: string, ms = 2500) => {
     setToastMsg(msg);
     setShowToast(true);
-    setTimeout(() => setShowToast(false), 2500);
+    setTimeout(() => setShowToast(false), ms);
   };
 
   // --- Table editing handlers ---
@@ -97,11 +107,13 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
   const handleSave = async () => {
     setSaving(true);
     try {
-      const promises: Promise<Response>[] = [];
+      // One change at a time, in order, stopping at the first the server refuses: a refusal must not be reported as "saved",
+      // and the edits that were not saved stay on screen to be retried.
+      const promises: Array<() => Promise<Response>> = [];
 
       // 1. Delete removed tables
       for (const id of removedIds) {
-        promises.push(
+        promises.push(() =>
           fetch('/api/tables', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json' },
@@ -112,7 +124,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
 
       // 2. Add new tables
       for (const t of addedTables) {
-        promises.push(
+        promises.push(() =>
           fetch('/api/tables', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -134,7 +146,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
         const ratesChanged = JSON.stringify(original.rates) !== JSON.stringify(edited.rates);
 
         if (nameChanged || ratesChanged) {
-          promises.push(
+          promises.push(() =>
             fetch('/api/tables', {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
@@ -144,7 +156,33 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
         }
       }
 
-      await Promise.all(promises);
+      // Timer lengths of a synced club are saved with the club, so the phones use them too.
+      const durationsToSave = synced && JSON.stringify(durations) !== savedDurations.current;
+      if (durationsToSave) {
+        promises.push(() => fetch('/api/club/durations', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ durations })
+        }));
+      }
+
+      let saved = 0;
+      let failure: string | null = null;
+      for (const send of promises) {
+        const response = await send();
+        if (!response.ok) {
+          failure = (await response.json().catch(() => null))?.error || 'Some changes could not be saved.';
+          break;
+        }
+        saved++;
+      }
+      if (!failure && durationsToSave) savedDurations.current = JSON.stringify(durations);
+
+      // Nothing was saved (for example a synced club with a game running): keep every edit on screen so it can be retried.
+      if (failure && saved === 0) {
+        triggerToast(failure, 7000);
+        return;
+      }
 
       // Fetch fresh tables to sync state
       const res = await fetch('/api/tables');
@@ -161,7 +199,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
         setAddedTables([]);
       }
       
-      triggerToast('Settings saved successfully.');
+      triggerToast(failure ? `${saved} change${saved === 1 ? '' : 's'} saved. ${failure}` : 'Settings saved successfully.', failure ? 7000 : 2500);
     } catch (e) {
       console.error('Failed to save settings:', e);
       triggerToast('Error saving settings.');
@@ -383,6 +421,11 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
       {/* Danger Zone */}
       <div className="bg-primary border-0.5 border-red/30 rounded-lg p-[14px] mb-[10px]">
         <div className="text-[13px] font-medium text-red mb-[3px]">Danger Zone</div>
+        {synced ? (
+          <div className="text-[11px] text-textSecondary leading-relaxed">
+            This club is shared with your phones, so its history cannot be erased from the website.
+          </div>
+        ) : (<>
         <div className="text-[11px] text-textSecondary mb-[12px] leading-relaxed">
           Once you erase all data, all game logs, revenue charts, and table statistics will be permanently reset to zero. This action cannot be undone.
         </div>
@@ -395,6 +438,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
             Erase all data
           </button>
         </div>
+        </>)}
       </div>
 
       <div className="flex justify-end mt-1 pb-5">

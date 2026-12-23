@@ -25,6 +25,10 @@ export interface BoardSession {
   tableId: string;
   gameType: string;
   startedAt: string;
+  /** The rate locked in when the game started (a synced club). */
+  rate?: number;
+  /** Who started it, when the club knows (a synced club). */
+  startedBy?: string;
 }
 
 /** A logged game as /api/game-logs and /api/tables/live send it. */

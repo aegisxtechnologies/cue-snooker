@@ -53,8 +53,11 @@ use, and move cloud features into a **Pro** (paid) tier.
    - Uses the existing `/api/device-sync` stack: devices register under the owner's club via
      owner sign-in (no pairing tokens), offline queue, conflict review.
 3. **Staff accounts and roles** (owner / manager / staff), already built in the sync stack.
-4. **Cloud reports and backup**: the website dashboard shows the same data, with automatic
-   daily WhatsApp summaries.
+4. **Website that runs the same club as the phones**: a Pro owner signs in to the website with
+   the same account and sees and runs the same tables, games, bills, rates and timer lengths
+   as the phones (see [web-sync.md](web-sync.md)). Plus cloud reports, backup and automatic
+   daily WhatsApp summaries. A Free account's website keeps its own standalone data and is
+   not connected to the phone.
 5. **Billing / entitlement**
    - A plan flag per owner (e.g. `free` | `pro`), checked server-side on every sync and staff
      endpoint. The app hides Pro UI unless entitled.

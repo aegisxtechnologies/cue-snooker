@@ -9,6 +9,8 @@ import { requireProFeature } from '@/lib/pro-auth';
 import { ProError } from '@/core/entitlements';
 import { assertDeviceSlot, cleanLabel } from '@/core/pro-devices';
 import { emptyState, type State } from '@/core/club-sync';
+import { isWebDevice } from '@/core/web-club-view';
+import { seedState } from '@/lib/club-seed';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -32,18 +34,6 @@ async function verifiedOwner(request: Request) {
   if (error || !data.user) throw new AccessError(401, 'AUTH_REJECTED', 'Your sign-in expired. Sign in again.');
   if (!data.user.email_confirmed_at) throw new AccessError(403, 'EMAIL_UNCONFIRMED', 'Confirm your email with the code we sent, then sign in.');
   return data.user;
-}
-
-/** Copies the website club's active tables into a fresh device-sync state. */
-function seedState(tables: { id: string; name: string; rates: unknown }[], deviceId: string): State {
-  const state = emptyState();
-  state.tables = tables.map(t => ({
-    id: t.id,
-    name: t.name,
-    rates: Object.fromEntries(Object.entries((t.rates ?? {}) as Record<string, unknown>).filter(([, v]) => Number.isInteger(v) && (v as number) >= 0)) as Record<string, number>,
-    ownerDeviceId: deviceId,
-  }));
-  return state;
 }
 
 export async function OPTIONS() { return new Response(null, { status: 204, headers: staffHeaders }); }
@@ -79,6 +69,9 @@ export async function POST(request: Request) {
       if (body.proClubId && !extra) throw new AccessError(404, 'NO_CLUB', 'This club is unavailable.');
       const clubKey = extra ? { proClubId: extra.id } : { websiteClubId: website.id };
       let club = await tx.deviceSyncClub.findUnique({ where: clubKey });
+      // True when this club was set up before this sign-in (for example by the owner on the website). The phone uses it to decide
+      // whether its own empty starter tables should give way to the club's tables.
+      const clubExisted = !!club;
       if (!club) {
         if (extra) {
           const activeExtraClubs = await tx.deviceSyncClub.count({ where: { proClub: { ownerSupabaseId: authUser.id, archivedAt: null } } });
@@ -115,9 +108,24 @@ export async function POST(request: Request) {
       }
       await accessAudit(tx, club.id, owner.id, body.deviceId, 'device.registered', body.deviceId, { source: 'owner-sign-in' });
 
+      // A club first opened on the website has its tables held by the website. The first phone to join takes them over,
+      // so that phone can start and log them while offline (the website itself is always online and needs no ownership).
+      if (!active.some(d => d.id !== body.deviceId)) {
+        // Read again under the lock: a website edit may have been committed since the club was first read above.
+        club = await tx.deviceSyncClub.findUniqueOrThrow({ where: { id: club.id } });
+        const current = club.state as unknown as State;
+        if (current.tables.some(t => isWebDevice(t.ownerDeviceId))) {
+          const claimed: State = { ...current, tables: current.tables.map(t => isWebDevice(t.ownerDeviceId) ? { ...t, ownerDeviceId: body.deviceId } : t) };
+          // The revision stays as it is: this phone is the only device and receives the state below, and an untouched revision 0
+          // lets a Free club's saved history move up to this club instead of being archived.
+          club = await tx.deviceSyncClub.update({ where: { id: club.id }, data: { state: JSON.parse(JSON.stringify(claimed)) } });
+          await accessAudit(tx, club.id, owner.id, body.deviceId, 'tables.claimed', body.deviceId, { source: 'owner-sign-in' });
+        }
+      }
+
       const session = await tx.deviceSyncStaffSession.create({ data: { id: randomUUID(), staffId: owner.id, deviceId: body.deviceId, tokenHash: digest(staffToken), authVersion: owner.authVersion, expiresAt: new Date(Date.now() + SESSION_HOURS * 3600 * 1000) }, include: { staff: true } });
       await accessAudit(tx, club.id, owner.id, body.deviceId, 'login.succeeded', session.id, { method: 'supabase' });
-      return { clubId: club.id, proClubId: club.proClubId, clubName: club.name, revision: club.revision, state: club.state, staffRequired: true, session: publicGrant(session) };
+      return { clubId: club.id, proClubId: club.proClubId, clubName: club.name, revision: club.revision, state: club.state, staffRequired: true, clubExisted, session: publicGrant(session) };
     }, { timeout: 15000 });
 
     return Response.json({ ...result, deviceToken, staffToken }, { headers: staffHeaders });

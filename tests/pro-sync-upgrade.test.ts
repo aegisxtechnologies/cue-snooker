@@ -23,7 +23,7 @@ const tables = (device: string) => [{ id: 'table-1', name: 'Table 1', ownerDevic
  * (device limit, labels), and /api/device-sync takes one event at a time, wants consecutive baseRevision, and refuses an
  * event with no staff attribution unless an owner approved it. It applies events with the real reducer.
  */
-function server(opts: { revision?: number; state?: State; deviceLimit?: number } = {}) {
+function server(opts: { revision?: number; state?: State; deviceLimit?: number; existed?: boolean } = {}) {
   const s = { paused: false, retained: true, state: opts.state ?? emptyState(), revision: opts.revision ?? 0, devices: new Map<string, { name: string; model: string; appVersion: string }>(), failAfter: Infinity, sent: 0, offline: false, ownerCalls: 0, approvedCalls: 0 };
   const ownerToken = 'owner-session-token', deviceToken = 'device-token';
   const grant: StaffGrant = { id: 'session-1', user: { id: 'owner-1', username: 'owner', name: 'Owner', role: 'owner' }, expiresAt: new Date(Date.now() + 12 * 3600 * 1000).toISOString() };
@@ -37,8 +37,10 @@ function server(opts: { revision?: number; state?: State; deviceLimit?: number }
       if (headers.get('authorization') !== 'Bearer supabase-access-token') return Response.json({ error: 'Your sign-in expired. Sign in again.', code: 'AUTH_REJECTED' }, { status: 401 });
       const limit = opts.deviceLimit ?? 5;
       if (!s.devices.has(body.deviceId) && s.devices.size >= limit) return Response.json({ error: `Your plan allows ${limit} devices.`, code: 'LIMIT_REACHED' }, { status: 402 });
+      // Like the real route: the first phone to join takes over the tables the website was holding.
+      s.state = { ...s.state, tables: s.state.tables.map(t => t.ownerDeviceId.startsWith('web-') ? { ...t, ownerDeviceId: body.deviceId } : t) };
       s.devices.set(body.deviceId, { name: body.deviceName ?? '', model: body.model ?? '', appVersion: body.appVersion ?? '' });
-      return Response.json({ clubId: 'club-pro', proClubId: body.proClubId, clubName: 'Crystal Cue Club', revision: s.revision, state: s.state, staffRequired: true, session: grant, deviceToken, staffToken: ownerToken });
+      return Response.json({ clubId: 'club-pro', proClubId: body.proClubId, clubName: 'Crystal Cue Club', revision: s.revision, state: s.state, staffRequired: true, ...(opts.existed === undefined ? {} : { clubExisted: opts.existed }), session: grant, deviceToken, staffToken: ownerToken });
     }
     assert.equal(url.pathname, '/api/device-sync');
     assert.equal(headers.get('authorization'), 'Bearer ' + deviceToken);
@@ -136,6 +138,55 @@ test('a cloud club that already has history is never merged with this phone: the
     assert.equal(repo.read().logs.length, 0, 'the screen shows the cloud club');
     assert.equal(repo.status().conflicts, 1, 'the Free club is kept in the phone archive');
     assert.ok(savedLogs > 0);
+  } finally { f.close(); }
+});
+
+/** What a brand-new Free owner's phone has: two named tables, every price 0, nothing played. */
+async function starterOnly(repo: DurableClubRepository) {
+  const zero = { '6 Ball': 0, '10 Ball': 0, 'Full Frame': 0, Century: 0 };
+  await repo.saveSettings([1, 2].map(n => ({ id: 'starter-' + n, name: 'Table ' + n, rates: { ...zero } })), repo.read().durations);
+}
+const websiteClub = () => applyEvent(emptyState(), { id: 'seed-web', deviceId: 'web-owner', baseRevision: 0, occurredAt: new Date().toISOString(), offline: false, operation: { kind: 'settings', tables: tables('web-owner').map(t => ({ ...t, rates: { '6 Ball': 100, '10 Ball': 140, 'Full Frame': 250, Century: 450 } })), durations: emptyState().durations } }, 'web-owner');
+
+test('an owner who set the club up on the website keeps those tables and prices when a phone with only empty starter tables connects', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server({ state: websiteClub(), existed: true });
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await starterOnly(repo);
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    assert.equal(s.sent, 0, 'the empty starter tables were not uploaded over the website\'s');
+    assert.equal(repo.status().pending, 0);
+    assert.deepEqual(repo.read().tables.map(t => [t.id, t.rates['10 Ball']]), [['table-1', 140], ['table-2', 140]]);
+    assert.equal(repo.status().conflicts, 0, 'nothing worth keeping, so nothing is archived');
+    assert.equal(repo.status().paired, true);
+  } finally { f.close(); }
+});
+
+test('a phone with its own prices or bills still moves its club up, even when the website already set the club up', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server({ state: websiteClub(), existed: true });
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await freeClub(repo);
+    const total = repo.status().pending;
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    assert.equal(s.sent, total, 'every saved change was uploaded');
+    assert.equal(repo.status().conflicts, 0);
+    assert.equal(repo.read().logs.length > 0, true, 'the phone keeps its bills');
+  } finally { f.close(); }
+});
+
+test('a club the phone itself just created keeps the phone\'s empty starter tables as before', async () => {
+  const f = fixture();
+  try {
+    const { s, transport } = server({ existed: false });
+    const repo = await new DurableClubRepository(f.driver, transport).open();
+    await starterOnly(repo);
+    const total = repo.status().pending;
+    await repo.upgradeToCloud('https://dev.example', 'supabase-access-token');
+    assert.equal(s.sent, total);
+    assert.deepEqual(repo.read().tables.map(t => t.id), ['starter-1', 'starter-2']);
   } finally { f.close(); }
 });
 

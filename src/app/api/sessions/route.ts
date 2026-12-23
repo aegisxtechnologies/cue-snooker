@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
+import { syncedActiveSessions, syncedStart, syncedStop, whenSynced } from '@/lib/web-club-api';
 import { GAME_TYPES, type GameType } from '@/lib/constants';
 import { Prisma } from '../../../generated/client';
 
@@ -19,6 +20,9 @@ export async function GET() {
   if (!context) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  const synced = await whenSynced(context, syncedActiveSessions);
+  if (synced) return synced;
 
   const sessions = await prisma.session.findMany({
     where: {
@@ -48,7 +52,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { tableId, gameType } = await req.json();
+    const body = await req.json();
+    const synced = await whenSynced(context, club => syncedStart(club, body ?? {}));
+    if (synced) return synced;
+    const { tableId, gameType } = body;
 
     if (typeof tableId !== 'string' || !tableId) {
       return NextResponse.json({ error: 'Missing tableId' }, { status: 400 });
@@ -120,7 +127,10 @@ export async function DELETE(req: Request) {
   }
 
   try {
-    const { sessionId } = await req.json();
+    const body = await req.json();
+    const synced = await whenSynced(context, club => syncedStop(club, body ?? {}));
+    if (synced) return synced;
+    const { sessionId } = body;
 
     if (!sessionId) {
       return NextResponse.json({ error: 'Missing sessionId' }, { status: 400 });

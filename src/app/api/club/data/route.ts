@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { errorMessage } from '@/lib/error-message';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
+import { syncedClubData, syncedResetRefused, whenSynced } from '@/lib/web-club-api';
 
 /**
  * GET /api/club/data
@@ -15,6 +16,9 @@ export async function GET() {
   if (!context) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  const synced = await whenSynced(context, syncedClubData);
+  if (synced) return synced;
 
   const [tables, logs] = await Promise.all([
     prisma.table.findMany({
@@ -61,6 +65,10 @@ export async function DELETE() {
       { status: 403 }
     );
   }
+
+  // The history is shared with the owner's phones and the owner console, so the website cannot wipe it.
+  const synced = await whenSynced(context, async () => syncedResetRefused());
+  if (synced) return synced;
 
   try {
     await prisma.$transaction(async (tx) => {

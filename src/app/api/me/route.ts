@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
 import { checkSuperAdmin } from '@/lib/adminAuth';
+import { webClub } from '@/lib/web-club';
 
 export async function GET() {
   const context = await getClubContext();
@@ -14,11 +15,15 @@ export async function GET() {
     select: { name: true, suspended: true }
   });
 
+  // 'synced': this website and the owner's phones share one club. 'paused': Pro lapsed. 'legacy': the website's own data.
+  const sync = await webClub(context).then(web => web.mode, () => 'legacy' as const);
+
   return NextResponse.json({
     name: context.userName,
     role: context.userRole,
     clubName: club?.name || 'Snooker Club',
     suspended: club?.suspended || false,
+    sync,
     isSuperAdmin: await checkSuperAdmin()
   });
 }

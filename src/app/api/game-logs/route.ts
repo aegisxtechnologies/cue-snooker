@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
+import { syncedLog, syncedLogs, whenSynced } from '@/lib/web-club-api';
 
 /** Guards against a typo or hostile client booking an absurd charge in one entry. */
 const MAX_GAMES_PER_LOG = 1000;
@@ -21,6 +22,9 @@ export async function GET() {
   if (!context) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  const synced = await whenSynced(context, syncedLogs);
+  if (synced) return synced;
 
   const logs = await prisma.gameLog.findMany({
     where: {
@@ -51,7 +55,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { sessionId, gamesCount } = await req.json();
+    const body = await req.json();
+    const synced = await whenSynced(context, club => syncedLog(club, body ?? {}));
+    if (synced) return synced;
+    const { sessionId, gamesCount } = body;
 
     if (typeof sessionId !== 'string' || !sessionId) {
       return NextResponse.json({ error: 'Missing sessionId' }, { status: 400 });

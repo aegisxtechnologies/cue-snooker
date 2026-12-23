@@ -12,6 +12,13 @@ export function proJson(body: unknown, status = 200, extra: Record<string, strin
 /** Maps errors to a JSON body with a stable `code`. Unexpected errors never leak details. */
 export function proError(error: unknown) {
   if (error instanceof ProError) return proJson({ error: error.message, code: error.code }, error.status);
+  // A database or network fault is the server's problem, not a bad request: say so (the phone then keeps retrying) and leave a log
+  // line. Only the error's name and Prisma code are logged, never its message, which can contain query values.
+  const fault = error as { name?: unknown; code?: unknown } | null;
+  if (typeof fault?.name === 'string' && fault.name.startsWith('PrismaClient')) {
+    console.error('[pro] server fault:', fault.name, typeof fault.code === 'string' ? fault.code : '');
+    return proJson({ error: 'The CueCloud server could not complete this request. Try again in a moment.', code: 'SERVER_UNAVAILABLE' }, 503);
+  }
   return proJson({ error: 'Request rejected', code: 'REJECTED' }, 400);
 }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
+import { syncedLive, whenSynced } from '@/lib/web-club-api';
 
 /**
  * GET /api/tables/live
@@ -15,6 +16,10 @@ export async function GET() {
   if (!context) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  // A Pro owner's board is the same club the phones sync with.
+  const synced = await whenSynced(context, syncedLive);
+  if (synced) return synced;
 
   // Run all 3 queries in parallel on the server side
   // This saves ~200-600ms vs making 3 separate HTTP requests from the browser

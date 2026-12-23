@@ -18,6 +18,11 @@ export default function Topbar() {
 
   const [dateTimeStr, setDateTimeStr] = useState('');
   const [mounted, setMounted] = useState(false);
+  const [sync, setSync] = useState<'synced' | 'paused' | 'legacy'>('legacy');
+
+  useEffect(() => {
+    fetch('/api/me').then(res => res.json()).then(data => { if (data?.sync) setSync(data.sync); }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     setMounted(true);
@@ -43,6 +48,11 @@ export default function Topbar() {
       <div className="text-[15px] font-medium">{getTitle()}</div>
       
       <div className="flex items-center gap-3">
+        {sync !== 'legacy' && (
+          <span data-testid="sync-badge" className={`text-[11px] px-2 py-[2px] rounded-full ${sync === 'synced' ? 'bg-greenLight text-greenDark' : 'bg-redLight text-redDark'}`}>
+            {sync === 'synced' ? 'Synced with your phones' : 'Pro paused'}
+          </span>
+        )}
         <div className="text-[11px] text-textTertiary font-mono">
           {mounted ? dateTimeStr : 'Loading time...'}
         </div>

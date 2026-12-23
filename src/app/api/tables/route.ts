@@ -3,6 +3,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
 import { GAME_TYPES } from '@/lib/constants';
+import { syncedAddTable, syncedRemoveTable, syncedTables, syncedUpdateTable, whenSynced } from '@/lib/web-club-api';
 
 const MAX_RATE = 1_000_000;
 
@@ -43,6 +44,9 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const synced = await whenSynced(context, syncedTables);
+  if (synced) return synced;
+
   const tables = await prisma.table.findMany({
     where: {
       clubId: context.clubId,
@@ -66,7 +70,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { name, rates } = await req.json();
+    const body = await req.json();
+    const synced = await whenSynced(context, club => syncedAddTable(club, body ?? {}));
+    if (synced) return synced;
+    const { name, rates } = body;
 
     const tableName = name === undefined ? 'New Table' : cleanName(name);
     if (!tableName) {
@@ -110,7 +117,10 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const { id, name, rates } = await req.json();
+    const body = await req.json();
+    const synced = await whenSynced(context, club => syncedUpdateTable(club, body ?? {}));
+    if (synced) return synced;
+    const { id, name, rates } = body;
 
     if (typeof id !== 'string' || !id) {
       return NextResponse.json({ error: 'Missing table id' }, { status: 400 });
@@ -168,7 +178,10 @@ export async function DELETE(req: Request) {
   }
 
   try {
-    const { id } = await req.json();
+    const body = await req.json();
+    const synced = await whenSynced(context, club => syncedRemoveTable(club, body ?? {}));
+    if (synced) return synced;
+    const { id } = body;
 
     if (typeof id !== 'string' || !id) {
       return NextResponse.json({ error: 'Missing table id' }, { status: 400 });

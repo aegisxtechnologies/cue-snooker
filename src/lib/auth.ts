@@ -8,6 +8,8 @@ export interface ClubContext {
   userId: string;
   userRole: string;
   userName: string;
+  /** The Supabase Auth identity behind this user. The owner's Pro plan is looked up by it. */
+  supabaseId: string | null;
 }
 
 /** The sign-up form's answers, kept on the Supabase user. Any of them can be missing. */
@@ -39,6 +41,7 @@ async function resolveClubContext(): Promise<ClubContext | null> {
     userId: user.id,
     userRole: user.role,
     userName: user.name,
+    supabaseId: user.supabaseId,
   };
 }
 

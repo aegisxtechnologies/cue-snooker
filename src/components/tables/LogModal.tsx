@@ -15,7 +15,8 @@ export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
   
   const rates = (table.rates || {}) as Record<string, number>;
   const gameType = table.type || '6 Ball';
-  const rate = rates[gameType] || 100;
+  // A running game keeps the price it started at, even if the table's rate was edited since.
+  const rate = table.rate ?? (rates[gameType] || 100);
 
   const changeGames = (d: number) => {
     setLogCount(prev => Math.max(1, prev + d));

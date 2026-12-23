@@ -221,12 +221,16 @@ export class DurableClubRepository implements ClubRepository {
      const sameClub=next.clubId===remote.clubId;
      // Moving a Free club to the cloud: the server club is brand new (revision 0), so this phone's saved changes ARE the club.
      // Keep the state and the outbox and upload them event by event. Anything else (a club that already has history) is never merged here.
-     const keepLocal=!!options.keepLocal&&!sameClub&&remote.revision===0&&next.pending.length>0;
+     // The one exception: the club was already set up before this sign-in (the owner used it on the website) and this phone only has its
+     // two empty starter tables (every price 0, no games or bills). There is nothing on the phone to keep, so the club's tables win.
+     const emptyStarter=next.state.tables.every(t=>Object.values(t.rates).every(rate=>rate===0))&&!next.state.logs.length&&!next.state.sessions.length&&!next.state.sessionHistory?.length&&!next.state.ledger?.length;
+     const adoptClub=remote.clubExisted===true&&emptyStarter&&Array.isArray(remote.state?.tables)&&remote.state.tables.length>0;
+     const keepLocal=!!options.keepLocal&&!sameClub&&remote.revision===0&&next.pending.length>0&&!adoptClub;
      if(keepLocal){
        next.staff=emptyStaffCache();delete next.review;next.uploadTotal=next.pending.length;
      }else if(!sameClub){
        // Keep everything from the previous club in the local archive before switching.
-       if(next.state.tables.length||next.pending.length)next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending)});
+       if(!adoptClub&&(next.state.tables.length||next.pending.length))next.archives.push({at:new Date().toISOString(),clubId:next.clubId,state:structuredClone(next.state),pending:structuredClone(next.pending)});
        next.staff=emptyStaffCache();next.state=remote.state;next.pending=[];delete next.review;
      }else if(!next.pending.length)next.state=remote.state;
      if(options.deviceName)next.deviceName=options.deviceName;

@@ -4,6 +4,7 @@ import { digest } from '@/lib/device-sync';
 import { refreshClubStats } from '@/lib/club-stats';
 import { applyEvent, type State, type Event } from '@/core/club-sync';
 import { syncEntitlementOf } from '@/lib/pro-auth';
+import { onlyWebEditsSince } from '@/lib/web-club';
 import { mayPerform } from '@/core/staff-access';
 import { AccessError,accessResponse,deviceFor,staffFor,publicGrant,staffHeaders as headers } from '@/lib/staff-auth';
 export const dynamic='force-dynamic';
@@ -82,7 +83,11 @@ export async function POST(request:Request){
      acknowledged.push(event.id);continue;
     }
     let approvedRebase=false;
-    if(event.baseRevision!==revision||body.reviewRevision!==undefined){
+    // A phone that has not yet pulled the owner's website edits is only behind, not in conflict: when every newer revision was a website
+    // edit and this is an online start/stop/log, the shared rules below decide against the current club and a refusal is still a conflict.
+    const lagging=body.reviewRevision===undefined&&event.baseRevision<revision&&!event.offline&&['start','stop','log'].includes(event.operation.kind)
+     &&await onlyWebEditsSince(tx,club.id,event.baseRevision,revision);
+    if(!lagging&&(event.baseRevision!==revision||body.reviewRevision!==undefined)){
      const reviewToken=request.headers.get('X-Cue-Review-Token');
      if(!reviewToken||body.reviewRevision!==revision)return {conflict:true};
      const reviewer=await staffFor(tx,currentDevice,reviewToken).catch(()=>{throw new AccessError(401,'REVIEW_EXPIRED','The Owner review session expired. Sign in again; original changes are preserved.');});
@@ -95,7 +100,9 @@ export async function POST(request:Request){
      if(!target||target.revoked||target.clubId!==club.id)throw new Error('Target device is not registered to this club');
     }
     const actor=staffSession?{id:staffSession.staffId,name:staffSession.staff.name,sessionId:staffSession.id}:undefined;
-    state=applyEvent(state,{...event,actor},device.id,approvedRebase);revision++;
+    try{state=applyEvent(state,{...event,actor},device.id,approvedRebase);}
+    catch(error){if(lagging)return {conflict:true};throw error;}
+    revision++;
     await tx.deviceSyncReceipt.create({data:{clubId:club.id,eventId:event.id,deviceId:device.id,digest:hash,actorId:staffSession?.staffId,staffSessionId:staffSession?.id,action:event.operation.kind}});
     acknowledged.push(event.id);
    }

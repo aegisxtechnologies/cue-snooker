@@ -1,8 +1,9 @@
 import { redirect } from 'next/navigation';
 import { getClubContext } from '@/lib/auth';
-import { getCachedTables } from '@/lib/queries';
+import { loadClubPageData } from '@/lib/web-club-data';
 import { prisma } from '@/lib/prisma';
 import SettingsClient from '@/components/settings/SettingsClient';
+import ProPausedNotice from '@/components/club/ProPausedNotice';
 
 // Force dynamic rendering to ensure fresh, session-based user contexts on every load
 export const dynamic = 'force-dynamic';
@@ -18,23 +19,18 @@ export default async function SettingsPage() {
     where: { id: context.clubId }
   });
 
-  // Fetch tables using high-performance server query
-  const tables = await getCachedTables(context.clubId);
-
-  // Map to the format needed by SettingsClient
-  const initialTables = tables.map(t => ({
-    id: t.id,
-    name: t.name,
-    rates: t.rates as Record<string, number>,
-  }));
+  // A Pro owner's tables and timers are the club the phones sync with; everyone else's the website's own data.
+  const data = await loadClubPageData(context);
+  if (data.mode === 'paused') return <ProPausedNotice />;
 
   return (
     <SettingsClient 
-      initialTables={initialTables} 
+      initialTables={data.tables}
       clubName={club?.name || 'My Snooker Club'} 
       clubCity={club?.city || 'Rawalpindi'}
       waNumber={club?.waNumber || ''}
       ownerName={context.userName}
+      syncedDurations={data.mode === 'synced' ? data.durations : undefined}
     />
   );
 }
