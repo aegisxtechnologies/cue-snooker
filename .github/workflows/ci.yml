@@ -14,8 +14,9 @@ jobs:
     timeout-minutes: 20
     env:
       # Values only for compiling; nothing here connects anywhere.
-      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
-      DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      # No password in these URLs: scripts/check-secrets.mjs flags any user:password@ database URL.
+      DATABASE_URL: postgresql://ci@127.0.0.1:5432/ci
+      DIRECT_URL: postgresql://ci@127.0.0.1:5432/ci
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
       NEXT_TELEMETRY_DISABLED: '1'
