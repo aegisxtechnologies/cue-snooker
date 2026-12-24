@@ -259,7 +259,7 @@ async function main() {
   await check('the deployed pages carry the latest fixes (read from the live JavaScript)', async () => {
     const wanted: Array<[string, string, string]> = [
       ['/dashboard', 'Net sales (Rs)', 'dashboard'], ['/dashboard', 'no sales last period', 'dashboard'],
-      ['/tables', 'Pick a game type to start the timer', 'start popup'], ['/settings', 'Danger zone', 'settings'],
+      ['/tables', 'Pick a game type to start the timer', 'start popup'], ['/settings', 'Danger zone', 'settings'], ['/settings', 'Enter your owner password to confirm', 'erase confirmation'],
     ];
     const chunksOf = async (path: string) => {
       const html = (await web(path)).text.replace(/\\\//g, '/');
