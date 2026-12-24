@@ -212,6 +212,31 @@ async function main() {
   await check('Tables, Dashboard, Log, Reports and Settings pages render for the shared club', async () => {
     for (const path of ['/tables', '/dashboard', '/log', '/reports', '/settings']) equal((await web(path)).status, 200, path);
   });
+  await check('the books route returns the shared club to its owner', async () => {
+    const books = await web('/api/club/books');
+    equal(books.status, 200, 'status ' + books.text.slice(0, 100));
+    equal(books.json.mode, 'synced', 'mode');
+    truthy(Array.isArray(books.json.tables) && Array.isArray(books.json.logs) && Array.isArray(books.json.ledger), 'books shape');
+  });
+  await check('the deployed pages carry the latest fixes (read from the live JavaScript)', async () => {
+    const wanted: Array<[string, string, string]> = [
+      ['/dashboard', 'Net sales (Rs)', 'dashboard'], ['/dashboard', 'no sales last period', 'dashboard'],
+      ['/tables', 'Pick a game type to start the timer', 'start popup'], ['/settings', 'Danger zone', 'settings'],
+    ];
+    const chunksOf = async (path: string) => {
+      const html = (await web(path)).text.replace(/\\\//g, '/');
+      return [...new Set([...html.matchAll(/static\/chunks\/[^"'\s\\]+?\.js/g)].map(m => '/_next/' + m[0]))];
+    };
+    const cache = new Map<string, string>();
+    for (const [path, text, label] of wanted) {
+      let found = false;
+      for (const chunk of await chunksOf(path)) {
+        if (!cache.has(chunk)) cache.set(chunk, await (await get(ORIGIN + chunk)).text());
+        if (cache.get(chunk)!.includes(text)) { found = true; break; }
+      }
+      truthy(found, `"${text}" (${label}) is not in the deployed ${path} code yet`);
+    }
+  });
   await check('the owner console reports the bills made on the phone and the website', async () => {
     // The club's day runs on Pakistan time (UTC+5), which is ahead of UTC for part of every evening.
     const today = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
