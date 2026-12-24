@@ -19,7 +19,7 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
     const proRequired = error instanceof ProError && error.status === 402;
     return <main className="owner-unavailable"><div className="owner-card"><h1>{label}</h1><p>{message}</p>
       {proRequired && <p>Pro keeps your phones and this website on one club, and adds device and staff management. It isn&apos;t on sale yet. Message us from Help and support and we&apos;ll tell you when it opens.</p>}
-      {proRequired && <Link href="/support" className="owner-button">Contact us</Link>}
+      {proRequired && <Link href="/support" className="owner-button mr-2">Contact us</Link>}
       <Link href="/dashboard" className="owner-button">Back to club dashboard</Link>
     </div></main>;
   }

@@ -203,7 +203,7 @@ async function main() {
       }
       const info = { webOrigin: origin, supabaseUrlForEmulator: 'http://10.0.2.2:' + authPort, serverUrlForEmulator: 'http://10.0.2.2:' + WEB_PORT, supabaseUrlOnHost: 'http://127.0.0.1:' + authPort, password: FIXTURE_PASSWORD,
         owners: { webFirst: { email: webUser.email, website: 'Web First Club (Pro, tables not yet linked to any phone)' }, phoneFirst: { email: phoneUser.email, website: 'Phone First Club (Pro)' }, free: { email: freeUser.email, website: 'Free club (no Pro)' } },
-        cookie: { name: COOKIE, webFirst: sessions.get(webUser.id), phoneFirst: sessions.get(phoneUser.id) } };
+        cookie: { name: COOKIE, webFirst: sessions.get(webUser.id), phoneFirst: sessions.get(phoneUser.id), free: sessions.get(freeUser.id) ?? cookieFor(freeUser) } };
       writeFileSync(join(tmpdir(), 'cue-websync-serve.json'), JSON.stringify(info, null, 2), { mode: 0o600 });
       console.log('SERVING. Details (fixture-only values) in ' + join(tmpdir(), 'cue-websync-serve.json') + '. Press Ctrl+C to stop; fixture rows are removed on exit.');
       await new Promise<void>(done => { process.once('SIGINT', done); process.once('SIGTERM', done); });
@@ -461,6 +461,18 @@ async function main() {
       const freeBooks = await web('/api/club/books', freeUser);
       equal([freeBooks.status, freeBooks.json.mode, freeBooks.json.ledger.length], [200, 'legacy', 0], 'a Free club still gets its own bills, read only');
       equal((await web('/api/club/finance', rival, { method: 'POST', body: { logId: owed.id, action: 'collect', amount: 5 } })).status, 404, 'another club cannot touch this bill');
+    });
+
+    console.log('\nErasing a Free club needs the owner\'s real password');
+    await check('erase refuses no password, a wrong one and the old placeholder, then works with the real one; a Pro club still cannot', async () => {
+      const erase = (user: Identity, password?: string) => web('/api/club/data', user, { method: 'DELETE', ...(password === undefined ? {} : { body: { password } }) });
+      equal((await erase(freeUser)).status, 400, 'no password');
+      equal((await erase(freeUser, 'wrong-password')).status, 403, 'wrong password');
+      equal((await erase(freeUser, 'password123')).status, 403, 'the old hard-coded placeholder');
+      equal(await prisma.session.count({ where: { table: { clubId: freeClubId } } }), 1, 'refused erases changed nothing');
+      equal((await erase(freeUser, FIXTURE_PASSWORD)).status, 200, 'the real password');
+      equal(await prisma.session.count({ where: { table: { clubId: freeClubId } } }), 0, 'erased');
+      equal((await erase(webUser, FIXTURE_PASSWORD)).status, 409, 'a Pro club shared with phones');
     });
 
     console.log('\nDevices and support from the website');

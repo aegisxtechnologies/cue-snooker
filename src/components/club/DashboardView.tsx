@@ -355,14 +355,14 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-2 mb-[14px]">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-[14px]">
         <StatCard label="Net sales (Rs)" value={cfg.cash} subValue={cfg.vs} subType={cfg.vsType} />
         <StatCard label="Games played" value={cfg.games} subValue={cfg.avg} />
         <StatCard label={tab === 'daily' ? 'Top table' : tab === 'weekly' ? 'Top day' : 'Top week'} value={cfg.top} subValue={cfg.tsub} valueSize="normal" />
         <StatCard label="Peak hour" value={cfg.peak} subValue={`${plural(cfg.gamesNumber, 'game')} total`} valueSize="normal" />
       </div>
 
-      <div className="grid grid-cols-2 gap-[10px] mb-[10px]">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-[10px] mb-[10px]">
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px]">
           <div className="flex justify-between items-center mb-3">
             <h2 className="text-[13px] font-medium">{cfg.lbl}</h2>

@@ -19,6 +19,7 @@ const paths = pathsArg.length ? pathsArg : ['/login', '/tables', '/dashboard', '
 const sizes = [
   ...(flags.includes('--phone-only') ? [] : [{ name: 'desktop', width: 1280, height: 800, mobile: false }]),
   ...(flags.includes('--desktop-only') ? [] : [{ name: 'phone', width: 390, height: 844, mobile: true }]),
+  ...(flags.includes('--tablet') ? [{ name: 'tablet', width: 820, height: 1180, mobile: true }] : []),
 ];
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(p => { try { readFileSync(p); return true; } catch { return false; } });
 if (!CHROME) { console.error('No Chrome or Edge found'); process.exit(2); }
@@ -61,7 +62,9 @@ await send('Page.enable');
 await send('Network.enable');
 const origin = info.webOrigin;
 const cookie = info.cookie;
-if (cookie?.name && cookie?.webFirst) await send('Network.setCookie', { name: cookie.name, value: cookie.webFirst, url: origin });
+// AS=free (or phoneFirst) signs in as another fixture owner instead of the Pro one.
+const as = process.env.AS ?? 'webFirst';
+if (cookie?.name && cookie?.[as]) await send('Network.setCookie', { name: cookie.name, value: cookie[as], url: origin });
 
 for (const size of sizes) {
   await send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: size.mobile ? 2 : 1, mobile: size.mobile });
@@ -78,6 +81,11 @@ for (const size of sizes) {
       if (kind === 'click') {
         const found = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => { const want = ${JSON.stringify(value)}; const el = [...document.querySelectorAll('button,a,[role=button]')].find(e => e.offsetParent !== null && e.textContent.includes(want)); if (!el) return false; el.scrollIntoView({ block: 'center' }); el.click(); return true; })()` });
         if (!found.result.value) console.log('  nothing to click for "' + value + '"');
+        await delay(Number(process.env.STEP_WAIT ?? 2000));
+      } else if (kind === 'key') {
+        // key=Escape presses that key on the focused element.
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: value, code: value, windowsVirtualKeyCode: value === 'Escape' ? 27 : 0 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: value, code: value, windowsVirtualKeyCode: value === 'Escape' ? 27 : 0 });
         await delay(Number(process.env.STEP_WAIT ?? 2000));
       } else if (kind === 'scroll') {
         await send('Runtime.evaluate', { expression: `document.querySelectorAll('div').forEach(d => { if (d.scrollHeight > d.clientHeight + 50 && getComputedStyle(d).overflowY === 'auto') d.scrollTop = ${Number(value) || 0}; })` });

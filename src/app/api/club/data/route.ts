@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { ProError } from '@/core/entitlements';
 import { errorMessage } from '@/lib/error-message';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { createSupabaseServerClient } from '@/lib/supabase-server';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
 import { syncedClubData, syncedResetRefused, whenSynced } from '@/lib/web-club-api';
@@ -49,9 +53,11 @@ export async function GET() {
 }
 
 /**
- * DELETE /api/club/data — Reset all logs, sessions, and daily summaries for the club
+ * DELETE /api/club/data — Reset all logs, sessions, and daily summaries for the club.
+ * The owner must send their own account password in the body ({ password }); it is checked with Supabase Auth,
+ * so a stolen or left-open session alone cannot wipe the history.
  */
-export async function DELETE() {
+export async function DELETE(req: Request) {
   const context = await getClubContext();
   if (!context) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -69,6 +75,21 @@ export async function DELETE() {
   // The history is shared with the owner's phones and the owner console, so the website cannot wipe it.
   const synced = await whenSynced(context, async () => syncedResetRefused());
   if (synced) return synced;
+
+  try { enforceRateLimit(req, 'club-erase', 5, 10 * 60_000); }
+  catch (error) {
+    if (error instanceof ProError) return NextResponse.json({ error: error.message }, { status: error.status });
+    throw error;
+  }
+  const body = await req.json().catch(() => null);
+  const password = typeof body?.password === 'string' ? body.password : '';
+  if (!password) return NextResponse.json({ error: 'Enter your owner password to confirm.' }, { status: 400 });
+  const { data: { user: authUser } } = await (await createSupabaseServerClient()).auth.getUser();
+  if (!authUser?.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // A separate client that keeps no session, so checking the password never changes the caller's sign-in.
+  const checker = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: passwordError } = await checker.auth.signInWithPassword({ email: authUser.email, password });
+  if (passwordError) return NextResponse.json({ error: 'Incorrect password. Please try again.' }, { status: 403 });
 
   try {
     await prisma.$transaction(async (tx) => {

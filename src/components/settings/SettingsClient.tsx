@@ -217,13 +217,20 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
   // --- Danger Zone ---
   const handleEraseConfirm = async () => {
-    if (confirmPassword === 'password123') {
+    if (!confirmPassword) {
+      setDeleteError('Enter your owner password to confirm.');
+      return;
+    }
+    {
       setSaving(true);
       try {
+        // The server checks this against the owner's real account password.
         const res = await fetch('/api/club/data', {
-          method: 'DELETE'
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: confirmPassword }),
         });
-        
+
         if (res.ok) {
           eraseAllData();
           setConfirmPassword('');
@@ -242,8 +249,6 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       } finally {
         setSaving(false);
       }
-    } else {
-      setDeleteError('Incorrect password. Please try again.');
     }
   };
 
@@ -274,7 +279,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between gap-2 mb-3">
           <div>
             <h2 className="inline text-[13px] font-medium mr-2">Table names &amp; rates</h2>
             <span className="text-[11px] text-textTertiary">Per table, per game type</span>
@@ -287,7 +292,8 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
           </button>
         </div>
 
-        <table className="w-full border-collapse text-[12px]">
+        <div className="overflow-x-auto -mx-1 px-1">
+        <table className="w-full min-w-[560px] border-collapse text-[12px]">
           <thead>
             <tr>
               <th className="text-left py-[6px] px-2 text-[11px] text-textTertiary border-b-0.5 border-border w-[22%]">Table name</th>
@@ -336,6 +342,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">

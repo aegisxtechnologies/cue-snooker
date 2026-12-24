@@ -95,9 +95,19 @@ async function main() {
     for (const s of Array.isArray(active.json) ? active.json : []) await web('/api/sessions', { method: 'DELETE', body: { sessionId: s.id } });
   };
 
+  // Every run registers one fake phone, and a plan only allows a few devices, so earlier runs' phones are signed out first (only ones named like this check's).
+  const signOutCheckPhones = async () => {
+    const headers = { Authorization: 'Bearer ' + session.access_token };
+    const listed: any = await (await get(ORIGIN + '/api/pro/devices', { headers })).json().catch(() => ({}));
+    for (const device of Array.isArray(listed.devices) ? listed.devices : []) {
+      if (device.name === 'Sync check phone') await get(ORIGIN + '/api/pro/devices/' + encodeURIComponent(device.id), { method: 'DELETE', headers });
+    }
+  };
+
   console.log('Sign-in and mode');
   await check('Supabase accepts the owner email and password', async () => { await signIn(); truthy(session.access_token, 'no access token'); });
   if (!session) { console.log('\nCannot continue without a session.'); process.exit(1); }
+  await signOutCheckPhones();
   await check('signed-out requests to the website API are refused', async () => { equal((await get(ORIGIN + '/api/tables/live')).status, 401, 'status'); });
   let mode = '';
   await check('the website runs this owner in synced mode (Pro is active)', async () => {
@@ -208,6 +218,34 @@ async function main() {
   });
   await check('the website refuses to erase a club it shares with phones', async () => { equal((await web('/api/club/data', { method: 'DELETE' })).status, 409, 'status'); });
 
+  console.log('\nBad values and support');
+  await check('the server refuses bad rates, names and timer lengths and leaves the club as it was', async () => {
+    const before = (await web('/api/tables/live')).json;
+    const was = before.tables.find((t: any) => t.id === tableA.id);
+    for (const [what, body] of [['negative rate', { rates: { '6 Ball': -5 } }], ['fractional rate', { rates: { '6 Ball': 1.5 } }], ['text rate', { rates: { '6 Ball': 'ten' } }], ['61-character name', { name: 'x'.repeat(61) }], ['empty name', { name: '   ' }]] as Array<[string, any]>) {
+      const refused = await web('/api/tables', { method: 'PUT', body: { id: tableA.id, name: was.name, ...body } });
+      truthy(refused.status >= 400 && refused.status < 500, `${what} was not refused (status ${refused.status})`);
+    }
+    for (const [what, value] of [['5 seconds', 5], ['a billion seconds', 1_000_000_000], ['negative', -60]] as Array<[string, number]>) {
+      const refused = await web('/api/club/durations', { method: 'PUT', body: { durations: { '10 Ball': value } } });
+      truthy(refused.status >= 400 && refused.status < 500, `timer of ${what} was not refused (status ${refused.status})`);
+    }
+    const after = (await web('/api/tables/live')).json;
+    equal([after.tables.find((t: any) => t.id === tableA.id), after.durations], [was, before.durations], 'club changed after refused edits');
+  });
+  const bearer = (path: string, body?: unknown) => get(ORIGIN + path, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: 'Bearer ' + session.access_token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).then(async r => ({ status: r.status, json: await r.json().catch(() => undefined) as any }));
+  await check('an owner can send a support request, see it listed and reply in it (leaves one test request in the admin inbox)', async () => {
+    const opened = await bearer('/api/owner/support', { subject: '[automated check] ignore', body: 'Automated staging check. Nothing to do; this can be marked resolved.' });
+    equal(opened.status, 200, 'open ' + JSON.stringify(opened.json));
+    const reply = await bearer('/api/owner/support', { ticketId: opened.json.id, body: 'Automated reply.' });
+    equal(reply.status, 200, 'reply ' + JSON.stringify(reply.json));
+    const listed = await bearer('/api/owner/support');
+    const ticket = listed.json.tickets.find((t: any) => t.id === opened.json.id);
+    truthy(ticket, 'request not listed');
+    equal(ticket.messages.map((m: any) => m.author), ['owner', 'owner'], 'messages');
+    equal((await bearer('/api/owner/support', { subject: '', body: '' })).status >= 400, true, 'empty request accepted');
+  });
+
   console.log('\nPages and the owner console');
   await check('Tables, Dashboard, Log, Reports and Settings pages render for the shared club', async () => {
     for (const path of ['/tables', '/dashboard', '/log', '/reports', '/settings']) equal((await web(path)).status, 200, path);
@@ -246,6 +284,7 @@ async function main() {
   });
 
   await stopEverything();
+  await signOutCheckPhones();
   console.log(`\n${passed} passed, ${failed} failed (against ${ORIGIN})`);
   process.exit(failed ? 1 : 0);
 }
