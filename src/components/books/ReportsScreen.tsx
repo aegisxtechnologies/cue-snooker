@@ -53,8 +53,8 @@ function Chart({ title, what, items, period }: { title: string; what: string; it
   return (
     <div className="bg-primary border border-border rounded-2xl p-3.5">
       <div className="text-[14px] font-semibold mb-2.5">{title}</div>
-      <svg className="w-full max-w-[440px] mx-auto h-auto block" viewBox="0 0 342 184" role="img" aria-label={aria}>
-        {[150, 75, 0].map(y => <line key={y} x1="0" x2={W} y1={y} y2={y} stroke="#2C2C2C" strokeWidth="1" />)}
+      <svg className="w-full max-w-[440px] mx-auto h-auto block" viewBox="-18 0 378 184" role="img" aria-label={aria}>
+        {[150, 75, 0].map(y => <line key={y} x1="-18" x2={W + 18} y1={y} y2={y} stroke="#2C2C2C" strokeWidth="1" />)}
         {items.map((item, i) => {
           const h = item.value > 0 ? Math.max(5, (item.value / top) * base) : 0, x = items.length > 1 ? i * slot : (W - bar) / 2;
           return (
@@ -122,8 +122,8 @@ export default function ReportsScreen() {
     const signed = (n: number) => n < 0 ? '− ' + rupees(-n) : rupees(n);
     if (m.kind === 'charge') {
       lines.push({ key: m.id, title, sub: `${when} · Games logged`, amount: rupees(m.sales) });
-      if (m.collected > 0) lines.push({ key: m.id + 'p', title, sub: `${when} · Paid up front`, amount: rupees(m.collected), tone: 'text-green' });
-    } else if (m.kind === 'collect') lines.push({ key: m.id, title, sub: `${when} · ${m.reason ? 'Collected: ' + m.reason : 'Collected later'}`, amount: rupees(m.collected), tone: 'text-green' });
+      if (m.collected > 0) lines.push({ key: m.id + 'p', title, sub: `${when} · Paid up front`, amount: '+ ' + rupees(m.collected), tone: 'text-green' });
+    } else if (m.kind === 'collect') lines.push({ key: m.id, title, sub: `${when} · ${m.reason ? 'Collected: ' + m.reason : 'Collected later'}`, amount: '+ ' + rupees(m.collected), tone: 'text-green' });
     else if (m.kind === 'refund') lines.push({ key: m.id, title, sub: `${when} · Refund: ${m.reason}`, amount: '− ' + rupees(m.refunded), tone: 'text-red' });
     else if (m.kind === 'discount') lines.push({ key: m.id, title, sub: `${when} · Discount: ${m.reason}`, amount: signed(m.sales), tone: 'text-textSecondary' });
     else lines.push({ key: m.id, title, sub: `${when} · Games corrected: ${m.reason}`, amount: signed(m.sales) });

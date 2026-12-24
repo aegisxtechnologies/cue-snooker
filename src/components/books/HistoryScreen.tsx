@@ -43,7 +43,7 @@ export default function HistoryScreen() {
   return (
     <div className="flex flex-col gap-3 max-w-[760px]">
       <div className="flex items-center justify-between gap-3 min-h-[48px]">
-        <h1 className="text-[22px] font-bold tracking-tight">Log history</h1>
+        <h1 className="text-[22px] font-bold tracking-tight">History</h1>
         <div className="flex items-center gap-3">
           <span className="text-[12px] text-textSecondary">{label} · {plural(bills.length, 'bill')}</span>
           <button onClick={() => void refresh()} disabled={refreshing} className="text-[12px] px-3 py-1.5 rounded-md border border-border text-textSecondary hover:bg-secondary disabled:opacity-50">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
@@ -69,7 +69,7 @@ export default function HistoryScreen() {
 
       {bills.length === 0 ? (
         <div className="flex flex-col items-center gap-3 text-center px-6 py-12">
-          <h2 className="text-[18px] font-bold">{pick === 'today' ? 'No bills yet today' : `No bills on ${label}`}</h2>
+          <h2 className="text-[18px] font-bold">{pick === 'today' ? 'No bills yet today' : pick === 'yesterday' ? 'No bills yesterday' : `No bills on ${label}`}</h2>
           <p className="text-[14px] text-textSecondary">{pick === 'today' ? 'When you log games on a table, the bill shows up here. You can fix payments and counts from each bill.' : 'Nothing was logged on this day. Try another date.'}</p>
           {pick === 'today' && <Link href="/tables" className="h-11 px-5 rounded-md bg-green text-onAccent text-[14px] font-semibold flex items-center">Go to Live tables</Link>}
         </div>

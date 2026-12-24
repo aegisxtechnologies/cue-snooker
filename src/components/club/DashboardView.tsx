@@ -33,7 +33,7 @@ interface DashboardClientProps {
   initialLogs: LogEntry[];
 }
 
-export default function DashboardClient({ initialTables, initialLogs, onRefresh, onNavigate, demo = false }: DashboardClientProps) {
+export default function DashboardClient({ initialTables, initialLogs, onRefresh, demo = false }: DashboardClientProps) {
   const [tab, setTab] = useState<DashboardTab>('daily');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -88,13 +88,14 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
       });
 
       const slots = [
-        { name: '10 AM', minH: 0, maxH: 10, value: 0 },
+        // Games before 10 AM (including after midnight) are counted in the first bar and the last bar runs to midnight.
+        { name: '≤10 AM', minH: 0, maxH: 10, value: 0 },
         { name: '12 PM', minH: 11, maxH: 12, value: 0 },
         { name: '2 PM', minH: 13, maxH: 14, value: 0 },
         { name: '4 PM', minH: 15, maxH: 16, value: 0 },
         { name: '6 PM', minH: 17, maxH: 18, value: 0 },
         { name: '8 PM', minH: 19, maxH: 20, value: 0 },
-        { name: '10 PM', minH: 21, maxH: 24, value: 0 },
+        { name: '10 PM+', minH: 21, maxH: 24, value: 0 },
       ];
 
       currentLogs.forEach(l => {
@@ -104,28 +105,6 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
       });
 
       dataSlots = slots.map(s => ({ name: s.name, value: s.value }));
-
-      const hoursCount: Record<number, number> = {};
-      currentLogs.forEach(l => {
-        const hr = new Date(l.timestamp).getHours();
-        hoursCount[hr] = (hoursCount[hr] || 0) + l.gamesCount;
-      });
-      let maxHr = -1;
-      let maxGames = 0;
-      Object.entries(hoursCount).forEach(([hrStr, count]) => {
-        if (count > maxGames) {
-          maxGames = count;
-          maxHr = Number(hrStr);
-        }
-      });
-      if (maxHr !== -1) {
-        const start = maxHr % 12 === 0 ? 12 : maxHr % 12;
-        const startAmPm = maxHr >= 12 ? 'PM' : 'AM';
-        const endHr = (maxHr + 1) % 24;
-        const end = endHr % 12 === 0 ? 12 : endHr % 12;
-        const endAmPm = endHr >= 12 ? 'PM' : 'AM';
-        peakHourText = `${start} ${startAmPm} – ${end} ${endAmPm}`;
-      }
 
       let maxVal = -1;
       dataSlots.forEach((s, idx) => {
@@ -179,17 +158,12 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
       dataSlots = slots.map(s => ({ name: s.name, value: s.value }));
 
       let maxVal = -1;
-      let peakDay = '—';
       dataSlots.forEach((s, idx) => {
         if (s.value > maxVal) {
           maxVal = s.value;
           peakIndex = idx;
-          peakDay = s.name;
         }
       });
-      if (maxVal > 0) {
-        peakHourText = peakDay;
-      }
 
       const dayGames: Record<string, number> = {};
       currentLogs.forEach(l => {
@@ -229,17 +203,12 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
       dataSlots = slots.map(s => ({ name: s.name, value: s.value }));
 
       let maxVal = -1;
-      let peakWk = '—';
       dataSlots.forEach((s, idx) => {
         if (s.value > maxVal) {
           maxVal = s.value;
           peakIndex = idx;
-          peakWk = s.name;
         }
       });
-      if (maxVal > 0) {
-        peakHourText = peakWk;
-      }
 
       const wkGames: Record<string, number> = {};
       currentLogs.forEach(l => {
@@ -257,16 +226,37 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
       });
     }
 
+    // Peak hour is the busiest hour of the day across the whole period, whichever tab is open.
+    const hoursCount: Record<number, number> = {};
+    currentLogs.forEach(l => {
+      const hr = new Date(l.timestamp).getHours();
+      hoursCount[hr] = (hoursCount[hr] || 0) + l.gamesCount;
+    });
+    let maxHr = -1;
+    let maxGames = 0;
+    Object.entries(hoursCount).forEach(([hrStr, count]) => {
+      if (count > maxGames) {
+        maxGames = count;
+        maxHr = Number(hrStr);
+      }
+    });
+    if (maxHr !== -1) {
+      const hour12 = (hr: number) => (hr % 12 === 0 ? 12 : hr % 12);
+      const endHr = (maxHr + 1) % 24;
+      peakHourText = `${hour12(maxHr)} ${maxHr >= 12 ? 'PM' : 'AM'} – ${hour12(endHr)} ${endHr >= 12 ? 'PM' : 'AM'}`;
+    }
+
     const currentCash = currentLogs.reduce((sum, l) => sum + l.cashAmount, 0);
     const compareCash = compareLogs.reduce((sum, l) => sum + l.cashAmount, 0);
     const currentGames = currentLogs.reduce((sum, l) => sum + l.gamesCount, 0);
 
-    totalLabel = `PKR ${currentCash.toLocaleString()}`;
+    totalLabel = `Rs ${currentCash.toLocaleString()}`;
 
     let vsText = '';
     let vsType: 'up' | 'down' = 'up';
     if (compareCash === 0) {
-      vsText = currentCash > 0 ? `↑ 100% vs last period` : '0% vs last period';
+      // A percentage of nothing means nothing: say it is new, or say there is nothing to compare.
+      vsText = currentCash > 0 ? 'New · no sales last period' : '—';
       vsType = 'up';
     } else {
       const diff = currentCash - compareCash;
@@ -281,7 +271,8 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
     }
 
     const divisor = initialTables.length || 1;
-    const avgText = `Avg ${Math.round(currentGames / divisor)} per table`;
+    const avgGames = Math.round((currentGames / divisor) * 10) / 10;
+    const avgText = `Avg ${avgGames.toLocaleString(undefined, { maximumFractionDigits: 1 })} per table`;
 
     const typeSums: Record<GameType, number> = {
       '6 Ball': 0,
@@ -296,10 +287,10 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
     });
 
     const typeBadges = [
-      { label: '6Ball', value: `PKR ${typeSums['6 Ball'].toLocaleString()}`, color: 'green' as const },
-      { label: '10Ball', value: `PKR ${typeSums['10 Ball'].toLocaleString()}`, color: 'blue' as const },
-      { label: 'Full Frame', value: `PKR ${typeSums['Full Frame'].toLocaleString()}`, color: 'purple' as const },
-      { label: 'Century', value: `PKR ${typeSums['Century'].toLocaleString()}`, color: 'amber' as const }
+      { label: '6 Ball', value: `Rs ${typeSums['6 Ball'].toLocaleString()}`, color: 'green' as const },
+      { label: '10 Ball', value: `Rs ${typeSums['10 Ball'].toLocaleString()}`, color: 'blue' as const },
+      { label: 'Full Frame', value: `Rs ${typeSums['Full Frame'].toLocaleString()}`, color: 'purple' as const },
+      { label: 'Century', value: `Rs ${typeSums['Century'].toLocaleString()}`, color: 'amber' as const }
     ];
 
     const tableBreakdown = initialTables.map(t => {
@@ -309,7 +300,7 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
       return {
         t: t.name,
         g: gCount,
-        c: `PKR ${cAmt.toLocaleString()}`,
+        c: `Rs ${cAmt.toLocaleString()}`,
       };
     });
 
@@ -318,6 +309,7 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
       vs: vsText,
       vsType,
       games: currentGames.toLocaleString(),
+      gamesNumber: currentGames,
       avg: avgText,
       top: topName,
       tsub: topSub,
@@ -333,8 +325,11 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
 
   const cfg = getDashboardConfig();
 
+  const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
   return (
     <div>
+      <h1 className="sr-only">Dashboard</h1>
       <div className="flex gap-[5px] mb-[14px] items-center">
         {(['daily', 'weekly', 'monthly'] as DashboardTab[]).map(t => (
           <button type="button"
@@ -361,16 +356,16 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
       </div>
 
       <div className="grid grid-cols-4 gap-2 mb-[14px]">
-        <StatCard label="Total cash (PKR)" value={cfg.cash} subValue={cfg.vs} subType={cfg.vsType} />
+        <StatCard label="Net sales (Rs)" value={cfg.cash} subValue={cfg.vs} subType={cfg.vsType} />
         <StatCard label="Games played" value={cfg.games} subValue={cfg.avg} />
-        <StatCard label={tab === 'daily' ? 'Top table' : 'Top day'} value={cfg.top} subValue={cfg.tsub} valueSize="normal" />
-        <StatCard label="Peak hour" value={cfg.peak} subValue={`${cfg.games} games total`} valueSize="normal" />
+        <StatCard label={tab === 'daily' ? 'Top table' : tab === 'weekly' ? 'Top day' : 'Top week'} value={cfg.top} subValue={cfg.tsub} valueSize="normal" />
+        <StatCard label="Peak hour" value={cfg.peak} subValue={`${plural(cfg.gamesNumber, 'game')} total`} valueSize="normal" />
       </div>
 
       <div className="grid grid-cols-2 gap-[10px] mb-[10px]">
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px]">
           <div className="flex justify-between items-center mb-3">
-            <span className="text-[13px] font-medium">{cfg.lbl}</span>
+            <h2 className="text-[13px] font-medium">{cfg.lbl}</h2>
             <span className="text-[11px] text-textTertiary">{cfg.total}</span>
           </div>
           <BarChart data={cfg.data} peakIndex={cfg.peakIndex} />
@@ -385,14 +380,14 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
 
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px]">
           <div className="flex justify-between items-center mb-3">
-            <span className="text-[13px] font-medium">Table breakdown</span>
+            <h2 className="text-[13px] font-medium">Table breakdown</h2>
           </div>
           <table className="w-full border-collapse text-[12px] table-fixed">
             <thead>
               <tr>
                 <th className="text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Table</th>
                 <th className="text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Games</th>
-                <th className="text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Cash</th>
+                <th className="text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Sales</th>
               </tr>
             </thead>
             <tbody>
@@ -408,22 +403,18 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
         </div>
       </div>
 
-      <div className="bg-greenLight border-0.5 border-[#5DCAA5] rounded-lg p-3 px-[14px]">
-        <div className="flex justify-between items-center">
+      {/* The website does not schedule a WhatsApp summary (there is nothing to set up here), so the banner is only for the demo. */}
+      {demo && (
+        <div className="bg-greenLight border-0.5 border-[#5DCAA5] rounded-lg p-3 px-[14px]">
           <div className="flex items-center gap-[10px]">
             <IconBrandWhatsapp size={20} className="text-green" />
             <div>
-              <div className="text-[12px] font-medium text-greenDark">{demo ? 'WhatsApp delivery unavailable' : 'Daily summary scheduled'}</div>
-              <div className="text-[11px] text-green mt-[1px]">
-                {demo ? 'Demo only · no messages are scheduled or sent' : `Sends to +92 300 xxxxxxx at 11:00 PM · Currently ${cfg.games} games logged`}
-              </div>
+              <div className="text-[12px] font-medium text-greenDark">WhatsApp delivery unavailable</div>
+              <div className="text-[11px] text-green mt-[1px]">Demo only · no messages are scheduled or sent</div>
             </div>
           </div>
-          <button onClick={() => onNavigate?.("/settings")} className="text-[11px] text-greenDark cursor-pointer hover:underline">
-            Edit →
-          </button>
         </div>
-      </div>
+      )}
     </div>
   );
 }

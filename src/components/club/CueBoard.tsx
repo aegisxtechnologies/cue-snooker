@@ -70,7 +70,7 @@ export default function CueBoard({ tables, durations, now, dateLabel, clubLabel,
           <i aria-hidden />
           <div><div className="tb-stat-label">Games today</div><div className="tb-stat-value">{gamesToday}</div></div>
           <i aria-hidden />
-          <div><div className="tb-stat-label">Sales today</div><div className="tb-stat-value">{rupees(salesToday)}</div></div>
+          <div><div className="tb-stat-label">Net sales today</div><div className="tb-stat-value">{rupees(salesToday)}</div></div>
         </div>
       )}
       {worst && worstClock && (

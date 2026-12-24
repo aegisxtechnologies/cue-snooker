@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { IconChartBar, IconHome, IconLayoutGrid, IconList, IconSettings } from '@tabler/icons-react';
 
 const ITEMS = [
-  { name: 'Home', path: '/dashboard', icon: IconHome },
+  { name: 'Dashboard', path: '/dashboard', icon: IconHome },
   { name: 'Tables', path: '/tables', icon: IconLayoutGrid },
   { name: 'History', path: '/log', icon: IconList },
   { name: 'Reports', path: '/reports', icon: IconChartBar },

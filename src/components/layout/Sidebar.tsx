@@ -42,10 +42,10 @@ export default function Sidebar() {
   const navItems = [
     { name: 'Dashboard', path: '/dashboard', icon: IconHome, section: 'Main' },
     { name: 'Tables', path: '/tables', icon: IconLayoutGrid },
-    { name: 'Log history', path: '/log', icon: IconList, section: 'Records' },
+    { name: 'History', path: '/log', icon: IconList, section: 'Records' },
     { name: 'Reports', path: '/reports', icon: IconChartBar },
     { name: 'Settings', path: '/settings', icon: IconSettings, section: 'Club' },
-    ...(profile?.role === 'owner' ? [{ name: 'Pro workspace', path: '/overview', icon: IconSparkles }] : []),
+    ...(profile?.role === 'owner' ? [{ name: 'Pro workspace', path: '/overview', icon: IconSparkles, pro: true }] : []),
   ];
 
   return (
@@ -77,6 +77,7 @@ export default function Sidebar() {
               >
                 <item.icon size={16} stroke={isActive ? 2 : 1.5} />
                 {item.name}
+                {'pro' in item && item.pro && <span className="ml-auto text-[10px] font-semibold px-1.5 py-[1px] rounded-full bg-amberLight text-amber">Pro</span>}
               </Link>
             </div>
           );

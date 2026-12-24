@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { GUIDE_REPLAY_EVENT } from '@/core/web-guide';
+import { settingsProblem } from '@/core/settings-check';
 import { useTableStore } from '@/stores/useTableStore';
 import { GameType } from '@/lib/constants';
 import Toast from '@/components/Toast';
@@ -109,6 +110,8 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
   // --- Save all changes to DB ---
   const handleSave = async () => {
+    const problem = settingsProblem(editedTables, durations);
+    if (problem) { triggerToast(problem, 7000); return; }
     setSaving(true);
     try {
       // One change at a time, in order, stopping at the first the server refuses: a refusal must not be reported as "saved",
@@ -249,28 +252,31 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
   return (
     <div>
-      <div className="text-[15px] font-medium mb-[14px]">Settings</div>
+      <h1 className="text-[22px] font-bold tracking-tight mb-[14px]">Settings</h1>
       
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-        <div className="text-[13px] font-medium mb-3">Club details</div>
-        <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
-          <div className="text-[13px] text-textPrimary">Club name</div>
-          <input type="text" defaultValue={clubName} readOnly className="w-[170px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
-        </div>
-        <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
-          <div className="text-[13px] text-textPrimary">City</div>
-          <input type="text" defaultValue={clubCity} readOnly className="w-[130px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
-        </div>
-        <div className="flex items-center justify-between py-[11px]">
-          <div className="text-[13px] text-textPrimary">Number of tables</div>
-          <input type="number" value={displayTables.length} readOnly className="w-[60px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textTertiary outline-none text-right" />
-        </div>
+        <h2 className="text-[13px] font-medium mb-1">Club details</h2>
+        <p className="text-[11px] text-textTertiary mb-1">These can&apos;t be changed here. To change your club name or city, send a request from Help and support.</p>
+        <dl>
+          <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
+            <dt className="text-[13px] text-textPrimary">Club name</dt>
+            <dd className="text-[13px] text-textSecondary">{clubName}</dd>
+          </div>
+          <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
+            <dt className="text-[13px] text-textPrimary">City</dt>
+            <dd className="text-[13px] text-textSecondary">{clubCity}</dd>
+          </div>
+          <div className="flex items-center justify-between py-[11px]">
+            <dt className="text-[13px] text-textPrimary">Number of tables</dt>
+            <dd className="text-[13px] text-textSecondary">{displayTables.length} <span className="text-textTertiary">(add or remove tables below)</span></dd>
+          </div>
+        </dl>
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
         <div className="flex items-center justify-between mb-3">
           <div>
-            <span className="text-[13px] font-medium mr-2">Table names & rates</span>
+            <h2 className="inline text-[13px] font-medium mr-2">Table names &amp; rates</h2>
             <span className="text-[11px] text-textTertiary">Per table, per game type</span>
           </div>
           <button 
@@ -297,7 +303,10 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
                 <td className={`py-[7px] px-2 ${i !== displayTables.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
                   <input 
                     type="text" 
-                    value={t.name} 
+                    aria-label={`Table name for ${t.name || 'new table'}`}
+                    maxLength={60}
+                    required
+                    value={t.name}
                     onChange={e => handleTableNameChange(t.id, e.target.value)}
                     className="w-[95px] font-sans text-[12px] px-2 py-1 rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" 
                   />
@@ -305,16 +314,21 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
                 {(['6 Ball', '10 Ball', 'Full Frame', 'Century'] as const).map((gt, gtIdx) => (
                   <td key={gt} className={`py-[7px] px-2 ${i !== displayTables.length - 1 ? 'border-b-0.5 border-border' : ''} ${gtIdx === 3 ? 'flex items-center justify-between' : ''}`}>
                     <div className="flex items-center gap-1 bg-primary border-0.5 border-border rounded-md px-2 py-1 w-[75px] focus-within:border-[#888]">
-                      <span className="text-textTertiary text-[11px]">PKR</span>
+                      <span className="text-textTertiary text-[11px]">Rs</span>
                       <input 
                         type="number" 
-                        value={t.rates[gt] || 0} 
+                        min={0}
+                        max={1000000}
+                        step={1}
+                        required
+                        aria-label={`${t.name || 'New table'} ${gt} rate in rupees`}
+                        value={t.rates[gt] || 0}
                         onChange={e => handleTableRateChange(t.id, gt, Number(e.target.value))}
                         className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none" 
                       />
                     </div>
                     {gtIdx === 3 && (
-                      <button onClick={() => handleRemoveTable(t.id)} className="ml-2 text-textTertiary hover:text-red transition-colors cursor-pointer bg-transparent border-none">✕</button>
+                      <button onClick={() => handleRemoveTable(t.id)} aria-label={`Remove ${t.name || 'table'}`} className="ml-2 text-textTertiary hover:text-red transition-colors cursor-pointer bg-transparent border-none">✕</button>
                     )}
                   </td>
                 ))}
@@ -325,12 +339,12 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-        <div className="text-[13px] font-medium mb-3">Game durations</div>
+        <h2 className="text-[13px] font-medium mb-3">Game durations</h2>
         {[
           { label: '6 Ball', type: '6 Ball' as GameType },
           { label: '10 Ball', type: '10 Ball' as GameType },
           { label: 'Full Frame', type: 'Full Frame' as GameType },
-          { label: 'Century game', type: 'Century' as GameType },
+          { label: 'Century', type: 'Century' as GameType },
         ].map((gd, idx, arr) => {
           const { value, unit } = getDurationDisplay(gd.type);
           return (
@@ -339,11 +353,17 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
               <div className="flex items-center gap-1 bg-primary border-0.5 border-border rounded-md px-2 py-1 w-[95px] focus-within:border-[#888]">
                 <input 
                   type="number" 
-                  value={value} 
+                  min={1}
+                  max={unit === 'hr' ? 24 : 1440}
+                  step={1}
+                  required
+                  aria-label={`${gd.label} game time`}
+                  value={value}
                   onChange={e => handleDurationChange(gd.type, Number(e.target.value), unit)}
                   className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none" 
                 />
                 <select 
+                  aria-label={`${gd.label} time unit`}
                   value={unit}
                   onChange={e => handleDurationChange(gd.type, value, e.target.value)}
                   className="text-textTertiary text-[11px] bg-transparent outline-none border-none font-sans cursor-pointer"
@@ -358,7 +378,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-        <div className="text-[13px] font-medium mb-1">Help</div>
+        <h2 className="text-[13px] font-medium mb-1">Help</h2>
         <button onClick={() => window.dispatchEvent(new Event(GUIDE_REPLAY_EVENT))} className="flex w-full items-center justify-between py-[11px] border-b-0.5 border-border text-left bg-transparent cursor-pointer">
           <span><span className="block text-[13px] text-textPrimary">App guide</span><span className="block text-[11px] text-textTertiary">A short tour of the tables, bills and reports</span></span>
           <span className="text-textTertiary" aria-hidden>›</span>
@@ -373,7 +393,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
       {isOwner && synced && (
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-          <div className="text-[13px] font-medium mb-1">Your club with CueCloud Pro</div>
+          <h2 className="text-[13px] font-medium mb-1">Your club with CueCloud Pro</h2>
           {[
             { href: '/devices', title: 'Devices', note: 'Phones signed in to this club. Rename or sign one out' },
             { href: '/overview/staff', title: 'Staff', note: 'Who can sign in to the club on the phones' },
@@ -389,7 +409,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
       {/* Danger Zone */}
       <div className="bg-primary border-0.5 border-red/30 rounded-lg p-[14px] mb-[10px]">
-        <div className="text-[13px] font-medium text-red mb-[3px]">Danger Zone</div>
+        <h2 className="text-[13px] font-medium text-red mb-[3px]">Danger zone</h2>
         {synced ? (
           <div className="text-[11px] text-textSecondary leading-relaxed">
             This club is shared with your phones, so its history cannot be erased from the website.

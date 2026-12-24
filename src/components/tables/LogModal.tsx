@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { BoardLog, BoardTable } from '@/components/club/board-types';
 import { paidNowFrom } from '@/core/web-books';
+import { useDialog } from '@/lib/useDialog';
 
 interface LogModalProps {
   table: BoardTable;
@@ -17,6 +18,7 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
   const [loading, setLoading] = useState(false);
   const [paidText, setPaidText] = useState('');
   const [error, setError] = useState('');
+  const box = useDialog(() => { if (!loading) onClose(); });
 
   const rates = (table.rates || {}) as Record<string, number>;
   const gameType = table.type || '6 Ball';
@@ -46,28 +48,28 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
       if (res.ok) {
         const logData = await res.json();
         onLogged(
-          `${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · PKR ${Math.round(rate * logCount).toLocaleString()}`,
+          `${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · Rs ${Math.round(rate * logCount).toLocaleString()}`,
           logData
         );
         onClose();
       } else {
-        const err = await res.json();
-        alert(err.error || 'Failed to log games.');
+        const err = await res.json().catch(() => ({}));
+        setError(err.error || 'Failed to log games.');
       }
     } catch (e) {
       console.error(e);
-      alert('Error logging games.');
+      setError('Error logging games.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/45 flex items-center justify-center z-[100]">
-      <div className="bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border">
-        <div className="text-[14px] font-medium mb-[3px]">Log game — {table.name}</div>
+    <div className="fixed inset-0 bg-black/45 flex items-center justify-center z-[100]" onClick={() => { if (!loading) onClose(); }}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="log-title" tabIndex={-1} className="bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border outline-none" onClick={event => event.stopPropagation()}>
+        <div id="log-title" className="text-[14px] font-medium mb-[3px]">Log game — {table.name}</div>
         <div className="text-[12px] text-textTertiary mb-[14px]">
-          {gameType} · PKR {rate}/game
+          {gameType} · Rs {rate}/game
         </div>
         
         <div className="flex items-center gap-[10px] mb-[5px]">
@@ -87,7 +89,7 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
         <div className="text-[11px] text-textTertiary text-center mb-[10px]">games to log</div>
         
         <div className="bg-secondary rounded-md py-[9px] px-3 text-[12px] text-textSecondary mb-[12px]">
-          PKR {rate} × {logCount} = PKR {Math.round(rate * logCount).toLocaleString()}
+          Rs {rate} × {logCount} = Rs {Math.round(rate * logCount).toLocaleString()}
         </div>
         
         {partPay && (

@@ -1,6 +1,7 @@
 'use client';
 
 import { formatTimer, timerSnapshot } from '@/core/timer';
+import { useDialog } from '@/lib/useDialog';
 import type { BoardTable } from '@/components/club/board-types';
 
 interface Props {
@@ -14,12 +15,13 @@ interface Props {
 
 /** What opens when a running table is tapped, as on the phone: the game, its timer, then Log games or Stop. */
 export default function RunningDialog({ table, durations, now, onLog, onStop, onClose }: Props) {
+  const box = useDialog(onClose);
   const rate = table.rate ?? (table.type ? table.rates?.[table.type] : undefined) ?? 0;
   const duration = (table.type && durations[table.type]) || 600;
   const clock = table.startedAt ? timerSnapshot(table.startedAt, duration, now) : null;
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-[100]" role="dialog" aria-modal="true" aria-label={`${table.name} running`} onClick={onClose}>
-      <div className="bg-primary w-full sm:w-[340px] rounded-t-xl sm:rounded-xl p-5 border border-border" onClick={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-[100]" onClick={onClose}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label={`${table.name} running`} tabIndex={-1} className="bg-primary w-full sm:w-[340px] rounded-t-xl sm:rounded-xl p-5 border border-border outline-none" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between mb-1">
           <div className="text-[18px] font-bold">{table.name}</div>
           <span className="text-[12px] font-semibold text-green">● Running</span>
