@@ -20,6 +20,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { bill } from '../src/core/accounting';
 
 const require = createRequire(import.meta.url);
 const CONTAINER = 'cue-websync-e2e', DB_PORT = 35441, DB_NAME = 'cue_e2e', DB_USER = 'cue_e2e';
@@ -161,6 +162,7 @@ async function main() {
       prisma.session.deleteMany({ where: { table: { clubId: { in: websiteIds } } } }),
       prisma.table.deleteMany({ where: { clubId: { in: websiteIds } } }),
       prisma.user.deleteMany({ where: { supabaseId: { in: ownerIds } } }),
+      prisma.supportTicket.deleteMany({ where: { clubId: { in: websiteIds } } }),
       prisma.club.deleteMany({ where: { id: { in: websiteIds } } }),
     ]).catch(error => console.error('Cleanup incomplete (disposable data only):', error instanceof Error ? error.message : error));
     await prisma.$disconnect();
@@ -190,6 +192,15 @@ async function main() {
     if (SERVE) {
       // Warm the routes so the first emulator request is not a cold compile.
       await web('/api/me', webUser); await web('/api/me', phoneUser);
+      // Give the web-first owner a few bills (one part paid, one paid in full, one discounted) so History and Reports have something to show.
+      const board = await web('/api/tables/live', webUser);
+      let billNo = 0;
+      for (const table of board.json.tables) {
+        const started = await web('/api/sessions', webUser, { method: 'POST', body: { tableId: table.id, gameType: billNo ? '10 Ball' : '6 Ball' } });
+        const logged = await web('/api/game-logs', webUser, { method: 'POST', body: { sessionId: started.json.id, gamesCount: 3 + billNo, ...(billNo ? {} : { paidAmount: 100 }) } });
+        if (billNo === 1) await web('/api/club/finance', webUser, { method: 'POST', body: { logId: logged.json.id, action: 'discount', amount: 40, reason: 'Regular customer' } });
+        billNo++;
+      }
       const info = { webOrigin: origin, supabaseUrlForEmulator: 'http://10.0.2.2:' + authPort, serverUrlForEmulator: 'http://10.0.2.2:' + WEB_PORT, supabaseUrlOnHost: 'http://127.0.0.1:' + authPort, password: FIXTURE_PASSWORD,
         owners: { webFirst: { email: webUser.email, website: 'Web First Club (Pro, tables not yet linked to any phone)' }, phoneFirst: { email: phoneUser.email, website: 'Phone First Club (Pro)' }, free: { email: freeUser.email, website: 'Free club (no Pro)' } },
         cookie: { name: COOKIE, webFirst: sessions.get(webUser.id), phoneFirst: sessions.get(phoneUser.id) } };
@@ -393,13 +404,93 @@ async function main() {
       equal((await web('/api/club/data', webUser)).json.logs.length, 2, 'history intact');
     });
 
+    console.log('\nBills: the books, part payment, and corrections from the website');
+    let owed: any;
+    await check('the website serves the books: every bill, and no ledger yet', async () => {
+      const books = await web('/api/club/books', webUser);
+      equal(books.status, 200, 'status');
+      equal([books.json.mode, books.json.clubName, books.json.logs.length, books.json.ledger.length], ['synced', 'Web First Club', 2, 0], 'books');
+      equal(books.json.tables.map((t: any) => t.name).sort(), ['Table 1', 'Table 2'], 'tables');
+      equal((await fetch(origin + '/api/club/books', { signal: AbortSignal.timeout(30_000) })).status, 401, 'signed out');
+    });
+    await check('a game logged with only part paid up front leaves the rest to collect, on the website and the phone', async () => {
+      const tableId = webFirstPhone.state.tables.find((t: any) => t.name === 'Table 2').id;
+      const sessionId = randomUUID();
+      equal((await phoneSync(webFirstPhone, [{ kind: 'start', tableId, sessionId, gameType: '6 Ball' }])).status, 200, 'phone start');
+      equal((await web('/api/game-logs', webUser, { method: 'POST', body: { sessionId, gamesCount: 3, paidAmount: 301 } })).status, 400, 'paid more than the charge');
+      equal((await web('/api/game-logs', webUser, { method: 'POST', body: { sessionId, gamesCount: 3, paidAmount: 1.5 } })).status, 400, 'fractional payment');
+      const logged = await web('/api/game-logs', webUser, { method: 'POST', body: { sessionId, gamesCount: 3, paidAmount: 100 } });
+      equal([logged.status, logged.json.cashAmount], [200, 300], 'website log');
+      owed = logged.json;
+      const books = await web('/api/club/books', webUser);
+      const b = bill(books.json.logs.find((l: any) => l.id === owed.id), books.json.ledger);
+      equal([b.sales, b.cash, b.due], [300, 100, 200], 'bill on the website');
+      await pull(webFirstPhone);
+      const onPhone = bill(webFirstPhone.state.logs.find((l: any) => l.id === owed.id), webFirstPhone.state.ledger);
+      equal([onPhone.sales, onPhone.cash, onPhone.due], [300, 100, 200], 'bill on the phone');
+    });
+    await check('collecting, discounting, refunding and correcting from the website follow the shared rules and reach the phone', async () => {
+      const finance = (body: object) => web('/api/club/finance', webUser, { method: 'POST', body: { logId: owed.id, ...body } });
+      equal((await finance({ action: 'collect', amount: 201 })).status, 400, 'over-collecting');
+      equal((await finance({ action: 'refund', amount: 5 })).status, 400, 'a refund needs a reason');
+      equal((await finance({ action: 'discount', amount: 5, reason: 'ab' })).status, 400, 'a reason is at least 3 characters');
+      equal((await finance({ action: 'refund', amount: 101, reason: 'Too much' })).status, 400, 'refunding more than was paid');
+      equal((await finance({ action: 'discount', amount: 301, reason: 'Too much' })).status, 400, 'discounting more than the charge');
+      equal((await web('/api/club/finance', webUser, { method: 'POST', body: { logId: 'nope', action: 'collect', amount: 5 } })).status, 404, 'unknown bill');
+      equal((await finance({ action: 'collect', amount: 120 })).status, 200, 'collect');
+      equal((await finance({ action: 'discount', amount: 80, reason: 'Regular customer' })).status, 200, 'discount');
+      equal((await finance({ action: 'refund', amount: 20, reason: 'Game ended early' })).status, 200, 'refund');
+      const books = await web('/api/club/books', webUser);
+      const b = bill(books.json.logs.find((l: any) => l.id === owed.id), books.json.ledger);
+      // Rs 300 billed, Rs 80 off: Rs 220. Paid 100 + 120 - 20 = 200, so Rs 20 is still unpaid.
+      equal([b.sales, b.cash, b.due, b.refunded, b.discount], [220, 200, 20, 20, 80], 'bill after three entries');
+      equal(books.json.ledger.filter((e: any) => e.logId === owed.id).map((e: any) => e.action), ['collect', 'discount', 'refund'], 'ledger');
+      truthy(books.json.ledger.every((e: any) => e.actor?.name), 'every entry names who made it');
+      equal((await finance({ action: 'correct', gamesCount: 2, reason: 'Miscounted games' })).status, 200, 'correct');
+      await pull(webFirstPhone);
+      const onPhone = bill(webFirstPhone.state.logs.find((l: any) => l.id === owed.id), webFirstPhone.state.ledger);
+      equal([onPhone.games, onPhone.sales], [2, 120], 'the phone sees the corrected bill');
+      equal(webFirstPhone.state.ledger.length, 4, 'the phone has the whole ledger');
+      const history = await web('/api/club/data', webUser);
+      equal(history.json.logs.find((l: any) => l.id === owed.id).gamesCount, 2, 'history shows the corrected games');
+    });
+    await check('adjusting a bill is for the owner of a Pro club only', async () => {
+      equal((await fetch(origin + '/api/club/finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(30_000) })).status, 401, 'signed out');
+      const free = await web('/api/club/finance', freeUser, { method: 'POST', body: { logId: 'x', action: 'collect', amount: 5 } });
+      equal([free.status, free.json.code], [403, 'PRO_REQUIRED'], 'Free club');
+      const freeBooks = await web('/api/club/books', freeUser);
+      equal([freeBooks.status, freeBooks.json.mode, freeBooks.json.ledger.length], [200, 'legacy', 0], 'a Free club still gets its own bills, read only');
+      equal((await web('/api/club/finance', rival, { method: 'POST', body: { logId: owed.id, action: 'collect', amount: 5 } })).status, 404, 'another club cannot touch this bill');
+    });
+
+    console.log('\nDevices and support from the website');
+    await check('the owner lists the phones, signs one out, and talks to support with the same sign-in token', async () => {
+      const call = async (path: string, method = 'GET', body?: object) => {
+        const response = await fetch(origin + path, { method, signal: AbortSignal.timeout(60_000), headers: { Authorization: 'Bearer ' + tokenFor(webUser), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+        return { status: response.status, json: await response.json().catch(() => undefined) as any };
+      };
+      const spare = await phoneSignIn(webUser);
+      const listed = await call('/api/pro/devices');
+      equal(listed.status, 200, 'list status');
+      truthy(listed.json.devices.some((d: any) => d.id === spare.deviceId), 'the new phone is listed');
+      equal((await call('/api/pro/devices/' + spare.deviceId, 'PATCH', { name: 'Counter tablet' })).json.device.name, 'Counter tablet', 'rename');
+      equal((await call('/api/pro/devices/' + spare.deviceId, 'DELETE')).status, 200, 'sign out');
+      truthy(!(await call('/api/pro/devices')).json.devices.some((d: any) => d.id === spare.deviceId), 'gone from the list');
+      const opened = await call('/api/owner/support', 'POST', { subject: 'Website check', body: 'Hello from the website' });
+      equal(opened.status, 200, 'open a request: ' + JSON.stringify(opened.json));
+      const tickets = (await call('/api/owner/support')).json.tickets;
+      equal(tickets.map((t: any) => [t.subject, t.messages.length]), [['Website check', 1]], 'the thread');
+      equal((await call('/api/owner/support', 'POST', { ticketId: tickets[0].id, body: 'One more thing' })).status, 200, 'reply');
+      equal((await fetch(origin + '/api/pro/devices', { signal: AbortSignal.timeout(30_000) })).status, 401, 'signed out');
+    });
+
     console.log('\nThe pages and the Pro owner console agree with the same data');
     await check('Dashboard, Log, Reports and Settings pages render the shared club', async () => {
-      for (const path of ['/dashboard', '/log', '/reports', '/settings', '/tables']) {
+      for (const path of ['/dashboard', '/log', '/reports', '/settings', '/tables', '/support', '/devices']) {
         const page = await web(path, webUser);
         equal(page.status, 200, path + ' status');
       }
-      truthy(/Table 1/.test((await web('/log', webUser)).text), 'the Log page lists the bill from the phone');
+      // History, Reports, Help and Devices load their data themselves (checked through the APIs above), so the page is the screen's shell.
       truthy(/Table 2/.test((await web('/settings', webUser)).text), 'Settings lists the shared tables');
     });
     await check('the Pro owner console reports the same bills the website shows', async () => {
@@ -472,7 +563,7 @@ async function main() {
       await prisma.proSubscription.updateMany({ where: { ownerSupabaseId: webUser.id }, data: { status: 'active', currentPeriodEnd: new Date(Date.now() + 30 * DAY) } });
       const live = await web('/api/tables/live', webUser);
       equal(live.status, 200, 'board');
-      equal((await web('/api/club/data', webUser)).json.logs.length, 2, 'history');
+      equal((await web('/api/club/data', webUser)).json.logs.length, 3, 'history');
       equal((await pull(webFirstPhone)).status, 200, 'phone sync');
     });
   } catch (error) {

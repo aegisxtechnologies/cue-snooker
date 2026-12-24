@@ -19,6 +19,7 @@ export async function GET() {
   const sync = await webClub(context).then(web => web.mode, () => 'legacy' as const);
 
   return NextResponse.json({
+    userId: context.userId,
     name: context.userName,
     role: context.userRole,
     clubName: club?.name || 'Snooker Club',

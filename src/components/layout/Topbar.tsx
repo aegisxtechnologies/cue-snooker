@@ -13,15 +13,21 @@ export default function Topbar() {
     if (pathname === '/log') return 'Log history';
     if (pathname === '/reports') return 'Reports';
     if (pathname === '/settings') return 'Settings';
+    if (pathname === '/support') return 'Help and support';
+    if (pathname === '/devices') return 'Devices';
     return '';
   };
 
   const [dateTimeStr, setDateTimeStr] = useState('');
   const [mounted, setMounted] = useState(false);
   const [sync, setSync] = useState<'synced' | 'paused' | 'legacy'>('legacy');
+  const [initials, setInitials] = useState('');
 
   useEffect(() => {
-    fetch('/api/me').then(res => res.json()).then(data => { if (data?.sync) setSync(data.sync); }).catch(() => undefined);
+    fetch('/api/me').then(res => res.json()).then(data => {
+      if (data?.sync) setSync(data.sync);
+      if (typeof data?.name === 'string') setInitials(data.name.split(' ').filter(Boolean).map((part: string) => part[0]).join('').toUpperCase().slice(0, 2));
+    }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -44,7 +50,7 @@ export default function Topbar() {
   }, []);
 
   return (
-    <div className="flex items-center justify-between px-5 py-[13px] bg-primary border-b border-border shrink-0">
+    <div className="hidden md:flex items-center justify-between px-5 py-[13px] bg-primary border-b border-border shrink-0">
       <div className="text-[15px] font-medium">{getTitle()}</div>
       
       <div className="flex items-center gap-3">
@@ -58,7 +64,7 @@ export default function Topbar() {
         </div>
         <IconBell size={18} className="text-textTertiary cursor-pointer hover:text-textPrimary transition-colors" />
         <div className="w-[30px] h-[30px] rounded-full bg-blueLight flex items-center justify-center text-[11px] font-medium text-blue shrink-0 cursor-pointer">
-          AK
+          {initials}
         </div>
       </div>
     </div>

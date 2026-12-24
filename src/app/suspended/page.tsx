@@ -14,7 +14,7 @@ export default function SuspendedPage() {
   };
 
   return (
-    <div className="min-h-screen bg-page flex flex-col justify-center items-center p-6">
+    <div className="cue-theme min-h-screen bg-page flex flex-col justify-center items-center p-6">
       <div className="max-w-md w-full bg-primary border border-border rounded-xl p-8 shadow-sm text-center relative overflow-hidden">
         {/* Decorative Top Accent Bar */}
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-red" />
@@ -60,14 +60,14 @@ export default function SuspendedPage() {
         <div className="space-y-3">
           <a
             href="mailto:support@cuecloud.pk"
-            className="w-full flex items-center justify-center py-2.5 px-4 bg-red text-white hover:bg-redDark rounded-md font-medium transition-colors shadow-sm text-sm"
+            className="w-full flex items-center justify-center py-2.5 px-4 bg-red text-onInk hover:bg-redDark rounded-md font-medium transition-colors shadow-sm text-sm"
           >
             Contact Support
           </a>
           
           <button
             onClick={handleLogout}
-            className="w-full py-2 px-4 border border-border bg-white text-textPrimary hover:bg-secondary rounded-md font-medium transition-colors text-sm"
+            className="w-full py-2 px-4 border border-border bg-primary text-textPrimary hover:bg-secondary rounded-md font-medium transition-colors text-sm"
           >
             Sign Out
           </button>

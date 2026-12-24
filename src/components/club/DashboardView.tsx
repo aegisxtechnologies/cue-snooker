@@ -342,7 +342,7 @@ export default function DashboardClient({ initialTables, initialLogs, onRefresh,
             onClick={() => setTab(t)}
             className={`px-[13px] py-[5px] rounded-md text-[12px] border-0.5 cursor-pointer select-none transition-colors duration-100 capitalize ${
               tab === t
-                ? 'bg-textPrimary text-white border-textPrimary font-medium'
+                ? 'bg-textPrimary text-onInk border-textPrimary font-medium'
                 : 'border-border text-textSecondary bg-primary hover:bg-secondary'
             }`}
           >

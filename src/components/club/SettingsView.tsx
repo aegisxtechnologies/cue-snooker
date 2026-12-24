@@ -200,7 +200,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, dura
       <div className="bg-primary border border-border rounded-lg p-[14px] mb-3 text-textSecondary">
         {staffAccessEnabled?'Staff accounts are managed by an owner. WhatsApp delivery is not implemented. Club details are read-only.':'WhatsApp delivery, staff accounts and authentication require backend integration. Club details are read-only.'}
       </div>
-      <button onClick={handleSave} disabled={saving} className="px-6 py-3 rounded-md bg-textPrimary text-white">{saving ? 'Saving…' : persistent ? 'Save changes' : 'Save demo changes'}</button>
+      <button onClick={handleSave} disabled={saving} className="px-6 py-3 rounded-md bg-textPrimary text-onInk">{saving ? 'Saving…' : persistent ? 'Save changes' : 'Save demo changes'}</button>
 
       <Toast message={toastMsg} show={showToast} />
     </div>

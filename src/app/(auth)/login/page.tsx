@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 
@@ -13,6 +13,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Set after a password reset; read here (not during render) so the server and browser render the same first frame.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('reset') === '1') setNotice('Password updated. Sign in with your new password.');
+  }, []);
 
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -45,6 +51,12 @@ export default function LoginPage() {
         <h1 className="text-[20px] font-medium mb-[3px]">CueCloud</h1>
         <div className="text-[12px] text-textSecondary mb-[22px]">Sign in to your club</div>
         
+        {notice && !error && (
+          <div role="status" className="mb-3 text-[11px] text-greenDark bg-greenLight p-2 rounded-md">
+            {notice}
+          </div>
+        )}
+
         {error && (
           <div role="alert" className="mb-3 text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">
             {error}
@@ -66,7 +78,7 @@ export default function LoginPage() {
           />
         </div>
         
-        <div className="mb-5">
+        <div className="mb-2">
           <label htmlFor="login-password" className="block text-[11px] text-textSecondary mb-[5px]">Password</label>
           <input 
             id="login-password"
@@ -81,10 +93,16 @@ export default function LoginPage() {
           />
         </div>
         
-        <button 
+        <div className="text-right mb-4">
+          <Link href="/forgot-password" className="text-[11.5px] text-textSecondary hover:text-textPrimary hover:underline">
+            Forgot password?
+          </Link>
+        </div>
+
+        <button
           type="submit"
           disabled={loading}
-          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-onInk text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? 'Signing in...' : 'Sign in →'}
         </button>

@@ -36,4 +36,6 @@ export interface BoardLog {
   sessionId: string;
   tableId: string;
   gamesCount: number;
+  /** What the bill came to, in rupees. */
+  cashAmount?: number;
 }

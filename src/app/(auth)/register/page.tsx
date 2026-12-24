@@ -166,7 +166,7 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading || code.length < 6}
-              className="block w-full p-[10px] rounded-md bg-textPrimary text-white text-[13px] font-medium hover:opacity-90 transition-opacity font-sans disabled:opacity-50 disabled:cursor-not-allowed"
+              className="block w-full p-[10px] rounded-md bg-textPrimary text-onInk text-[13px] font-medium hover:opacity-90 transition-opacity font-sans disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? 'Checking…' : 'Confirm and continue →'}
             </button>
@@ -213,7 +213,7 @@ export default function RegisterPage() {
           <button 
             type="submit"
             disabled={loading}
-            className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 transition-opacity font-sans disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+            className="w-full p-[10px] rounded-md border-none bg-textPrimary text-onInk text-[13px] font-medium cursor-pointer hover:opacity-90 transition-opacity font-sans disabled:opacity-50 disabled:cursor-not-allowed mt-2"
           >
             {loading ? 'Sending code...' : 'Sign up →'}
           </button>

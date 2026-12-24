@@ -49,7 +49,7 @@ export default function Sidebar() {
   ];
 
   return (
-    <div className="w-[200px] shrink-0 bg-primary border-r border-border flex flex-col h-screen">
+    <div className="hidden md:flex w-[200px] shrink-0 bg-primary border-r border-border flex-col h-screen">
       <div className="p-4 border-b border-border">
         <div className="text-[16px] font-medium text-textPrimary">CueCloud</div>
         <div className="text-[11px] text-textTertiary mt-[2px]">
@@ -87,7 +87,7 @@ export default function Sidebar() {
         <div className="px-4 py-2 border-t border-border bg-[#FCBEBE]/10">
           <Link 
             href="/admin"
-            className="flex items-center justify-center gap-1.5 w-full py-1.5 bg-red hover:bg-redDark text-white text-[11px] font-bold rounded transition-colors"
+            className="flex items-center justify-center gap-1.5 w-full py-1.5 bg-red hover:bg-redDark text-onInk text-[11px] font-bold rounded transition-colors"
           >
             Admin Console →
           </Link>

@@ -7,6 +7,7 @@ import {
   WebEditError, addTableOperation, durationsOperation, editFailureStatus, removeTableOperation, updateTableOperation,
   webDeviceId, webLogRows, webSessions, webTables, webTodayLogs,
 } from '../core/web-club-view';
+import { financeOperation, type WebBooks } from '../core/web-books';
 
 /** The JSON the website's Live tables, Log, Reports, Dashboard and Settings screens read, served from the synced club. */
 
@@ -63,6 +64,21 @@ export async function syncedClubData(club: SyncedWebClub) {
   return NextResponse.json({ tables: webTables(state), logs: webLogRows(state) });
 }
 
+/** The bills and every payment, refund, discount and correction against them: what the History, Reports and Bill screens run on. */
+export async function syncedBooks(club: SyncedWebClub) {
+  const { state, name } = await readSynced(club);
+  const books: WebBooks = { mode: 'synced', clubName: name, tables: webTables(state).map(t => ({ id: t.id, name: t.name })), logs: state.logs, ledger: state.ledger ?? [] };
+  return NextResponse.json(books);
+}
+
+/** One payment, refund, discount or games correction on a bill, through the same rules a phone's does. */
+export async function syncedFinance(club: SyncedWebClub, body: { logId?: unknown; action?: unknown; amount?: unknown; gamesCount?: unknown; reason?: unknown }) {
+  const entryId = randomUUID();
+  const { state } = await applyWebOperations(club, current => [financeOperation(current, { entryId, ...body })]);
+  const entry = (state.ledger ?? []).find(e => e.id === entryId)!;
+  return NextResponse.json({ success: true, entry });
+}
+
 export async function syncedLogs(club: SyncedWebClub) {
   const { state } = await readSynced(club);
   return NextResponse.json(webLogRows(state).map(row => ({ ...row, loggedAt: row.timestamp, table: { id: row.tableId, name: row.tableName } })));
@@ -84,14 +100,19 @@ export async function syncedStop(club: SyncedWebClub, body: { sessionId?: unknow
   return NextResponse.json({ success: true, session: closed ? { id: closed.id, tableId: closed.tableId, state: 'ended', endedAt: closed.endedAt } : null });
 }
 
-export async function syncedLog(club: SyncedWebClub, body: { sessionId?: unknown; gamesCount?: unknown }) {
+export async function syncedLog(club: SyncedWebClub, body: { sessionId?: unknown; gamesCount?: unknown; paidAmount?: unknown }) {
   if (typeof body.sessionId !== 'string' || !body.sessionId) return NextResponse.json({ error: 'Missing sessionId' }, { status: 400 });
   const gamesCount = body.gamesCount;
   if (typeof gamesCount !== 'number' || !Number.isInteger(gamesCount) || gamesCount < 1 || gamesCount > MAX_GAMES_PER_LOG) {
     return NextResponse.json({ error: `gamesCount must be a whole number between 1 and ${MAX_GAMES_PER_LOG}` }, { status: 400 });
   }
+  // Left out, the bill counts as paid in full (as on the phone). A smaller amount leaves the rest to collect later.
+  const paidAmount = body.paidAmount;
+  if (paidAmount !== undefined && paidAmount !== null && (typeof paidAmount !== 'number' || !Number.isInteger(paidAmount) || paidAmount < 0)) {
+    return NextResponse.json({ error: 'Paid now must be a whole PKR amount' }, { status: 400 });
+  }
   const sessionId = body.sessionId, logId = randomUUID();
-  const { state } = await applyWebOperations(club, () => [{ kind: 'log', sessionId, logId, gamesCount }]);
+  const { state } = await applyWebOperations(club, () => [{ kind: 'log', sessionId, logId, gamesCount, ...(typeof paidAmount === 'number' ? { paidAmount } : {}) }]);
   const log = state.logs.find(l => l.id === logId)!;
   return NextResponse.json({ id: log.id, sessionId: log.sessionId, tableId: log.tableId, tableName: log.tableName, gameType: log.gameType, gamesCount: log.gamesCount, cashAmount: log.cashAmount, loggedAt: log.timestamp });
 }

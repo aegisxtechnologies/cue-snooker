@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
-import { DM_Sans, JetBrains_Mono } from 'next/font/google';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
+import './cue-board.css';
 
-const dmSans = DM_Sans({ 
-  subsets: ['latin'], 
-  variable: '--font-dm-sans',
+// Inter is the phone app's typeface too.
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
   display: 'swap',
 });
 
@@ -30,7 +32,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${dmSans.variable} ${jetBrainsMono.variable} font-sans`}>
+      <body className={`${inter.variable} ${jetBrainsMono.variable} font-sans`}>
         {children}
       </body>
     </html>

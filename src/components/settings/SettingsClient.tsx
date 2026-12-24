@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { GUIDE_REPLAY_EVENT } from '@/core/web-guide';
 import { useTableStore } from '@/stores/useTableStore';
 import { GameType } from '@/lib/constants';
 import Toast from '@/components/Toast';
@@ -15,13 +17,15 @@ interface SettingsClientProps {
   initialTables: DbTable[];
   clubName: string;
   clubCity: string;
-  waNumber: string;
-  ownerName: string;
+  waNumber?: string;
+  ownerName?: string;
+  /** Support, devices and billing belong to the owner's account; a staff login does not get those rows. */
+  isOwner?: boolean;
   /** Set for a Pro owner: the game timer lengths of the club the phones sync with. They win over this browser's saved ones. */
   syncedDurations?: Record<string, number>;
 }
 
-export default function SettingsClient({ initialTables, clubName, clubCity, waNumber, ownerName, syncedDurations }: SettingsClientProps) {
+export default function SettingsClient({ initialTables, clubName, clubCity, isOwner = false, syncedDurations }: SettingsClientProps) {
   const synced = syncedDurations !== undefined;
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -251,11 +255,11 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
         <div className="text-[13px] font-medium mb-3">Club details</div>
         <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
           <div className="text-[13px] text-textPrimary">Club name</div>
-          <input type="text" defaultValue={clubName} className="w-[170px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
+          <input type="text" defaultValue={clubName} readOnly className="w-[170px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
         </div>
         <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
           <div className="text-[13px] text-textPrimary">City</div>
-          <input type="text" defaultValue={clubCity} className="w-[130px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
+          <input type="text" defaultValue={clubCity} readOnly className="w-[130px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
         </div>
         <div className="flex items-center justify-between py-[11px]">
           <div className="text-[13px] text-textPrimary">Number of tables</div>
@@ -354,69 +358,34 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-        <div className="text-[13px] font-medium mb-3">WhatsApp summary</div>
-        <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
-          <div className="text-[13px] text-textPrimary">WhatsApp number</div>
-          <input type="text" defaultValue={waNumber || '+92 300 1234567'} className="w-[160px] font-sans text-[12px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" />
-        </div>
-        <div className="flex items-center justify-between py-[11px]">
-          <div className="text-[13px] text-textPrimary">Send time</div>
-          <div className="flex items-center gap-1 bg-primary border-0.5 border-border rounded-md px-2 py-1 w-[100px] focus-within:border-[#888]">
-            <input type="text" defaultValue="11:00" className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none text-center" />
-            <select defaultValue="PM" className="text-textTertiary text-[11px] bg-transparent outline-none border-none font-sans cursor-pointer">
-              <option>AM</option>
-              <option>PM</option>
-            </select>
-          </div>
-        </div>
-        <div className="mt-3">
-          <div className="text-[11px] font-medium text-textSecondary mb-2">Preview message</div>
-          <div className="bg-greenLight rounded-md p-3 text-[11px] text-greenDark leading-[1.9] font-mono">
-            CueCloud · Star Snooker Club · 22 May<br/><br/>
-            Total: PKR 18,200 · 96 games<br/><br/>
-            VIP Table — 31 games — PKR 5,580<br/>
-            Table A &nbsp;&nbsp;— 24 games — PKR 3,840<br/>
-            Table B &nbsp;&nbsp;— 20 games — PKR 3,200<br/>
-            Back Room — 21 games — PKR 3,360<br/><br/>
-            6Ball PKR 4,200 · 10Ball PKR 3,840<br/>
-            Full Frame PKR 6,600 · Century PKR 3,560<br/><br/>
-            Peak: 8–9 PM · vs yesterday +PKR 2,400
-          </div>
-        </div>
+        <div className="text-[13px] font-medium mb-1">Help</div>
+        <button onClick={() => window.dispatchEvent(new Event(GUIDE_REPLAY_EVENT))} className="flex w-full items-center justify-between py-[11px] border-b-0.5 border-border text-left bg-transparent cursor-pointer">
+          <span><span className="block text-[13px] text-textPrimary">App guide</span><span className="block text-[11px] text-textTertiary">A short tour of the tables, bills and reports</span></span>
+          <span className="text-textTertiary" aria-hidden>›</span>
+        </button>
+        {isOwner && (
+          <Link href="/support" className="flex w-full items-center justify-between py-[11px] text-left">
+            <span><span className="block text-[13px] text-textPrimary">Help and support</span><span className="block text-[11px] text-textTertiary">Message CueCloud and read replies</span></span>
+            <span className="text-textTertiary" aria-hidden>›</span>
+          </Link>
+        )}
       </div>
 
-      <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-[13px] font-medium">Staff accounts</span>
-          <button className="text-[11px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-transparent text-textSecondary cursor-pointer font-sans hover:bg-secondary">
-            + Add staff
-          </button>
+      {isOwner && synced && (
+        <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
+          <div className="text-[13px] font-medium mb-1">Your club with CueCloud Pro</div>
+          {[
+            { href: '/devices', title: 'Devices', note: 'Phones signed in to this club. Rename or sign one out' },
+            { href: '/overview/staff', title: 'Staff', note: 'Who can sign in to the club on the phones' },
+            { href: '/overview/billing', title: 'Billing', note: 'Your plan and payment history' },
+          ].map((row, index, all) => (
+            <Link key={row.href} href={row.href} className={`flex w-full items-center justify-between py-[11px] text-left ${index !== all.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
+              <span><span className="block text-[13px] text-textPrimary">{row.title}</span><span className="block text-[11px] text-textTertiary">{row.note}</span></span>
+              <span className="text-textTertiary" aria-hidden>›</span>
+            </Link>
+          ))}
         </div>
-        <table className="w-full border-collapse text-[12px]">
-          <thead>
-            <tr>
-              <th className="text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Name</th>
-              <th className="text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Role</th>
-              <th className="text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border">Phone</th>
-              <th className="text-left py-[7px] px-[10px] text-[11px] font-medium text-textTertiary border-b-0.5 border-border"></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="py-[8px] px-[10px] text-textPrimary font-medium border-b-0.5 border-border">{ownerName}</td>
-              <td className="py-[8px] px-[10px] text-textTertiary border-b-0.5 border-border">Owner</td>
-              <td className="py-[8px] px-[10px] text-textTertiary border-b-0.5 border-border">{waNumber || '+92 300 xxx'}</td>
-              <td className="py-[8px] px-[10px] text-textPrimary border-b-0.5 border-border">—</td>
-            </tr>
-            <tr>
-              <td className="py-[8px] px-[10px] text-textPrimary font-medium">Bilal Raza</td>
-              <td className="py-[8px] px-[10px] text-textTertiary">Employee</td>
-              <td className="py-[8px] px-[10px] text-textTertiary">+92 312 xxx</td>
-              <td className="py-[8px] px-[10px] text-right text-[11px] text-red cursor-pointer">Remove</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      )}
 
       {/* Danger Zone */}
       <div className="bg-primary border-0.5 border-red/30 rounded-lg p-[14px] mb-[10px]">
@@ -433,7 +402,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
         <div className="flex gap-[8px]">
           <button 
             onClick={() => setShowDeleteModal(true)}
-            className="px-[13px] py-[6px] rounded-md text-[11px] font-medium border border-red bg-redLight text-redDark hover:bg-[#F7C1C1] cursor-pointer transition-colors"
+            className="px-[13px] py-[6px] rounded-md text-[11px] font-medium border border-red bg-redLight text-redDark hover:brightness-125 cursor-pointer transition-colors"
           >
             Erase all data
           </button>
@@ -445,7 +414,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
         <button 
           onClick={handleSave}
           disabled={saving}
-          className="px-6 py-[9px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer font-sans hover:opacity-90 disabled:opacity-50"
+          className="px-6 py-[9px] rounded-md border-none bg-textPrimary text-onInk text-[13px] font-medium cursor-pointer font-sans hover:opacity-90 disabled:opacity-50"
         >
           {saving ? 'Saving...' : 'Save changes'}
         </button>
@@ -479,7 +448,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, waNu
             
             <button 
               onClick={handleEraseConfirm}
-              className="w-full p-[9px] rounded-md border-none bg-red text-white text-[12px] font-medium cursor-pointer hover:opacity-90 font-sans"
+              className="w-full p-[9px] rounded-md border-none bg-red text-onInk text-[12px] font-medium cursor-pointer hover:opacity-90 font-sans"
             >
               Delete everything
             </button>

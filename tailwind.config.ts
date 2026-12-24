@@ -1,5 +1,9 @@
 import { Config } from 'tailwindcss';
 
+// The website wears the phone app's look (apps/mobile/src/style.css): near-black surfaces, white text, one green accent.
+// The values live in globals.css as RGB channels so Tailwind's opacity shorthand (bg-red/10) keeps working.
+const channel = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
 const config: Config = {
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
@@ -9,35 +13,38 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        page: '#F7F6F2',
-        primary: '#FFFFFF',
-        secondary: '#F1EFE8',
-        textPrimary: '#1A1A1A',
-        textSecondary: '#6B6A64',
-        textTertiary: '#9C9A92',
-        border: '#E0DED8',
-        green: '#1D9E75',
-        greenLight: '#E1F5EE',
-        greenDark: '#085041',
-        red: '#E24B4A',
-        redLight: '#FCEBEB',
-        redDark: '#A32D2D',
-        blueLight: '#E6F1FB',
-        blue: '#185FA5',
-        amberLight: '#FAEEDA',
-        amber: '#633806',
-        purpleLight: '#EEEDFE',
-        purple: '#3C3489',
+        page: channel('page'),
+        primary: channel('primary'),
+        secondary: channel('secondary'),
+        textPrimary: channel('text-primary'),
+        textSecondary: channel('text-secondary'),
+        textTertiary: channel('text-tertiary'),
+        border: channel('border'),
+        green: channel('green'),
+        greenLight: channel('green-light'),
+        greenDark: channel('green-dark'),
+        red: channel('red'),
+        redLight: channel('red-light'),
+        redDark: channel('red-dark'),
+        blueLight: channel('blue-light'),
+        blue: channel('blue'),
+        amberLight: channel('amber-light'),
+        amber: channel('amber'),
+        purpleLight: channel('purple-light'),
+        purple: channel('purple'),
+        // Text on a white (primary) button and on a coloured button.
+        onInk: channel('on-ink'),
+        onAccent: channel('on-accent'),
       },
       fontFamily: {
-        sans: ['var(--font-dm-sans)'],
+        sans: ['var(--font-inter)', 'Roboto', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
         mono: ['var(--font-jetbrains-mono)'],
       },
       borderRadius: {
-        sm: '6px',
-        md: '8px',
-        lg: '12px',
-        xl: '16px',
+        sm: '8px',
+        md: '12px',
+        lg: '16px',
+        xl: '24px',
       },
       borderWidth: {
         '0.5': '1px',

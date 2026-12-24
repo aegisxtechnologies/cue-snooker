@@ -63,7 +63,7 @@ export default function StartModal({ table, onClose, start }: StartModalProps) {
         <button
           onClick={handleStart}
           disabled={loading}
-          className="dlg-primary w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
+          className="dlg-primary w-full p-[10px] rounded-md border-none bg-textPrimary text-onInk text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
         >
           {loading ? 'Starting timer...' : 'Start timer'}
         </button>

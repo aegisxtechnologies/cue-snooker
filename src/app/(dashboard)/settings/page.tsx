@@ -28,8 +28,7 @@ export default async function SettingsPage() {
       initialTables={data.tables}
       clubName={club?.name || 'My Snooker Club'} 
       clubCity={club?.city || 'Rawalpindi'}
-      waNumber={club?.waNumber || ''}
-      ownerName={context.userName}
+      isOwner={context.userRole === 'owner'}
       syncedDurations={data.mode === 'synced' ? data.durations : undefined}
     />
   );

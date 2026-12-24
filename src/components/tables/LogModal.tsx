@@ -2,17 +2,22 @@
 
 import { useState } from 'react';
 import type { BoardLog, BoardTable } from '@/components/club/board-types';
+import { paidNowFrom } from '@/core/web-books';
 
 interface LogModalProps {
   table: BoardTable;
+  /** A synced club keeps part payments, so the bill can be saved with only some of it paid now. */
+  partPay?: boolean;
   onClose: () => void;
   onLogged: (msg: string, logData?: BoardLog) => void;
 }
 
-export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
+export default function LogModal({ table, partPay = false, onClose, onLogged }: LogModalProps) {
   const [logCount, setLogCount] = useState(1);
   const [loading, setLoading] = useState(false);
-  
+  const [paidText, setPaidText] = useState('');
+  const [error, setError] = useState('');
+
   const rates = (table.rates || {}) as Record<string, number>;
   const gameType = table.type || '6 Ball';
   // A running game keeps the price it started at, even if the table's rate was edited since.
@@ -23,6 +28,9 @@ export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
   };
 
   const handleSave = async () => {
+    const paid = partPay ? paidNowFrom(paidText, Math.round(rate * logCount)) : { ok: true as const, paid: undefined };
+    if (!paid.ok) { setError(paid.message); return; }
+    setError('');
     setLoading(true);
     try {
       const res = await fetch('/api/game-logs', {
@@ -30,7 +38,8 @@ export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId: table.sessionId,
-          gamesCount: logCount
+          gamesCount: logCount,
+          ...(paid.paid === undefined ? {} : { paidAmount: paid.paid })
         })
       });
 
@@ -81,10 +90,26 @@ export default function LogModal({ table, onClose, onLogged }: LogModalProps) {
           PKR {rate} × {logCount} = PKR {Math.round(rate * logCount).toLocaleString()}
         </div>
         
-        <button 
+        {partPay && (
+          <div className="mb-[12px]">
+            <label className="block text-[12px] text-textSecondary mb-1" htmlFor="paid-now">Paid now</label>
+            <div className="flex gap-2">
+              <input
+                id="paid-now" inputMode="numeric" autoComplete="off" placeholder="Full amount" value={paidText} disabled={loading}
+                onChange={event => { setPaidText(event.target.value.replace(/\D/g, '').slice(0, 9)); setError(''); }}
+                className="flex-1 min-w-0 h-10 px-3 rounded-md border-0.5 border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green"
+              />
+              <button type="button" disabled={loading} onClick={() => { setPaidText(''); setError(''); }} className="h-10 px-3 rounded-md border-0.5 border-border text-[12px] text-textSecondary hover:bg-secondary">In full</button>
+              <button type="button" disabled={loading} onClick={() => { setPaidText('0'); setError(''); }} className="h-10 px-3 rounded-md border-0.5 border-border text-[12px] text-textSecondary hover:bg-secondary">Later</button>
+            </div>
+            <div className="text-[11px] text-textTertiary mt-1">Leave blank if paid in full. Anything unpaid can be collected later from History.</div>
+          </div>
+        )}
+        {error && <p role="alert" className="mb-[10px] rounded-md bg-red/10 text-red text-[12px] px-3 py-2">{error}</p>}
+        <button
           onClick={handleSave}
           disabled={loading}
-          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
+          className="w-full p-[10px] rounded-md border-none bg-textPrimary text-onInk text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
         >
           {loading ? 'Logging games...' : 'Save to log'}
         </button>

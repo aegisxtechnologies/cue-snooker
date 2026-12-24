@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import TableCard from '@/components/tables/TableCard';
+import CueBoard from '@/components/club/CueBoard';
 import StartModal from '@/components/tables/StartModal';
 import LogModal from '@/components/tables/LogModal';
+import RunningDialog from '@/components/tables/RunningDialog';
 import Toast from '@/components/Toast';
 import TablesSkeleton from '@/components/skeletons/TablesSkeleton';
 import ProPausedNotice from '@/components/club/ProPausedNotice';
@@ -17,10 +18,14 @@ export default function TablesPage() {
   const [gameLogs, setGameLogs] = useState<BoardLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [paused, setPaused] = useState(false);
+  const durations = useTableStore(s => s.durations);
 
   const [startModalId, setStartModalId] = useState<string | null>(null);
   const [logModalId, setLogModalId] = useState<string | null>(null);
-  
+  const [runningId, setRunningId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [club, setClub] = useState<{ name: string; sync: 'synced' | 'paused' | 'legacy' }>({ name: '', sync: 'legacy' });
+
   const [toastMsg, setToastMsg] = useState('');
   const [showToast, setShowToast] = useState(false);
 
@@ -49,6 +54,16 @@ export default function TablesPage() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // The timers on the board count down every second.
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/me').then(res => res.json()).then(data => { if (data && !data.error) setClub({ name: data.clubName ?? '', sync: data.sync ?? 'legacy' }); }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -144,29 +159,38 @@ export default function TablesPage() {
 
   const startTable = startModalId ? enrichedTables.find(t => t.id === startModalId) : null;
   const logTable = logModalId ? enrichedTables.find(t => t.id === logModalId) : null;
+  const runningTable = runningId ? enrichedTables.find(t => t.id === runningId && t.state === 'running') : null;
+
+  const gamesToday = gameLogs.reduce((total, log) => total + log.gamesCount, 0);
+  const salesToday = gameLogs.reduce((total, log) => total + (log.cashAmount ?? 0), 0);
+  const dateLabel = new Date(now).toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' });
+  const chip = club.sync === 'synced' ? { text: 'Synced', ok: true } : club.sync === 'paused' ? { text: 'Pro paused', ok: false } : undefined;
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-[14px]">
-        <div className="text-[15px] font-medium">Live tables</div>
-      </div>
+      <CueBoard
+        tables={enrichedTables}
+        durations={durations}
+        now={now}
+        dateLabel={dateLabel}
+        clubLabel={club.name}
+        chip={chip}
+        gamesToday={gamesToday}
+        salesToday={salesToday}
+        onStart={setStartModalId}
+        onOpenRunning={setRunningId}
+        onLog={setLogModalId}
+      />
 
-      {enrichedTables.length === 0 ? (
-        <div className="bg-primary rounded-lg border border-border p-12 text-center text-textTertiary text-[13px]">
-          No tables configured yet in settings.
-        </div>
-      ) : (
-        <div className="grid grid-cols-3 gap-2">
-          {enrichedTables.map(table => (
-            <TableCard 
-              key={table.id} 
-              table={table} 
-              onStartClick={setStartModalId}
-              onLogClick={setLogModalId}
-              onStopClick={handleStopClick}
-            />
-          ))}
-        </div>
+      {runningTable && (
+        <RunningDialog
+          table={runningTable}
+          durations={durations}
+          now={now}
+          onClose={() => setRunningId(null)}
+          onLog={() => { setRunningId(null); setLogModalId(runningTable.id); }}
+          onStop={() => { setRunningId(null); if (runningTable.sessionId) void handleStopClick(runningTable.sessionId); }}
+        />
       )}
 
       {startTable && (
@@ -179,6 +203,7 @@ export default function TablesPage() {
       {logTable && (
         <LogModal 
           table={logTable} 
+          partPay={club.sync === 'synced'}
           onClose={() => setLogModalId(null)}
           onLogged={handleLogged}
         />

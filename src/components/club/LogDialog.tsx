@@ -75,7 +75,7 @@ export default function LogModal({ table, onClose, onLogged, log,paymentAware=fa
         <button
           onClick={handleSave}
           disabled={loading}
-          className="dlg-primary w-full p-[10px] rounded-md border-none bg-textPrimary text-white text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
+          className="dlg-primary w-full p-[10px] rounded-md border-none bg-textPrimary text-onInk text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
         >
           {loading ? 'Logging games...' : 'Save to log'}
         </button>
