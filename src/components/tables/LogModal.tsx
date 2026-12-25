@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { BoardLog, BoardTable } from '@/components/club/board-types';
 import { paidNowFrom } from '@/core/web-books';
+import { cleanCustomer, type Customer } from '@/core/customer';
 import { useDialog } from '@/lib/useDialog';
 
 interface LogModalProps {
@@ -17,6 +18,8 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
   const [logCount, setLogCount] = useState(1);
   const [loading, setLoading] = useState(false);
   const [paidText, setPaidText] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [error, setError] = useState('');
   const box = useDialog(() => { if (!loading) onClose(); });
 
@@ -29,9 +32,18 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
     setLogCount(prev => Math.max(1, prev + d));
   };
 
+  const total = Math.round(rate * logCount);
+  // Anything left unpaid goes on the Dues list under the customer's name, so the name is needed then (the phone asks the same).
+  const owes = partPay && paidText !== '' && Number(paidText) < total && total > 0;
+
   const handleSave = async () => {
-    const paid = partPay ? paidNowFrom(paidText, Math.round(rate * logCount)) : { ok: true as const, paid: undefined };
+    const paid = partPay ? paidNowFrom(paidText, total) : { ok: true as const, paid: undefined };
     if (!paid.ok) { setError(paid.message); return; }
+    let customer: Customer | undefined;
+    if (owes) {
+      try { customer = cleanCustomer({ name: customerName, phone: customerPhone }); }
+      catch (cause) { setError(cause instanceof Error ? cause.message : 'Enter the customer’s name.'); return; }
+    }
     setError('');
     setLoading(true);
     try {
@@ -41,7 +53,8 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
         body: JSON.stringify({
           sessionId: table.sessionId,
           gamesCount: logCount,
-          ...(paid.paid === undefined ? {} : { paidAmount: paid.paid })
+          ...(paid.paid === undefined ? {} : { paidAmount: paid.paid }),
+          ...(customer ? { customer } : {})
         })
       });
 
@@ -66,7 +79,7 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
 
   return (
     <div className="fixed inset-0 bg-black/45 flex items-center justify-center z-[100]" onClick={() => { if (!loading) onClose(); }}>
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="log-title" tabIndex={-1} className="bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border outline-none" onClick={event => event.stopPropagation()}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="log-title" tabIndex={-1} className="bg-primary rounded-xl p-5 w-[300px] max-h-[92vh] overflow-y-auto border-0.5 border-border outline-none" onClick={event => event.stopPropagation()}>
         <div id="log-title" className="text-[14px] font-medium mb-[3px]">Log game — {table.name}</div>
         <div className="text-[12px] text-textTertiary mb-[14px]">
           {gameType} · Rs {rate}/game
@@ -104,7 +117,17 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
               <button type="button" disabled={loading} onClick={() => { setPaidText(''); setError(''); }} className="h-10 px-3 rounded-md border-0.5 border-border text-[12px] text-textSecondary hover:bg-secondary">In full</button>
               <button type="button" disabled={loading} onClick={() => { setPaidText('0'); setError(''); }} className="h-10 px-3 rounded-md border-0.5 border-border text-[12px] text-textSecondary hover:bg-secondary">Later</button>
             </div>
-            <div className="text-[11px] text-textTertiary mt-1">Leave blank if paid in full. Anything unpaid can be collected later from History.</div>
+            <div className="text-[11px] text-textTertiary mt-1">{owes ? `Rs ${(total - Number(paidText)).toLocaleString()} goes on the Dues list under this name.` : 'Leave blank if paid in full. Anything unpaid goes on the Dues list.'}</div>
+          </div>
+        )}
+        {owes && (
+          <div className="mb-[12px] flex flex-col gap-2">
+            <label className="block"><span className="block text-[12px] text-textSecondary mb-1">Customer name (needed)</span>
+              <input aria-label="Customer name" autoComplete="off" maxLength={60} value={customerName} disabled={loading} onChange={event => { setCustomerName(event.target.value); setError(''); }}
+                className="w-full h-10 px-3 rounded-md border-0.5 border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green" /></label>
+            <label className="block"><span className="block text-[12px] text-textSecondary mb-1">Phone number (optional)</span>
+              <input aria-label="Customer phone number" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="03XX XXXXXXX" value={customerPhone} disabled={loading} onChange={event => { setCustomerPhone(event.target.value); setError(''); }}
+                className="w-full h-10 px-3 rounded-md border-0.5 border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green" /></label>
           </div>
         )}
         {error && <p role="alert" className="mb-[10px] rounded-md bg-red/10 text-red text-[12px] px-3 py-2">{error}</p>}

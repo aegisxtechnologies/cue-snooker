@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { accountingReport, bill, clubDay, clubTimeZone, dayStart } from '@/core/accounting';
 import { dayLabel, rupees } from '@/core/web-books';
+import { duesList } from '@/core/dues';
 import ProPausedNotice from '@/components/club/ProPausedNotice';
 import BillDialog, { billStatus, TONE } from './BillDialog';
 import { useBooks } from './useBooks';
@@ -32,6 +33,7 @@ export default function HistoryScreen() {
 
   const bills = useMemo(() => books ? books.logs.filter(log => clubDay(log.timestamp) === day).map(log => ({ log, b: bill(log, books.ledger) })) : [], [books, day]);
   const report = useMemo(() => books ? accountingReport(books, dayStart(day), dayStart(day) + 86400000, now) : null, [books, day, now]);
+  const dues = useMemo(() => books ? duesList(books) : null, [books]);
 
   if (state === 'paused') return <ProPausedNotice />;
   if (state === 'error') return <div className="bg-primary rounded-lg border border-border p-8 text-center text-[13px] text-textSecondary" role="alert">Could not load your bills. <button className="underline" onClick={() => void reload()}>Try again</button></div>;
@@ -49,6 +51,17 @@ export default function HistoryScreen() {
           <button onClick={() => void refresh()} disabled={refreshing} className="text-[12px] px-3 py-1.5 rounded-md border border-border text-textSecondary hover:bg-secondary disabled:opacity-50">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
         </div>
       </div>
+
+      {books.mode === 'synced' && dues && (
+        <Link href="/dues" className="flex items-center gap-3 p-3.5 bg-primary border border-border rounded-2xl hover:bg-secondary">
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold text-[16px]">Dues</span>
+            <span className="block text-[12px] text-textSecondary">{dues.total ? [dues.people.length ? (dues.people.length === 1 ? '1 person' : `${dues.people.length} people`) : '', dues.unnamed.bills.length ? `${plural(dues.unnamed.bills.length, 'bill')} with no name` : ''].filter(Boolean).join(' · ') : 'Nobody owes anything'}</span>
+          </span>
+          {dues.total > 0 && <span className="text-[18px] font-bold tabular-nums text-amber">{rupees(dues.total)}</span>}
+          <span aria-hidden className="text-textSecondary">›</span>
+        </Link>
+      )}
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Day">
         <button className={chip(pick === 'today')} aria-pressed={pick === 'today'} onClick={() => setPick('today')}>Today</button>
@@ -79,7 +92,7 @@ export default function HistoryScreen() {
           <button key={log.id} onClick={() => setOpenId(log.id)} className="flex items-center gap-3 w-full text-left p-3.5 bg-primary border border-border rounded-2xl cursor-pointer hover:bg-secondary">
             <span className="flex-1 min-w-0">
               <span className="block font-semibold text-[16px]">{log.tableName} · {log.gameType}</span>
-              <span className="block text-[12px] text-textSecondary mt-0.5 mb-1.5">{plural(b.games, 'game')} · {clock(log.timestamp)}{log.loggedBy ? ` · ${log.loggedBy.name}` : ''}</span>
+              <span className="block text-[12px] text-textSecondary mt-0.5 mb-1.5">{plural(b.games, 'game')} · {clock(log.timestamp)}{log.loggedBy ? ` · ${log.loggedBy.name}` : ''}{log.customer ? ` · for ${log.customer.name}` : ''}</span>
               <span className={`text-[12px] font-semibold ${TONE[s.tone]}`}>● {s.text}</span>
             </span>
             <span className="text-[18px] font-bold tabular-nums">{rupees(b.sales)}</span>

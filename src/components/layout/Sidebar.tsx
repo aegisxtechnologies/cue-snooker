@@ -8,6 +8,7 @@ import { Brand } from '@/components/BrandMark';
 import {
   IconBrandWhatsapp,
   IconBuildingStore,
+  IconCash,
   IconCloudUpload,
   IconCreditCard,
   IconDeviceMobile,
@@ -58,6 +59,8 @@ export default function Sidebar() {
     { name: 'Tables', path: '/tables', icon: IconLayoutGrid },
     { name: 'History', path: '/log', icon: IconList, section: 'Records' },
     { name: 'Reports', path: '/reports', icon: IconChartBar },
+    // Unpaid bills by customer. Kept with History for everyone, though only a club on Pro has unpaid bills.
+    ...(profile?.sync === 'synced' ? [{ name: 'Dues', path: '/dues', icon: IconCash }] : []),
     { name: 'Settings', path: '/settings', icon: IconSettings, section: 'Club' },
     ...(owner ? [{ name: 'Help and support', path: '/support', icon: IconHeadset }] : []),
     ...(connected ? [

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import {
-  IconBrandWhatsapp, IconBuildingStore, IconCloudUpload, IconCreditCard, IconDeviceMobile, IconHeadset, IconHistory, IconMenu2, IconReceipt2, IconRefreshAlert,
+  IconBrandWhatsapp, IconBuildingStore, IconCash, IconCloudUpload, IconCreditCard, IconDeviceMobile, IconHeadset, IconHistory, IconMenu2, IconReceipt2, IconRefreshAlert,
   IconSparkles, IconUsers,
 } from '@tabler/icons-react';
 import Sheet from '@/components/books/Sheet';
@@ -18,6 +18,7 @@ export default function MoreMenu({ connected }: { connected: boolean }) {
   const pathname = usePathname();
   const links = [
     ...(connected ? [
+      { href: '/dues', label: 'Dues', note: 'Who still owes money', icon: IconCash },
       { href: '/clubs', label: 'Clubs', note: 'Add a club or switch to another', icon: IconBuildingStore },
       { href: '/staff', label: 'Staff', note: 'Who can sign in on the phones', icon: IconUsers },
       { href: '/shifts', label: 'Shift report', note: 'Cash and sales by person', icon: IconReceipt2 },

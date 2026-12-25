@@ -9,7 +9,7 @@ function ChangeContext({event,review}:{event:PendingChange;review:Review}){
  const op=event.operation,local=review.local,server=review.state;
  const sessionId='sessionId' in op?op.sessionId:undefined;
  const session=[...local.sessions,...(local.sessionHistory??[]),...server.sessions,...(server.sessionHistory??[])].find(s=>s.id===sessionId);
- const log=op.kind==='finance'?[...local.logs,...server.logs].find(l=>l.id===op.logId):undefined;
+ const log=op.kind==='finance'||op.kind==='customer'?[...local.logs,...server.logs].find(l=>l.id===op.logId):undefined;
  const tableId='tableId' in op?op.tableId:session?.tableId??log?.tableId;
  const table=[...local.tables,...server.tables].find(t=>t.id===tableId);
  const live=server.sessions.find(s=>s.tableId===tableId),closed=server.sessionHistory?.find(s=>s.id===sessionId);
@@ -29,6 +29,10 @@ function ChangeContext({event,review}:{event:PendingChange;review:Review}){
   const saved=server.logs.find(l=>l.id===op.logId);
   if(saved){const b=bill(saved,server.ledger);current='Server bill: '+b.games+' games · sales '+cash(b.sales)+' · net cash '+cash(b.cash)+' · unpaid '+cash(b.due)+' · refund credit '+cash(b.credit)+'.';}
   else current='Server: this bill does not exist yet. Review its earlier log before retrying this adjustment.';
+ }else if(op.kind==='customer'){
+  details=['Bill '+op.logId,op.customer?'Customer: '+op.customer.name+(op.customer.phone?' · '+op.customer.phone:''):'Take the customer name off this bill.'];
+  const saved=server.logs.find(l=>l.id===op.logId);
+  current=saved?'Server bill customer: '+(saved.customer?saved.customer.name:'none')+'.':'Server: this bill does not exist yet.';
  }else if(op.kind==='handover'){
   details=['Transfer designated offline control to device '+op.nextDeviceId+'.'];
   current=currentTable?'Server: designated device '+currentTable.ownerDeviceId+(live?'; table is running.':'; table is idle.'):'Server: table no longer exists.';

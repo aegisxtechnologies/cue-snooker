@@ -39,6 +39,7 @@ export function describeChange(event: Event, state: State): string {
       if (op.action === 'refund') return `Refund, ${rs(op.amount ?? 0)}`;
       if (op.action === 'discount') return `Discount, ${rs(op.amount ?? 0)}`;
       return `Bill corrected to ${op.gamesCount ?? 0} ${op.gamesCount === 1 ? 'game' : 'games'}`;
+    case 'customer': return op.customer ? `${op.customer.name} named on a bill` : 'Name taken off a bill';
     case 'settings': return 'Club settings changed';
     case 'handover': return `${nameOf(state, op.tableId)} handed over`;
   }
@@ -89,7 +90,7 @@ function serverNote(event: Event, server: State): string {
     if (closed) return closed.outcome === 'stop' ? 'Already stopped' : 'Already logged';
     return server.sessions.some(s => s.id === op.sessionId) ? 'Still running' : 'Not running';
   }
-  if (op.kind === 'finance') return server.logs.some(l => l.id === op.logId) ? 'The bill is there' : 'The bill is not there yet';
+  if (op.kind === 'finance' || op.kind === 'customer') return server.logs.some(l => l.id === op.logId) ? 'The bill is there' : 'The bill is not there yet';
   if (op.kind === 'handover') return 'Another phone looks after this table';
   return 'The club settings';
 }

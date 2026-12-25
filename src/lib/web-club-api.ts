@@ -8,6 +8,14 @@ import {
   webDeviceId, webLogRows, webSessions, webTables, webTodayLogs,
 } from '../core/web-club-view';
 import { financeOperation, type WebBooks } from '../core/web-books';
+import { cleanCustomer, type Customer } from '../core/customer';
+
+/** A customer from a request: undefined when none was sent, or a 400 answer the screen can show. */
+function customerFrom(value: unknown): { customer?: Customer; error?: Response } {
+  if (value === undefined || value === null) return {};
+  try { return { customer: cleanCustomer(value) }; }
+  catch (cause) { return { error: NextResponse.json({ error: cause instanceof Error ? cause.message : 'Check the customer’s name and phone' }, { status: 400 }) }; }
+}
 
 /** The JSON the website's Live tables, Log, Reports, Dashboard and Settings screens read, served from the synced club. */
 
@@ -79,6 +87,20 @@ export async function syncedFinance(club: SyncedWebClub, body: { logId?: unknown
   return NextResponse.json({ success: true, entry });
 }
 
+/** Puts a customer's name (and phone) on a bill, changes it, or takes it off (`customer: null`), through the same rules a phone uses. */
+export async function syncedCustomer(club: SyncedWebClub, body: { logId?: unknown; customer?: unknown }) {
+  if (typeof body.logId !== 'string' || !body.logId) return NextResponse.json({ error: 'Missing bill' }, { status: 400 });
+  if (body.customer === undefined) return NextResponse.json({ error: 'Send the customer, or null to take the name off' }, { status: 400 });
+  const { customer, error } = customerFrom(body.customer);
+  if (error) return error;
+  const logId = body.logId;
+  const { state } = await applyWebOperations(club, current => {
+    if (!current.logs.some(l => l.id === logId)) throw new WebEditError('That bill no longer exists', 404);
+    return [{ kind: 'customer', logId, customer: customer ?? null }];
+  });
+  return NextResponse.json({ success: true, customer: state.logs.find(l => l.id === logId)?.customer ?? null });
+}
+
 export async function syncedLogs(club: SyncedWebClub) {
   const { state } = await readSynced(club);
   return NextResponse.json(webLogRows(state).map(row => ({ ...row, loggedAt: row.timestamp, table: { id: row.tableId, name: row.tableName } })));
@@ -100,7 +122,7 @@ export async function syncedStop(club: SyncedWebClub, body: { sessionId?: unknow
   return NextResponse.json({ success: true, session: closed ? { id: closed.id, tableId: closed.tableId, state: 'ended', endedAt: closed.endedAt } : null });
 }
 
-export async function syncedLog(club: SyncedWebClub, body: { sessionId?: unknown; gamesCount?: unknown; paidAmount?: unknown }) {
+export async function syncedLog(club: SyncedWebClub, body: { sessionId?: unknown; gamesCount?: unknown; paidAmount?: unknown; customer?: unknown }) {
   if (typeof body.sessionId !== 'string' || !body.sessionId) return NextResponse.json({ error: 'Missing sessionId' }, { status: 400 });
   const gamesCount = body.gamesCount;
   if (typeof gamesCount !== 'number' || !Number.isInteger(gamesCount) || gamesCount < 1 || gamesCount > MAX_GAMES_PER_LOG) {
@@ -111,8 +133,11 @@ export async function syncedLog(club: SyncedWebClub, body: { sessionId?: unknown
   if (paidAmount !== undefined && paidAmount !== null && (typeof paidAmount !== 'number' || !Number.isInteger(paidAmount) || paidAmount < 0)) {
     return NextResponse.json({ error: 'Paid now must be a whole PKR amount' }, { status: 400 });
   }
+  // Who owes what is left unpaid (the Dues list). Optional here, as on an older phone; the screens ask for it.
+  const { customer, error } = customerFrom(body.customer);
+  if (error) return error;
   const sessionId = body.sessionId, logId = randomUUID();
-  const { state } = await applyWebOperations(club, () => [{ kind: 'log', sessionId, logId, gamesCount, ...(typeof paidAmount === 'number' ? { paidAmount } : {}) }]);
+  const { state } = await applyWebOperations(club, () => [{ kind: 'log', sessionId, logId, gamesCount, ...(typeof paidAmount === 'number' ? { paidAmount } : {}), ...(customer ? { customer } : {}) }]);
   const log = state.logs.find(l => l.id === logId)!;
   return NextResponse.json({ id: log.id, sessionId: log.sessionId, tableId: log.tableId, tableName: log.tableName, gameType: log.gameType, gamesCount: log.gamesCount, cashAmount: log.cashAmount, loggedAt: log.timestamp });
 }

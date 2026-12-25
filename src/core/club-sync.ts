@@ -1,17 +1,21 @@
 import { bill,accountingReport, type LedgerEntry, type FinanceAction } from './accounting';
+import { cleanCustomer, type Customer } from './customer';
 export type GameType = '6 Ball' | '10 Ball' | 'Full Frame' | 'Century';
 export const gameTypes: GameType[] = ['6 Ball', '10 Ball', 'Full Frame', 'Century'];
 export interface Table { id: string; name: string; rates: Record<string, number>; ownerDeviceId: string }
 export interface StaffAttribution {id:string;name:string}
 export interface Session { startedBy?:StaffAttribution; id: string; tableId: string; gameType: GameType; startedAt: string; rate: number; duration: number }
-export interface Log { rate?:number; initialPaid?:number; loggedBy?:StaffAttribution; id: string; sessionId: string; tableId: string; tableName: string; gameType: GameType; gamesCount: number; cashAmount: number; timestamp: string }
+/** `customer` is who owes the bill when it was not paid in full (see core/dues.ts). */
+export interface Log { customer?:Customer; rate?:number; initialPaid?:number; loggedBy?:StaffAttribution; id: string; sessionId: string; tableId: string; tableName: string; gameType: GameType; gamesCount: number; cashAmount: number; timestamp: string }
 export interface ClosedSession extends Session { completedBy?:StaffAttribution; endedAt:string; closedBy:string; outcome:'stop'|'log' }
 export interface State { ledger?:LedgerEntry[]; sessionHistory?:ClosedSession[]; tables: Table[]; sessions: Session[]; logs: Log[]; durations: Record<string, number> }
 export interface Event { actor?:StaffAttribution & {sessionId:string}; id: string; deviceId: string; baseRevision: number; occurredAt: string; offline: boolean; operation: Operation }
 export type Operation =
  | { kind: 'start'; tableId: string; sessionId: string; gameType: GameType; rate?:number; duration?:number }
  | { kind: 'stop'; sessionId: string }
- | { kind: 'log'; sessionId: string; logId: string; gamesCount: number; paidAmount?:number }
+ | { kind: 'log'; sessionId: string; logId: string; gamesCount: number; paidAmount?:number; customer?:Customer }
+ // Puts a customer's name (and phone) on a bill, changes it, or takes it off (null). Money is untouched.
+ | { kind:'customer'; logId:string; customer:Customer|null }
  | { kind:'finance';logId:string;entryId:string;action:FinanceAction;amount?:number;gamesCount?:number;reason?:string }
  | { kind: 'settings'; tables: Table[]; durations: Record<string, number> }
  | { kind: 'handover'; tableId: string; nextDeviceId: string };
@@ -65,10 +69,16 @@ export function applyEvent(previous: State, event: Event, actor: string,reviewed
    if (op.kind === 'log') {
      requireValue(identifier(op.logId) && !state.logs.some(l => l.id === op.logId || l.sessionId === session.id) && Number.isSafeInteger(op.gamesCount) && op.gamesCount >= 1 && op.gamesCount <= 1000, 'Invalid or duplicate game log');
      requireValue(op.paidAmount===undefined||(Number.isSafeInteger(op.paidAmount)&&op.paidAmount>=0&&op.paidAmount<=session.rate*op.gamesCount),'Payment must be between zero and the charge, in whole PKR');
-     state.logs.unshift({ ...(staff?{loggedBy:staff}:{}), id:op.logId, sessionId:session.id, tableId:table.id, tableName:table.name, gameType:session.gameType, gamesCount:op.gamesCount, cashAmount:session.rate * op.gamesCount, rate:session.rate, ...(op.paidAmount===undefined?{}:{initialPaid:op.paidAmount}), timestamp:event.occurredAt });
+     const customer=op.customer===undefined||op.customer===null?undefined:cleanCustomer(op.customer);
+     state.logs.unshift({ ...(customer?{customer}:{}),...(staff?{loggedBy:staff}:{}), id:op.logId, sessionId:session.id, tableId:table.id, tableName:table.name, gameType:session.gameType, gamesCount:op.gamesCount, cashAmount:session.rate * op.gamesCount, rate:session.rate, ...(op.paidAmount===undefined?{}:{initialPaid:op.paidAmount}), timestamp:event.occurredAt });
    }
    (state.sessionHistory ??= []).push({...session,...(staff?{completedBy:staff}:{}),endedAt:event.occurredAt,closedBy:actor,outcome:op.kind});
    state.sessions = state.sessions.filter(s => s.id !== session.id);
+ } else if(op.kind==='customer'){
+   const log=state.logs.find(l=>l.id===op.logId);requireValue(log,'Bill no longer exists');
+   if(state.tables.some(t=>t.id===log.tableId))control(log.tableId);else requireValue(!event.offline,'Connect to change a removed table’s bill');
+   if(op.customer===null)delete log.customer;
+   else log.customer=cleanCustomer(op.customer);
  } else if(op.kind==='finance'){
    const log=state.logs.find(l=>l.id===op.logId);requireValue(log,'Bill no longer exists');
    // Historical bills can still be collected after a table is removed; reconnect first.

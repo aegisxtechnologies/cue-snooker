@@ -1,6 +1,7 @@
 import { reconcile,type ReviewChoice } from '../../../src/core/reconciliation';
 import type { SecretStore } from './secure-secrets';
 import type { FinanceAction } from '../../../src/core/accounting';
+import type { Customer } from '../../../src/core/customer';
 import { applyEvent, emptyState, type State, type Event, type Operation, type GameType } from '../../../src/core/club-sync';
 import type { ClubRepository, ClubTable } from './club-repository';
 import type { SqlDatabase } from './sqlite-store';
@@ -160,7 +161,8 @@ export class DurableClubRepository implements ClubRepository {
  }
  async start(tableId:string,gameType:GameType) { const sessionId=crypto.randomUUID(),table=this.read().tables.find(t=>t.id===tableId);await this.change({kind:'start',tableId,gameType,sessionId,rate:table?.rates[gameType],duration:this.data.state.durations[gameType]}); return this.read().sessions.find(s=>s.id===sessionId)!; }
  async stop(sessionId:string) { await this.change({kind:'stop',sessionId}); }
- async log(sessionId:string,gamesCount:number,paidAmount?:number) { const logId=crypto.randomUUID(); await this.change({kind:'log',sessionId,gamesCount,logId,...(paidAmount===undefined?{}:{paidAmount})}); return this.read().logs.find(l=>l.id===logId)!; }
+ async log(sessionId:string,gamesCount:number,paidAmount?:number,customer?:Customer) { const logId=crypto.randomUUID(); await this.change({kind:'log',sessionId,gamesCount,logId,...(paidAmount===undefined?{}:{paidAmount}),...(customer?{customer}:{})}); return this.read().logs.find(l=>l.id===logId)!; }
+ async setCustomer(logId:string,customer:Customer|null){await this.change({kind:'customer',logId,customer});}
  async finance(logId:string,action:FinanceAction,value:number,reason:string){await this.change({kind:'finance',logId,action,entryId:crypto.randomUUID(),reason,...(action==='correct'?{gamesCount:value}:{amount:value})});}
  async saveSettings(tables:ClubTable[],durations:Record<string,number>) {
    const existing=this.read().tables;

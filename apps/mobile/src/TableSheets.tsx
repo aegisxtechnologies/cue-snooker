@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import DialogFrame from '../../../src/components/club/DialogFrame';
 import { GAME_TYPES, type GameType } from '../../../src/lib/constants';
 import { formatTimer } from '../../../src/core/timer';
+import { cleanCustomer, customerKey, type Customer } from '../../../src/core/customer';
 import { rupees, sessionRate, tableClock, type BoardTable } from './TableBoard';
 
 const MAX_GAMES = 99;
@@ -45,23 +46,56 @@ export function StartSheet({ table, durations, start, onClose }: {
   </Sheet>;
 }
 
+/**
+ * Who owes a bill: name (needed) and phone (optional). Typing a name someone was written down as before offers it, and picking it
+ * fills in their phone, so the same person is not split in two on the Dues list.
+ */
+export function CustomerFields({ name, phone, onName, onPhone, known = [], disabled, idPrefix }: {
+  name: string; phone: string; onName: (value: string) => void; onPhone: (value: string) => void;
+  known?: readonly Customer[]; disabled?: boolean; idPrefix: string;
+}) {
+  const pick = (value: string) => {
+    onName(value);
+    const match = known.find(c => c.name.toLowerCase() === value.trim().toLowerCase());
+    if (match?.phone && !phone) onPhone(match.phone);
+  };
+  return <>
+    <label className="cc-field"><span>Customer name (needed)</span>
+      <span className="cc-field-box"><input aria-label="Customer name" list={known.length ? idPrefix + '-known' : undefined} autoComplete="off" autoCapitalize="words" maxLength={60} value={name} disabled={disabled} onChange={e => pick(e.target.value)}/></span></label>
+    {known.length > 0 && <datalist id={idPrefix + '-known'}>{known.map(c => <option key={customerKey(c)} value={c.name}>{c.phone ?? ''}</option>)}</datalist>}
+    <label className="cc-field"><span>Phone number (optional)</span>
+      <span className="cc-field-box"><input aria-label="Customer phone number" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="03XX XXXXXXX" value={phone} disabled={disabled} onChange={e => onPhone(e.target.value)}/></span></label>
+  </>;
+}
+
 /** Bill the games played, record paid-in-full or pay-later, and close the table. */
-export function LogSheet({ table, durations, now, log, onClose, onLogged, onStop }: {
+export function LogSheet({ table, durations, now, log, customers, onClose, onLogged, onStop }: {
   table: BoardTable; durations: Record<string, number>; now: number;
-  log: (sessionId: string, gamesCount: number, paidAmount?: number) => Promise<unknown>;
-  onClose: () => void; onLogged: () => void; onStop: () => void;
+  log: (sessionId: string, gamesCount: number, paidAmount?: number, customer?: Customer) => Promise<unknown>;
+  /** People already on the club's bills, offered while typing a name. */
+  customers?: readonly Customer[];
+  onClose: () => void; onLogged: (customer?: Customer) => void; onStop: () => void;
 }) {
   const [games, setGames] = useState(1);
   const [paidNow, setPaidNow] = useState(true);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const rate = sessionRate(table);
   const bill = rate * games;
   const clock = tableClock(table, durations, now);
+  // Money left to pay goes on the Dues list under a person's name, so a name is needed for Pay later (nothing is owed on a free game).
+  const owes = !paidNow && bill > 0;
   const save = async () => {
     if (!table.sessionId) return;
+    let customer: Customer | undefined;
+    if (owes) {
+      try { customer = cleanCustomer({ name: customerName, phone: customerPhone }); }
+      catch (cause) { setError(errorText(cause, 'Enter the customer’s name.')); return; }
+    }
     setBusy(true); setError('');
-    try { await log(table.sessionId, games, paidNow ? bill : 0); onLogged(); onClose(); }
+    try { await log(table.sessionId, games, paidNow ? bill : 0, customer); onLogged(customer); onClose(); }
     catch (cause) { setError(errorText(cause, 'Could not record games. Try again.')); setBusy(false); }
   };
   return <Sheet label={`Log games for ${table.name}`} onClose={onClose}>
@@ -86,8 +120,10 @@ export function LogSheet({ table, durations, now, log, onClose, onLogged, onStop
         <button role="radio" aria-checked={paidNow} className={paidNow ? 'on-full' : ''} disabled={busy} onClick={() => setPaidNow(true)}>Paid in full</button>
         <button role="radio" aria-checked={!paidNow} className={!paidNow ? 'on-later' : ''} disabled={busy} onClick={() => setPaidNow(false)}>Pay later</button>
       </div>
-      <div className="cc-help">{paidNow ? 'Nothing left unpaid' : `${rupees(bill)} will be recorded as unpaid`}</div>
+      <div className="cc-help">{paidNow ? 'Nothing left unpaid' : owes ? `${rupees(bill)} goes on the Dues list under this name` : 'Nothing to pay for this bill'}</div>
     </div>
+    {owes && <CustomerFields idPrefix="log" name={customerName} phone={customerPhone} known={customers} disabled={busy}
+      onName={value => { setCustomerName(value); setError(''); }} onPhone={value => { setCustomerPhone(value); setError(''); }}/>}
     {error && <p role="alert" className="cc-error">{error}</p>}
     <button className="cc-primary" disabled={busy} onClick={() => { void save(); }}>{busy ? 'Saving…' : 'Log games and bill'}</button>
     <button className="cc-link" disabled={busy} onClick={onStop}>Stop without a bill</button>
@@ -102,7 +138,7 @@ export function StopSheet({ table, onClose, onBack, onConfirm }: {
   return <Sheet label={`Stop ${table.name} without a bill`} onClose={onClose}>
     <div>
       <h2>Stop {table.name} without a bill?</h2>
-      <p className="cc-body">The {table.type} game ends now and no charge is recorded. You can't log games for it afterwards.</p>
+      <p className="cc-body">The {table.type} game ends now and no charge is recorded. You can’t log games for it afterwards.</p>
     </div>
     <button className="cc-danger" disabled={busy} onClick={() => { setBusy(true); onConfirm(); }}>{busy ? 'Stopping…' : 'Stop table, no bill'}</button>
     <button className="cc-outline" disabled={busy} onClick={onBack}>Go back and log games</button>

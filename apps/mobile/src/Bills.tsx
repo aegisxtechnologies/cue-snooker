@@ -3,7 +3,9 @@ import { accountingReport, bill, clubDay, clubTimeZone, dayStart, type Bill } fr
 import type { ClubLog, ClubRepository, ClubSnapshot } from './club-repository';
 import Calendar, { dayLabel } from './Calendar';
 import { rupees } from './TableBoard';
-import { Minus, Plus, Sheet } from './TableSheets';
+import { CustomerFields, Minus, Plus, Sheet } from './TableSheets';
+import { cleanCustomer, type Customer } from '../../../src/core/customer';
+import { duesList, knownCustomers } from '../../../src/core/dues';
 
 const Icon = ({ size = 22, color, children }: { size?: number; color?: string; children: ReactNode }) =>
   <svg style={{ flex: 'none' }} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? 'currentColor'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
@@ -14,6 +16,7 @@ const TagIcon = ({ size }: { size?: number }) => <Icon size={size} color={GREEN}
 const PencilIcon = ({ size }: { size?: number }) => <Icon size={size} color={GREEN}><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"/></Icon>;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export const peopleText = (n: number) => n === 1 ? '1 person' : `${n} people`;
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: clubTimeZone });
 // Same wording as the owner report on the website: a bill with some money paid and some still owed is "Part paid".
 const status = (b: Bill) => b.due > 0
@@ -23,9 +26,11 @@ const Status = ({ cls, children }: { cls: string; children: ReactNode }) => <spa
 const errorText = (cause: unknown) => cause instanceof Error && cause.message ? cause.message : 'Could not save. Try again.';
 
 /** Log history: one day at a time, with that day's totals and one row per bill. */
-export function HistoryScreen({ data, now, onOpenBill, onGoTables }: {
-  data: ClubSnapshot; now: number; onOpenBill: (logId: string) => void; onGoTables: () => void;
+export function HistoryScreen({ data, now, onOpenBill, onGoTables, onOpenDues }: {
+  data: ClubSnapshot; now: number; onOpenBill: (logId: string) => void; onGoTables: () => void; onOpenDues: () => void;
 }) {
+  const dues = duesList(data);
+  const owing = dues.people.length + (dues.unnamed.bills.length ? 1 : 0);
   const [pick, setPick] = useState<'today' | 'yesterday' | 'date'>('today');
   const [picked, setPicked] = useState('');
   const [calendar, setCalendar] = useState(false);
@@ -36,6 +41,14 @@ export function HistoryScreen({ data, now, onOpenBill, onGoTables }: {
   const label = pick === 'today' ? 'Today' : pick === 'yesterday' ? 'Yesterday' : dayLabel(day);
   return <div className="pg" role="region" aria-label="Log history">
     <div className="pg-head"><h1>Log history</h1><span className="pg-meta">{label} · {plural(bills.length, 'bill')}</span></div>
+    <button className="bill-row" onClick={onOpenDues} aria-label={dues.total ? `Dues: ${rupees(dues.total)} still to be paid` : 'Dues: nobody owes anything'}>
+      <span className="bill-main">
+        <span className="bill-title">Dues</span>
+        <span className="bill-sub">{dues.total ? [dues.people.length ? peopleText(dues.people.length) : '', dues.unnamed.bills.length ? `${plural(dues.unnamed.bills.length, 'bill')} with no name` : ''].filter(Boolean).join(' · ') : 'Nobody owes anything'}</span>
+      </span>
+      <span className={'bill-amt' + (dues.total ? ' amber' : '')}>{owing ? rupees(dues.total) : ''}</span>
+      <Icon size={18} color="#A0A0A0"><path d="M9 6l6 6-6 6"/></Icon>
+    </button>
     <div className="chips" role="group" aria-label="Day">
       <button className={'chip' + (pick === 'today' ? ' on' : '')} aria-pressed={pick === 'today'} onClick={() => setPick('today')}><span>Today</span></button>
       <button className={'chip' + (pick === 'yesterday' ? ' on' : '')} aria-pressed={pick === 'yesterday'} onClick={() => setPick('yesterday')}><span>Yesterday</span></button>
@@ -61,7 +74,7 @@ export function HistoryScreen({ data, now, onOpenBill, onGoTables }: {
         return <button key={log.id} className="bill-row" onClick={() => onOpenBill(log.id)}>
           <span className="bill-main">
             <span className="bill-title">{log.tableName} · {log.gameType}</span>
-            <span className="bill-sub">{plural(b.games, 'game')} · {clock(log.timestamp)}</span>
+            <span className="bill-sub">{plural(b.games, 'game')} · {clock(log.timestamp)}{log.customer ? ` · ${log.customer.name}` : ''}</span>
             <Status cls={s.cls}>{s.text}</Status>
           </span>
           <span className="bill-amt">{rupees(b.sales)}</span>
@@ -88,6 +101,7 @@ export function BillScreen({ data, logId, canAdjust, repository, now, onBack, on
   onBack: () => void; onSaved: () => Promise<void>; onToast: (message: string) => void;
 }) {
   const [sheet, setSheet] = useState<Kind | null>(null);
+  const [naming, setNaming] = useState(false);
   const log = data.logs.find(l => l.id === logId);
   if (!log) return <div className="pg g14"><div className="bill-bar"><BackButton onBack={onBack}/><div className="bill-bar-title">Manage bill</div></div><p className="pg-meta">This bill no longer exists.</p></div>;
   const b = bill(log, data.ledger);
@@ -115,6 +129,14 @@ export function BillScreen({ data, logId, canAdjust, repository, now, onBack, on
       </div>
       {b.credit > 0 && <div className="pg-meta">{rupees(b.credit)} paid beyond the bill is owed back to the customer.</div>}
     </div>
+    <div className="set-list">
+      <button className="set-row" onClick={() => setNaming(true)}>
+        <Icon color="#A0A0A0"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></Icon>
+        <span className="set-row-t"><span>{log.customer ? log.customer.name : 'No customer name'}</span>
+          <small>{log.customer ? (log.customer.phone || 'No phone number') : b.due > 0 ? 'Add a name to put this on the Dues list' : 'Optional'}</small></span>
+        <Icon size={18} color="#A0A0A0"><path d="M9 6l6 6-6 6"/></Icon>
+      </button>
+    </div>
     <div className="bill-acts">
       {actions.map(a => <button key={a.kind} className="bill-act" disabled={!a.enabled} onClick={() => setSheet(a.kind)}>{a.icon}{a.label}</button>)}
     </div>
@@ -130,7 +152,36 @@ export function BillScreen({ data, logId, canAdjust, repository, now, onBack, on
     </div>
     {sheet && <LedgerSheet kind={sheet} log={log} b={b} repository={repository} onClose={() => setSheet(null)}
       onSaved={async message => { await onSaved(); setSheet(null); onToast(message); }}/>}
+    {naming && <CustomerSheet initial={log.customer} known={knownCustomers(data.logs)} onClose={() => setNaming(false)}
+      onSave={async customer => { await repository.setCustomer(log.id, customer); await onSaved(); setNaming(false); onToast(customer ? `${customer.name} saved on this bill` : 'Name taken off this bill'); }}/>}
   </div>;
+}
+
+/** Put a customer's name (and phone) on a bill, change it, or take it off. */
+export function CustomerSheet({ initial, known, title, onSave, onClose }: {
+  initial?: Customer; known: readonly Customer[]; title?: string; onSave: (customer: Customer | null) => Promise<void>; onClose: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (customer: Customer | null) => {
+    setBusy(true); setError('');
+    try { await onSave(customer); } catch (cause) { setError(errorText(cause)); setBusy(false); }
+  };
+  const save = () => {
+    let customer: Customer;
+    try { customer = cleanCustomer({ name, phone }); } catch (cause) { setError(errorText(cause)); return; }
+    void run(customer);
+  };
+  const heading = title ?? (initial ? 'Change customer' : 'Who owes this?');
+  return <Sheet label={heading} onClose={busy ? () => {} : onClose}>
+    <div className="cc-row"><div><h2>{heading}</h2><div className="cc-sub">The name shows on the Dues list until the bill is paid.</div></div><button className="cc-cancel" disabled={busy} onClick={onClose}>Cancel</button></div>
+    <CustomerFields idPrefix="bill" name={name} phone={phone} known={known} disabled={busy} onName={v => { setName(v); setError(''); }} onPhone={v => { setPhone(v); setError(''); }}/>
+    {error && <p role="alert" className="cc-error">{error}</p>}
+    <button className="cc-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+    {initial && <button className="cc-outline" disabled={busy} onClick={() => void run(null)}>Take the name off</button>}
+  </Sheet>;
 }
 
 const BackButton = ({ onBack }: { onBack: () => void }) =>

@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { IconCircleCheck } from '@tabler/icons-react';
 import AccountingView from './AccountingView';
 import { BillScreen, HistoryScreen } from './Bills';
+import DuesScreen from './Dues';
+import { knownCustomers } from '../../../src/core/dues';
 import ReportsScreen from './Reports';
 import SettingsScreens from './Settings';
 import { bill,clubDay } from '../../../src/core/accounting';
@@ -220,8 +222,11 @@ function App() {
       {!locked&&error && <p role="alert" className="text-redDark mb-3">{error}</p>}
       {locked?null:screenPath === '/dashboard' ? <AccountingView data={data} onExport={saveCsv} onRefresh={refresh} pending={access?.pending} onShare={shareReport} clubName={clubLabel}/> :
        screenPath === '/log' ? (sub[0] === 'bill' && sub[1]
-         ? <BillScreen data={data} logId={sub[1]} canAdjust={mayConfigureClub(role)} repository={repository} now={now} onBack={() => navigate('/log')} onSaved={refresh} onToast={announce}/>
-         : <HistoryScreen data={data} now={now} onOpenBill={id => navigate('/log/bill/' + id)} onGoTables={() => navigate('/tables')}/>) :
+         // "/log/bill/<id>/dues[/<person>]": a bill opened from Dues goes back there.
+         ? <BillScreen data={data} logId={sub[1]} canAdjust={mayConfigureClub(role)} repository={repository} now={now} onBack={() => navigate(sub[2] === 'dues' ? '/log/dues' + (sub[3] ? '/' + sub[3] : '') : '/log')} onSaved={refresh} onToast={announce}/>
+         : sub[0] === 'dues'
+           ? <DuesScreen data={data} now={now} clubName={clubLabel} personKey={sub[1] ? decodeURIComponent(sub[1]) : undefined} repository={repository} onNavigate={navigate} onSaved={refresh} onToast={announce}/>
+           : <HistoryScreen data={data} now={now} onOpenBill={id => navigate('/log/bill/' + id)} onGoTables={() => navigate('/tables')} onOpenDues={() => navigate('/log/dues')}/>) :
        screenPath === '/reports' ? <ReportsScreen data={data} now={now} clubName={clubLabel} details={sub[0] === 'details'} onNavigate={navigate}/> :
        screenPath === '/settings' ? (settingsNew && account
          ? (sub[0] === 'pro' || (proActive && (!sub.length || sub[0] === 'clubs')))
@@ -250,7 +255,7 @@ function App() {
     </main>
     {!locked&&startTable && <StartSheet table={startTable} durations={data.durations} start={(id, type) => repository.start(id, type)} onClose={started => { setStartId(null); void refresh(); if (started) announce(`${startTable.name} started · timer running`); }}/>}
     {!locked&&runTable && <RunSheet table={runTable} durations={data.durations} now={now} onClose={() => setRunId(null)} onLog={() => { setRunId(null); setLogId(runTable.id); }} onStop={() => { setRunId(null); setStopId(runTable.sessionId!); }}/>}
-    {!locked&&logTable && <LogSheet table={logTable} durations={data.durations} now={now} log={(id, count, paid) => repository.log(id, count, paid)} onClose={() => setLogId(null)} onLogged={() => { void refresh(); announce(`Games recorded for ${logTable.name}`); }} onStop={() => { setLogId(null); setStopId(logTable.sessionId!); }}/>}
+    {!locked&&logTable && <LogSheet table={logTable} durations={data.durations} now={now} log={(id, count, paid, customer) => repository.log(id, count, paid, customer)} customers={knownCustomers(data.logs)} onClose={() => setLogId(null)} onLogged={customer => { void refresh(); announce(customer ? `Games recorded · ${customer.name} is on Dues` : `Games recorded for ${logTable.name}`); }} onStop={() => { setLogId(null); setStopId(logTable.sessionId!); }}/>}
     {!locked&&stopTable && <StopSheet table={stopTable} onClose={() => setStopId(null)} onBack={() => { setStopId(null); setLogId(stopTable.id); }} onConfirm={() => { tap(18); void stopSession(stopTable.sessionId!); }}/>}
     {switcherOpen && board && proActive && account && <Suspense fallback={null}><ProRoutes mode="switcher" account={account} sub={sub} data={data} openDb={openDb} now={now} onClose={() => setSwitcherOpen(false)} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>}
     {toast && <Toast message={toast}/>}

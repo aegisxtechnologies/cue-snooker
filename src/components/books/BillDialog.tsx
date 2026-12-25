@@ -3,7 +3,15 @@
 import { useState } from 'react';
 import { bill, clubDay, clubTimeZone, type Bill, type FinanceAction } from '@/core/accounting';
 import { dayLabel, rupees, type WebBooks } from '@/core/web-books';
+import { cleanCustomer, type Customer } from '@/core/customer';
 import Sheet from './Sheet';
+
+/** Saves who owes a bill (or takes the name off with null). Throws the server's message when it is refused. */
+export async function saveCustomer(logId: string, customer: Customer | null) {
+  const response = await fetch('/api/club/customer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId, customer }) });
+  const json = await response.json().catch(() => ({})) as { error?: string };
+  if (!response.ok) throw new Error(json.error || 'Could not save. Try again.');
+}
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: clubTimeZone });
@@ -31,6 +39,7 @@ interface Props { books: WebBooks; logId: string; now: number; onClose: () => vo
 /** Manage bill, as on the phone: what was billed and paid, four ledger actions, and the ledger itself. Nothing is overwritten. */
 export default function BillDialog({ books, logId, now, onClose, onChanged }: Props) {
   const [action, setAction] = useState<FinanceAction | null>(null);
+  const [naming, setNaming] = useState(false);
   const log = books.logs.find(l => l.id === logId);
   if (!log) {
     return <Sheet label="Manage bill" onClose={onClose}><p className="text-[13px] text-textSecondary mb-4">This bill no longer exists.</p><button className="w-full h-11 rounded-md border border-border text-[13px]" onClick={onClose}>Close</button></Sheet>;
@@ -43,6 +52,11 @@ export default function BillDialog({ books, logId, now, onClose, onChanged }: Pr
   const initialPaid = log.initialPaid ?? log.cashAmount;
   const synced = books.mode === 'synced';
   const enabled: Record<FinanceAction, boolean> = { collect: synced && b.due > 0, refund: synced && b.cash > 0, discount: synced && b.sales > 0, correct: synced };
+
+  if (naming) {
+    return <CustomerForm initial={log.customer} onClose={onClose} onBack={() => setNaming(false)}
+      onSave={async customer => { await saveCustomer(log.id, customer); await onChanged(customer ? `${customer.name} saved on this bill` : 'Name taken off this bill'); setNaming(false); }} />;
+  }
 
   if (action) {
     return <AdjustForm kind={action} log={log} b={b} onClose={onClose} onBack={() => setAction(null)} onSaved={async message => { await onChanged(message); setAction(null); }} />;
@@ -63,6 +77,15 @@ export default function BillDialog({ books, logId, now, onClose, onChanged }: Pr
         <Figure label="Unpaid" value={rupees(b.due)} tone={b.due ? 'text-amber' : undefined} />
       </div>
       {b.credit > 0 && <p className="text-[12px] text-textSecondary mb-3">{rupees(b.credit)} paid beyond the bill is owed back to the customer.</p>}
+      {synced && (
+        <button onClick={() => setNaming(true)} className="w-full flex items-center justify-between gap-3 p-3 mb-3 rounded-lg border border-border text-left hover:bg-secondary cursor-pointer">
+          <span className="min-w-0">
+            <span className="block text-[14px] font-medium truncate">{log.customer ? log.customer.name : 'No customer name'}</span>
+            <span className="block text-[12px] text-textSecondary">{log.customer ? (log.customer.phone || 'No phone number') : b.due > 0 ? 'Add a name to put this on the Dues list' : 'Optional'}</span>
+          </span>
+          <span className="text-[12px] text-textSecondary whitespace-nowrap">{log.customer ? 'Change' : 'Add name'} ›</span>
+        </button>
+      )}
       <div className="grid grid-cols-4 gap-2 mb-3">
         {ACTIONS.map(a => (
           <button key={a.kind} disabled={!enabled[a.kind]} onClick={() => setAction(a.kind)} className="h-11 rounded-md border border-border bg-transparent text-[13px] font-medium text-textPrimary hover:bg-secondary disabled:opacity-40 disabled:cursor-not-allowed">{a.label}</button>
@@ -94,6 +117,44 @@ const LedgerLine = ({ title, sub, amount, tone }: { title: string; sub: string; 
     <div className={`font-semibold tabular-nums whitespace-nowrap ${tone ?? ''}`}>{amount}</div>
   </li>
 );
+
+/** Who owes a bill: name (needed) and phone (optional). Also used on the Dues page to change a person's details. */
+export function CustomerForm({ initial, title, onClose, onBack, onSave }: {
+  initial?: Customer; title?: string; onClose: () => void; onBack: () => void; onSave: (customer: Customer | null) => Promise<void>;
+}) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (customer: Customer | null) => {
+    setBusy(true); setError('');
+    try { await onSave(customer); } catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : 'Could not save. Try again.'); setBusy(false); }
+  };
+  const save = () => {
+    let customer: Customer;
+    try { customer = cleanCustomer({ name, phone }); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Enter the customer’s name.'); return; }
+    void run(customer);
+  };
+  const heading = title ?? (initial ? 'Change customer' : 'Who owes this?');
+  const field = 'w-full h-11 px-3 rounded-md border border-border bg-secondary outline-none focus:border-green text-[14px]';
+  return (
+    <Sheet label={heading} onClose={busy ? () => {} : onClose}>
+      <div className="flex items-start justify-between gap-3 mb-4">
+        <div><div className="text-[18px] font-bold">{heading}</div><div className="text-[12px] text-textSecondary">The name shows on the Dues list until the bill is paid.</div></div>
+        <button disabled={busy} onClick={onBack} className="text-[13px] text-textSecondary hover:text-textPrimary">Back</button>
+      </div>
+      <form onSubmit={event => { event.preventDefault(); save(); }}>
+        <label className="block mb-3"><span className="block text-[12px] text-textSecondary mb-1">Customer name (needed)</span>
+          <input aria-label="Customer name" autoComplete="off" maxLength={60} value={name} disabled={busy} onChange={e => { setName(e.target.value); setError(''); }} className={field} /></label>
+        <label className="block mb-3"><span className="block text-[12px] text-textSecondary mb-1">Phone number (optional)</span>
+          <input aria-label="Customer phone number" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="03XX XXXXXXX" value={phone} disabled={busy} onChange={e => { setPhone(e.target.value); setError(''); }} className={field} /></label>
+        {error && <p role="alert" className="mb-3 rounded-md bg-red/10 text-red text-[13px] px-3 py-2">{error}</p>}
+        <button disabled={busy} className="w-full h-12 rounded-md bg-green text-onAccent text-[14px] font-semibold disabled:opacity-60 mb-2">{busy ? 'Saving…' : 'Save'}</button>
+      </form>
+      {initial && <button disabled={busy} onClick={() => void run(null)} className="w-full h-10 rounded-md border border-border text-[13px] text-textSecondary hover:bg-secondary">Take the name off</button>}
+    </Sheet>
+  );
+}
 
 /** One form for all four ledger actions. Every action but Collect needs a reason, and each is saved as a new ledger entry. */
 function AdjustForm({ kind, log, b, onClose, onBack, onSaved }: {
