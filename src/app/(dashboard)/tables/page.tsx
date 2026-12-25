@@ -102,8 +102,7 @@ export default function TablesPage() {
   };
 
   const handleStopClick = async (sessionId: string) => {
-    if (!confirm('Are you sure you want to stop this session?')) return;
-    
+    // The running dialog already asked the owner to confirm.
     // Optimistic: remove session immediately from UI
     mutations.current++;
     setActiveSessions(prev => prev.filter(s => s.id !== sessionId));
@@ -118,10 +117,15 @@ export default function TablesPage() {
         body: JSON.stringify({ sessionId })
       });
       if (!res.ok) {
-        alert('Failed to stop session.');
+        setToastMsg('Could not stop the game. Try again.');
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 2500);
       }
     } catch (e) {
       console.error(e);
+      setToastMsg('Could not stop the game. Check the connection.');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 2500);
     }
     // Show what the server really has: after a failure that puts the game back, after a stop it brings the new totals.
     mutations.current++;
