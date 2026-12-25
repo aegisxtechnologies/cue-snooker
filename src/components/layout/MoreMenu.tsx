@@ -26,7 +26,7 @@ export default function MoreMenu({ connected, payLater = false }: { connected: b
       { href: '/conflicts', label: 'Sync conflicts', note: 'Phone changes waiting for review', icon: IconRefreshAlert },
       { href: '/activity', label: 'Activity', note: 'Sign-ins, staff and phone changes', icon: IconHistory },
       { href: '/backups', label: 'Cloud backup', note: 'Back up and restore', icon: IconCloudUpload },
-      { href: '/summary', label: 'WhatsApp summary', note: 'The nightly sales message', icon: IconBrandWhatsapp },
+      { href: '/summary', label: 'WhatsApp summary', note: 'Send today’s totals on WhatsApp', icon: IconBrandWhatsapp },
     ] : []),
     { href: '/billing', label: 'Plan and billing', note: connected ? 'Your plan and payments' : 'Start CueCloud Pro', icon: IconCreditCard },
     { href: '/overview', label: 'Pro workspace', note: 'All your clubs in one place', icon: IconSparkles },

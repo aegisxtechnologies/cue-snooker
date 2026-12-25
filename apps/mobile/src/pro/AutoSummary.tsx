@@ -1,129 +1,111 @@
 import { useEffect, useState } from 'react';
 import { summaryPhone, type SummaryRecipient, type SummarySettings } from '../../../../src/core/pro-cloud';
 import type { DurableClubRepository } from '../durable-club';
+import { shareReport } from '../share-report';
 import { Chevron, Field, TopBar } from '../Settings';
 import { Sheet } from '../TableSheets';
 import { initialsOf, messageOf } from './ProUi';
 
-const ROOT = '/settings/pro/summary';
 const sections = [
   { key: 'sales', label: 'Sales and cash', detail: 'Net sales, cash and unpaid bills' },
   { key: 'tables', label: 'Games per table', detail: 'Games and sales by table' },
   { key: 'shifts', label: 'Staff shifts', detail: 'Cash by person' },
 ] as const;
+/** A chat with one number, with the message already typed. Numbers are saved as +92…, wa.me wants the digits only. */
+const chatLink = (phone: string, text: string) => `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
 
-export default function AutoSummary({ repository, preview, onNavigate, onToast }: {
-  repository: DurableClubRepository; preview: boolean; onNavigate: (path: string) => void; onToast: (message: string) => void;
+/**
+ * The WhatsApp summary, sent by hand: today's totals are written for the owner, who opens WhatsApp with the message ready and presses
+ * Send. Nothing is sent automatically, so there is no cost. The saved numbers and what to include are kept for next time.
+ */
+export default function AutoSummary({ repository, onNavigate, onToast }: {
+  repository: DurableClubRepository; preview?: boolean; onNavigate: (path: string) => void; onToast: (message: string) => void;
 }) {
   const [settings, setSettings] = useState<SummarySettings | null>(null);
-  const [saved, setSaved] = useState<SummarySettings | null>(null);
-  const [message, setMessage] = useState<{ text: string; sendAt: string; delivery: string } | null>(null);
+  const [text, setText] = useState('');
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const status = repository.status();
   const connectedOwner = status.paired && status.currentStaff?.role === 'owner';
-  const dirty = JSON.stringify(settings) !== JSON.stringify(saved);
   const run = async (action: () => Promise<void>) => {
     setBusy(true); setError('');
     try { await action(); } catch (cause) { setError(messageOf(cause)); }
     finally { setBusy(false); }
   };
-  const load = async () => {
-    const result = await repository.getSummary();
-    setSaved(result.settings);
-    setSettings(result.settings);
-  };
-  const loadPreview = async () => { setMessage(await repository.previewSummary()); };
-  useEffect(() => {
-    if (!connectedOwner) return;
-    if (preview) void run(loadPreview);
-    else if (!settings) void run(load);
-  }, [repository, connectedOwner, preview]);
+  const loadText = async () => { setText((await repository.previewSummary()).text); };
+  const load = async () => { setSettings((await repository.getSummary()).settings); await loadText(); };
+  // Loaded once when the screen opens (and again if the owner connects); `load` itself changes on every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (connectedOwner) void run(load); }, [repository, connectedOwner]);
 
   if (!connectedOwner) return <div className="pg g16 has-bar">
     <TopBar title="WhatsApp summary" onBack={() => onNavigate('/settings')}/>
-    <p className="pg-meta">Connect this club and sign in as the owner to set up daily summaries.</p>
+    <p className="pg-meta">Connect this club and sign in as the owner to send today’s summary.</p>
     <button className="cc-primary" onClick={() => onNavigate('/settings/pro/sync')}>Devices and sync</button>
   </div>;
 
-  if (preview) return <div className="pg g16 has-bar">
-    <TopBar title="Preview" onBack={() => onNavigate(ROOT)}/>
-    {message && <>
-      <div className="bill-card pro-sync-card"><pre className="pro-summary-text">{message.text}</pre></div>
-      <p className="pg-meta">Scheduled for {message.sendAt} Karachi time. The development provider records tests without sending messages.</p>
-      <button className="cc-primary" disabled={busy} onClick={() => void run(async () => {
-        await repository.testSummary();
-        onToast('Test recorded for the owner');
-      })}>Run an owner test</button>
-    </>}
-    {!message && <button className="cc-outline" disabled={busy} onClick={() => void run(loadPreview)}>{busy ? 'Loading…' : 'Load preview'}</button>}
-    {error && <p role="alert" className="cc-error">{error}</p>}
-  </div>;
+  // Every change is saved at once, with nightly sending off (it is sent by hand now), and the message is written again.
+  const persist = (next: SummarySettings, done?: string) => run(async () => {
+    const result = await repository.updateSummary({ ...next, enabled: false });
+    setSettings(result.settings);
+    await loadText();
+    if (done) onToast(done);
+  });
 
-  const toggle = (key: 'enabled' | 'sales' | 'tables' | 'shifts', value: boolean) =>
-    setSettings(current => current ? { ...current, [key]: value } : current);
-  const add = (recipient: SummaryRecipient) => {
-    setSettings(current => current ? { ...current, recipients: [...current.recipients, recipient] } : current);
-    setAdding(false);
-  };
   return <div className="pg g16 has-bar">
     <TopBar title="WhatsApp summary" onBack={() => onNavigate('/settings')}/>
-    {settings ? <>
-      <div className="set-list">
-        <label className="set-row"><span className="set-row-t"><span>Send every night</span><small>Use uploaded sales and shift data</small></span>
-          <input className="pro-summary-toggle" type="checkbox" checked={settings.enabled} onChange={event => toggle('enabled', event.target.checked)}/>
-        </label>
-        <label className="set-row"><span className="set-row-t"><span>Send at</span><small>Karachi time</small></span>
-          <input className="pro-summary-time" type="time" value={settings.sendAt} onChange={event => setSettings({ ...settings, sendAt: event.target.value })}/>
-        </label>
-      </div>
+    <p className="pg-meta">Today’s totals, written for you. Open WhatsApp and press Send. Free, nothing is sent automatically.</p>
+    <div className="bill-card pro-sync-card">
+      <div className="bill-card-top"><b>Today’s message</b><button className="cc-cancel" disabled={busy} onClick={() => void run(loadText)}>{busy ? 'Updating…' : 'Refresh'}</button></div>
+      <pre className="pro-summary-text">{text || (busy ? 'Loading…' : 'Nothing to show yet.')}</pre>
+    </div>
+    <button className="wa-send" disabled={busy || !text} onClick={() => void run(() => shareReport(text))}>Share on WhatsApp</button>
+
+    {settings && <>
       <h2 className="set-h2">Send to</h2>
       <div className="set-list">
         {settings.recipients.map(row => <div className="set-row static" key={row.id}>
           <span className="cs-ava" aria-hidden>{initialsOf(row.name)}</span>
-          <span className="set-row-t"><span>{row.name}</span><small>{row.phone}{row.consent ? '' : ' · Consent pending'}</small></span>
-          <button className="set-link" aria-label={'Remove ' + row.name} onClick={() => setSettings({ ...settings, recipients: settings.recipients.filter(item => item.id !== row.id) })}>Remove</button>
+          <span className="set-row-t"><span>{row.name}</span><small>{row.phone}</small></span>
+          <a className="cc-outline" style={{ width: 'auto', padding: '0 14px', minHeight: 36 }} href={chatLink(row.phone, text)} target="_blank" rel="noopener noreferrer">Send</a>
+          <button className="set-link" disabled={busy} aria-label={'Remove ' + row.name} onClick={() => void persist({ ...settings, recipients: settings.recipients.filter(item => item.id !== row.id) }, `${row.name} removed`)}>Remove</button>
         </div>)}
-        <button className="set-row" disabled={settings.recipients.length >= 10} onClick={() => setAdding(true)}><span className="set-row-t">Add a number</span><Chevron/></button>
+        <button className="set-row" disabled={busy || settings.recipients.length >= 10} onClick={() => setAdding(true)}><span className="set-row-t">{settings.recipients.length >= 10 ? 'Up to 10 numbers' : 'Add a number'}</span><Chevron/></button>
       </div>
+      <p className="pg-meta">Save the people you send it to most, such as a partner or manager. Send opens a chat with them and the message ready.</p>
       <h2 className="set-h2">Include</h2>
       <div className="set-list">{sections.map(section => <label className="set-row" key={section.key}>
         <span className="set-row-t"><span>{section.label}</span><small>{section.detail}</small></span>
-        <input className="pro-summary-toggle" type="checkbox" checked={settings[section.key]} onChange={event => toggle(section.key, event.target.checked)}/>
+        <input className="pro-summary-toggle" type="checkbox" disabled={busy} checked={settings[section.key]} onChange={event => void persist({ ...settings, [section.key]: event.target.checked })}/>
       </label>)}</div>
-      <p className="pg-meta">This build records scheduled summaries for testing. WhatsApp delivery requires a live provider.</p>
-      <button className="cc-primary" disabled={!dirty || busy} onClick={() => void run(async () => {
-        const result = await repository.updateSummary(settings); setSettings(result.settings); setSaved(result.settings); onToast('Summary settings saved');
-      })}>{busy ? 'Saving…' : 'Save settings'}</button>
-      <button className="cc-outline" disabled={dirty || busy} onClick={() => onNavigate(ROOT + '/preview')}>See a preview</button>
-    </> : <button className="cc-outline" disabled={busy} onClick={() => void run(load)}>{busy ? 'Loading…' : 'Load settings'}</button>}
-    {error && <p role="alert" className="cc-error">{error} {settings && <button className="set-link" disabled={busy} onClick={() => void run(load)}>Reload settings</button>}</p>}
-    {adding && <RecipientSheet used={settings?.recipients.map(row => row.phone) ?? []} onAdd={add} onClose={() => setAdding(false)}/>}
+    </>}
+    {error && <p role="alert" className="cc-error">{error} <button className="set-link" disabled={busy} onClick={() => void run(load)}>Try again</button></p>}
+    {adding && settings && <RecipientSheet used={settings.recipients.map(row => row.phone)} onClose={() => setAdding(false)}
+      onAdd={row => { setAdding(false); void persist({ ...settings, recipients: [...settings.recipients, row] }, `${row.name} saved`); }}/>}
   </div>;
 }
 
 function RecipientSheet({ used, onAdd, onClose }: { used: string[]; onAdd: (row: SummaryRecipient) => void; onClose: () => void }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [consent, setConsent] = useState(false);
   const [error, setError] = useState('');
   const submit = () => {
     setError('');
     try {
       const clean = summaryPhone(phone);
-      if (name.trim().length < 2) throw new Error('Enter the recipient’s name.');
+      if (name.trim().length < 2) throw new Error('Enter the person’s name.');
       if (used.includes(clean)) throw new Error('That number is already on the list.');
-      onAdd({ id: crypto.randomUUID(), name: name.trim(), phone: clean, consent });
+      // The owner sends each message from their own WhatsApp, so there is no separate agreement to record.
+      onAdd({ id: crypto.randomUUID(), name: name.trim(), phone: clean, consent: true });
     } catch (cause) { setError(messageOf(cause)); }
   };
   return <Sheet label="Add a number" onClose={onClose}>
     <h2>Add a number</h2>
     <Field label="Name" value={name} onChange={setName} maxLength={80}/>
     <Field label="WhatsApp number" value={phone} onChange={setPhone} maxLength={22} inputMode="tel" placeholder="+92"/>
-    <label><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/> This person agreed to receive this club’s nightly summary.</label>
     {error && <p role="alert" className="cc-error">{error}</p>}
-    <button className="cc-primary" onClick={submit}>Add number</button>
+    <button className="cc-primary" onClick={submit}>Save number</button>
     <button className="cc-outline" onClick={onClose}>Cancel</button>
   </Sheet>;
 }

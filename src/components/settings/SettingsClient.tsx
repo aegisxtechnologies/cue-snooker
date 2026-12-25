@@ -530,7 +530,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
             { href: '/conflicts', title: 'Sync conflicts', note: 'Phone changes waiting for review' },
             { href: '/activity', title: 'Activity', note: 'Sign-ins, staff changes and phones added or removed' },
             { href: '/backups', title: 'Cloud backup', note: 'Back up now or restore a backup' },
-            { href: '/summary', title: 'WhatsApp summary', note: 'The nightly sales message' },
+            { href: '/summary', title: 'WhatsApp summary', note: 'Send today’s totals on WhatsApp' },
             { href: '/billing', title: 'Plan and billing', note: 'Your plan, payments and how to pay' },
           ].map((row, index, all) => (
             <Link key={row.href} href={row.href} className={`flex w-full items-center justify-between py-[11px] text-left ${index !== all.length - 1 ? 'border-b-0.5 border-border' : ''}`}>

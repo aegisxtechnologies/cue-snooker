@@ -161,7 +161,7 @@ const FEATURES: [string, string][] = [
   ['Sync', 'phones, tablets and this website'],
   ['Staff accounts', 'roles and PINs'],
   ['Cloud backup', 'and the shift report'],
-  ['Daily WhatsApp summary', 'automatic'],
+  ['WhatsApp summary', 'today’s totals, ready to send'],
 ];
 
 /**

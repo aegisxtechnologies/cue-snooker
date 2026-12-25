@@ -11,7 +11,7 @@ const FEATURES: { icon: ReactNode; title: string; sub: string }[] = [
   { icon: <path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4"/>, title: 'Sync', sub: ' · phones and tablets' },
   { icon: <><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 20a7 7 0 0 0-3-5.7"/></>, title: 'Staff accounts', sub: ' · roles and PINs' },
   { icon: <path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>, title: 'Cloud backup', sub: ' · and a web dashboard' },
-  { icon: <><path d="M3 21l1.6-5A8.5 8.5 0 1 1 8 19.4z"/><path d="M9 9c0 3 3 6 6 6l1.5-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"/></>, title: 'Daily WhatsApp summary', sub: ' · automatic' },
+  { icon: <><path d="M3 21l1.6-5A8.5 8.5 0 1 1 8 19.4z"/><path d="M9 9c0 3 3 6 6 6l1.5-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"/></>, title: 'WhatsApp summary', sub: ' · today’s totals, ready to send' },
 ];
 
 /**
