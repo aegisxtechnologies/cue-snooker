@@ -5,6 +5,7 @@ import type { BoardLog, BoardTable } from '@/components/club/board-types';
 import { paidNowFrom } from '@/core/web-books';
 import { cleanCustomer, type Customer } from '@/core/customer';
 import { useDialog } from '@/lib/useDialog';
+import { clubFetch } from '@/lib/browser-club';
 
 interface LogModalProps {
   table: BoardTable;
@@ -17,6 +18,8 @@ interface LogModalProps {
 export default function LogModal({ table, partPay = false, onClose, onLogged }: LogModalProps) {
   const [logCount, setLogCount] = useState(1);
   const [loading, setLoading] = useState(false);
+  // As on the phone: paid in full now, or pay later (optionally with part of it paid now).
+  const [later, setLater] = useState(false);
   const [paidText, setPaidText] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -33,11 +36,13 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
   };
 
   const total = Math.round(rate * logCount);
-  // Anything left unpaid goes on the Dues list under the customer's name, so the name is needed then (the phone asks the same).
-  const owes = partPay && paidText !== '' && Number(paidText) < total && total > 0;
+  // Pay later with nothing typed means nothing paid now. Anything left unpaid goes on the Dues list under the customer's name,
+  // so the name is needed then (the phone asks the same).
+  const paidLater = Number(paidText || '0');
+  const owes = partPay && later && total > 0 && paidLater < total;
 
   const handleSave = async () => {
-    const paid = partPay ? paidNowFrom(paidText, total) : { ok: true as const, paid: undefined };
+    const paid = !partPay || !later ? { ok: true as const, paid: undefined } : paidNowFrom(paidText || '0', total);
     if (!paid.ok) { setError(paid.message); return; }
     let customer: Customer | undefined;
     if (owes) {
@@ -47,7 +52,7 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
     setError('');
     setLoading(true);
     try {
-      const res = await fetch('/api/game-logs', {
+      const res = await clubFetch('/api/game-logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -107,17 +112,20 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
         
         {partPay && (
           <div className="mb-[12px]">
-            <label className="block text-[12px] text-textSecondary mb-1" htmlFor="paid-now">Paid now</label>
-            <div className="flex gap-2">
-              <input
-                id="paid-now" inputMode="numeric" autoComplete="off" placeholder="Full amount" value={paidText} disabled={loading}
-                onChange={event => { setPaidText(event.target.value.replace(/\D/g, '').slice(0, 9)); setError(''); }}
-                className="flex-1 min-w-0 h-10 px-3 rounded-md border-0.5 border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green"
-              />
-              <button type="button" disabled={loading} onClick={() => { setPaidText(''); setError(''); }} className="h-10 px-3 rounded-md border-0.5 border-border text-[12px] text-textSecondary hover:bg-secondary">In full</button>
-              <button type="button" disabled={loading} onClick={() => { setPaidText('0'); setError(''); }} className="h-10 px-3 rounded-md border-0.5 border-border text-[12px] text-textSecondary hover:bg-secondary">Later</button>
+            <div className="text-[12px] text-textSecondary mb-1" id="paid-now-label">Paid now</div>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="paid-now-label">
+              <button type="button" role="radio" aria-checked={!later} disabled={loading} onClick={() => { setLater(false); setPaidText(''); setError(''); }}
+                className={`h-10 rounded-md border text-[13px] font-medium ${!later ? 'border-green bg-green/15 text-green' : 'border-border text-textSecondary hover:bg-secondary'}`}>Paid in full</button>
+              <button type="button" role="radio" aria-checked={later} disabled={loading} onClick={() => { setLater(true); setError(''); }}
+                className={`h-10 rounded-md border text-[13px] font-medium ${later ? 'border-amber bg-amber/15 text-amber' : 'border-border text-textSecondary hover:bg-secondary'}`}>Pay later</button>
             </div>
-            <div className="text-[11px] text-textTertiary mt-1">{owes ? `Rs ${(total - Number(paidText)).toLocaleString()} goes on the Dues list under this name.` : 'Leave blank if paid in full. Anything unpaid goes on the Dues list.'}</div>
+            {later && (
+              <label className="block mt-2"><span className="block text-[12px] text-textSecondary mb-1">Paid now, if any (Rs)</span>
+                <input id="paid-now" inputMode="numeric" autoComplete="off" placeholder="0" value={paidText} disabled={loading}
+                  onChange={event => { setPaidText(event.target.value.replace(/\D/g, '').slice(0, 9)); setError(''); }}
+                  className="w-full h-10 px-3 rounded-md border-0.5 border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green" /></label>
+            )}
+            <div className="text-[11px] text-textTertiary mt-1">{!later ? 'Nothing left unpaid.' : owes ? `Rs ${(total - paidLater).toLocaleString()} goes on the Dues list under this name.` : 'Nothing left to pay on this bill.'}</div>
           </div>
         )}
         {owes && (

@@ -8,8 +8,11 @@ import { WebEditError } from './web-club-view';
  * with the phone's own accounting code, so a bill reads the same on both.
  */
 export interface WebBooks {
-  /** 'synced' books can be adjusted from the website; 'legacy' ones (a Free club's own data) can only be read. */
-  mode: 'synced' | 'legacy';
+  /**
+   * 'synced': a Pro club shared with the phones. 'local': a Free club kept in this browser, like a Free phone keeps its club; both can be
+   * adjusted. 'legacy': the website's old server copy of a Free club, read only.
+   */
+  mode: 'synced' | 'legacy' | 'local';
   clubName: string;
   tables: { id: string; name: string }[];
   logs: Log[];

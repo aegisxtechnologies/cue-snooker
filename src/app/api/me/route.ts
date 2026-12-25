@@ -23,6 +23,8 @@ export async function GET() {
 
   return NextResponse.json({
     userId: context.userId,
+    // A Free club is kept in the browser, one copy per club: the browser keys its saved data by this id.
+    clubId: context.clubId,
     name: context.userName,
     role: context.userRole,
     clubName: extra?.name || club?.name || 'Snooker Club',

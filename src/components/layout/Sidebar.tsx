@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { Brand } from '@/components/BrandMark';
+import { forgetSignedIn } from '@/lib/browser-club';
 import {
   IconBrandWhatsapp,
   IconBuildingStore,
@@ -48,6 +49,7 @@ export default function Sidebar() {
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
+    forgetSignedIn();
     router.push('/login');
   };
 
@@ -59,8 +61,8 @@ export default function Sidebar() {
     { name: 'Tables', path: '/tables', icon: IconLayoutGrid },
     { name: 'History', path: '/log', icon: IconList, section: 'Records' },
     { name: 'Reports', path: '/reports', icon: IconChartBar },
-    // Unpaid bills by customer. Kept with History for everyone, though only a club on Pro has unpaid bills.
-    ...(profile?.sync === 'synced' ? [{ name: 'Dues', path: '/dues', icon: IconCash }] : []),
+    // Unpaid bills by customer: a Pro club, or a Free club kept in this browser. Not while Pro is paused.
+    ...(profile && profile.sync !== 'paused' ? [{ name: 'Dues', path: '/dues', icon: IconCash }] : []),
     { name: 'Settings', path: '/settings', icon: IconSettings, section: 'Club' },
     ...(owner ? [{ name: 'Help and support', path: '/support', icon: IconHeadset }] : []),
     ...(connected ? [

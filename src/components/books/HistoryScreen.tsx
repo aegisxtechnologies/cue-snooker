@@ -52,7 +52,7 @@ export default function HistoryScreen() {
         </div>
       </div>
 
-      {books.mode === 'synced' && dues && (
+      {books.mode !== 'legacy' && dues && (
         <Link href="/dues" className="flex items-center gap-3 p-3.5 bg-primary border border-border rounded-2xl hover:bg-secondary">
           <span className="flex-1 min-w-0">
             <span className="block font-semibold text-[16px]">Dues</span>
@@ -101,7 +101,7 @@ export default function HistoryScreen() {
         );
       })}
 
-      {books.mode === 'legacy' && <p className="text-[12px] text-textSecondary">Payments, refunds, discounts and corrections on a bill are part of CueCloud Pro. Club time: Asia/Karachi.</p>}
+      {books.mode === 'local' && <p className="text-[12px] text-textSecondary">Saved in this browser. Club time: Asia/Karachi.</p>}
       {toast && <div role="status" className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-[110] bg-secondary border border-border rounded-lg px-4 py-2.5 text-[13px] shadow-lg">{toast}</div>}
       {openId && <BillDialog books={books} logId={openId} now={now} onClose={() => setOpenId(null)} onChanged={async message => { await reload(); notify(message); }} />}
     </div>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { WebBooks } from '@/core/web-books';
+import { clubFetch } from '@/lib/browser-club';
 
 export type BooksState = 'loading' | 'ready' | 'paused' | 'error';
 
@@ -12,7 +13,7 @@ export function useBooks() {
 
   const reload = useCallback(async () => {
     try {
-      const response = await fetch('/api/club/books', { cache: 'no-store' });
+      const response = await clubFetch('/api/club/books', { cache: 'no-store' });
       if (response.status === 401) { window.location.href = '/login'; return; }
       if (response.status === 402) { setState('paused'); return; }
       if (!response.ok) throw new Error('Could not load the club books');

@@ -11,6 +11,7 @@ import { GAME_DURATIONS, GAME_TYPES, GameType } from '@/lib/constants';
 import WebToast from '@/components/WebToast';
 import { useDialog } from '@/lib/useDialog';
 import { proApi } from '@/lib/pro-client';
+import { clubFetch, exportBrowserBackup, forgetSignedIn, restoreBrowserBackup } from '@/lib/browser-club';
 
 export interface DbTable {
   id: string;
@@ -30,9 +31,11 @@ interface SettingsClientProps {
   syncedDurations?: Record<string, number>;
   /** One of the owner's extra clubs (opened on the Clubs page). Its name and city are edited there. */
   extraClub?: boolean;
+  /** A Free club kept in this browser: saved here, with a backup file, and erasable. */
+  browserClub?: boolean;
 }
 
-export default function SettingsClient({ initialTables, clubName, clubCity, isOwner = false, syncedDurations, extraClub = false }: SettingsClientProps) {
+export default function SettingsClient({ initialTables, clubName, clubCity, isOwner = false, syncedDurations, extraClub = false, browserClub = false }: SettingsClientProps) {
   const synced = syncedDurations !== undefined;
   const router = useRouter();
   const [showToast, setShowToast] = useState(false);
@@ -165,7 +168,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       // 1. Delete removed tables
       for (const id of removedIds) {
         promises.push(() =>
-          fetch('/api/tables', {
+          clubFetch('/api/tables', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id })
@@ -177,7 +180,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       for (const added of addedTables) {
         const t = editedTables.find(row => row.id === added.id) ?? added;
         promises.push(() =>
-          fetch('/api/tables', {
+          clubFetch('/api/tables', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: t.name, rates: t.rates })
@@ -199,7 +202,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
         if (nameChanged || ratesChanged) {
           promises.push(() =>
-            fetch('/api/tables', {
+            clubFetch('/api/tables', {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ id: edited.id, name: edited.name, rates: edited.rates })
@@ -212,7 +215,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       const keptIds = editedTables.filter(t => !t.id.startsWith('new-')).map(t => t.id);
       const savedOrder = dbTables.map(t => t.id).filter(id => keptIds.includes(id));
       if (synced && keptIds.join() !== savedOrder.join()) {
-        promises.push(() => fetch('/api/tables', {
+        promises.push(() => clubFetch('/api/tables', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ order: keptIds })
@@ -222,7 +225,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       // Timer lengths of a synced club are saved with the club, so the phones use them too.
       const durationsToSave = synced && JSON.stringify(durations) !== savedDurations.current;
       if (durationsToSave) {
-        promises.push(() => fetch('/api/club/durations', {
+        promises.push(() => clubFetch('/api/club/durations', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ durations })
@@ -248,7 +251,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       }
 
       // Fetch fresh tables to sync state
-      const res = await fetch('/api/tables');
+      const res = await clubFetch('/api/tables');
       if (res.ok) {
         const freshTables: DbTable[] = await res.json();
         const mapped = freshTables.map(t => ({
@@ -294,7 +297,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       setSaving(true);
       try {
         // The server checks this against the owner's real account password.
-        const res = await fetch('/api/club/data', {
+        const res = await clubFetch('/api/club/data', {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ password: confirmPassword }),
@@ -513,7 +516,9 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
       {isOwner && <ChangePasswordCard notify={triggerToast} />}
 
-      {isOwner && synced && (
+      {browserClub && <BrowserBackupCard notify={triggerToast} />}
+
+      {isOwner && synced && !browserClub && (
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
           <h2 className="text-[13px] font-medium mb-1">Your club with CueCloud Pro</h2>
           {[
@@ -535,7 +540,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
         </div>
       )}
 
-      {isOwner && !synced && (
+      {isOwner && (!synced || browserClub) && (
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
           <h2 className="text-[13px] font-medium mb-1">CueCloud Pro</h2>
           <Link href="/billing" className="flex w-full items-center justify-between py-[11px] text-left">
@@ -551,7 +556,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       {/* Danger Zone */}
       <div className="bg-primary border-0.5 border-red/30 rounded-lg p-[14px] mb-[10px]">
         <h2 className="text-[13px] font-medium text-red mb-[3px]">Danger zone</h2>
-        {synced ? (
+        {synced && !browserClub ? (
           <div className="text-[11px] text-textSecondary leading-relaxed">
             This club is shared with your phones, so its history cannot be erased from the website.
           </div>
@@ -599,6 +604,67 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       )}
 
       <WebToast message={toastMsg} show={showToast} />
+    </div>
+  );
+}
+
+/**
+ * A Free club lives in this browser, like a Free phone keeps its club on the phone. Clearing the browser's site data (or another
+ * computer) loses it, so the owner can keep a backup file and restore it here or in another browser.
+ */
+function BrowserBackupCard({ notify }: { notify: (message: string, ms?: number) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{ name: string; text: string } | null>(null);
+  const [error, setError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const download = async () => {
+    setBusy(true); setError('');
+    try {
+      const backup = await exportBrowserBackup();
+      const url = URL.createObjectURL(new Blob([backup.text], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url; link.download = backup.name; document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      notify(`Saved ${backup.name}. Keep it somewhere safe.`, 5000);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not make the backup.'); }
+    setBusy(false);
+  };
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError('');
+    if (file.size > 50 * 1024 * 1024) { setError('That file is too big to be a CueCloud backup.'); return; }
+    setPending({ name: file.name, text: await file.text() });
+  };
+  const restore = async () => {
+    if (!pending) return;
+    setBusy(true); setError('');
+    const problem = await restoreBrowserBackup(pending.text).catch(cause => (cause instanceof Error ? cause.message : 'Could not restore the backup.'));
+    if (problem) { setError(problem); setBusy(false); return; }
+    window.location.reload();
+  };
+  const button = 'text-[11px] px-[10px] py-[6px] rounded-md border-0.5 border-border bg-transparent text-textSecondary cursor-pointer font-sans hover:bg-secondary disabled:opacity-50';
+  return (
+    <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
+      <h2 className="text-[13px] font-medium mb-1">Saved in this browser</h2>
+      <p className="text-[11px] text-textTertiary mb-3 leading-relaxed">
+        On the Free plan your tables, bills and dues are kept in this browser, the way the phone app keeps them on the phone. They stay when you close
+        the browser, but clearing the browser&apos;s data, a private window or another computer won&apos;t have them. Keep a backup file to be safe.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => void download()} disabled={busy} className={button}>Download backup</button>
+        <button onClick={() => fileInput.current?.click()} disabled={busy} className={button}>Restore from a backup</button>
+        <input ref={fileInput} type="file" accept="application/json,.json" className="hidden" onChange={event => { void pick(event.target.files?.[0]); event.target.value = ''; }} />
+      </div>
+      {pending && (
+        <div className="mt-3 rounded-md border-0.5 border-border p-3" role="alertdialog" aria-labelledby="restore-title">
+          <p id="restore-title" className="text-[12px] text-textPrimary mb-2">Replace everything saved in this browser with <b>{pending.name}</b>? Bills made here since that backup are lost.</p>
+          <div className="flex gap-2">
+            <button onClick={() => void restore()} disabled={busy} className="text-[11px] px-[10px] py-[6px] rounded-md border border-red bg-redLight text-redDark cursor-pointer disabled:opacity-50">{busy ? 'Restoring…' : 'Restore this backup'}</button>
+            <button onClick={() => setPending(null)} disabled={busy} className={button}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {error && <p role="alert" className="mt-2 text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">{error}</p>}
     </div>
   );
 }
@@ -659,6 +725,7 @@ function SignOutRow() {
   const signOut = async () => {
     setBusy(true);
     await createSupabaseBrowserClient().auth.signOut();
+    forgetSignedIn();
     router.push('/login');
   };
   return (

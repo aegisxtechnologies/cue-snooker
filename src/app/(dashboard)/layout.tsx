@@ -19,7 +19,7 @@ export default function AppLayout({
   const [loading, setLoading] = useState(true);
   const [clubName, setClubName] = useState('');
   const [city, setCity] = useState('');
-  const [me, setMe] = useState<{ owner: boolean; connected: boolean }>({ owner: false, connected: false });
+  const [me, setMe] = useState<{ owner: boolean; connected: boolean; payLater: boolean }>({ owner: false, connected: false, payLater: false });
 
   useEffect(() => {
     fetch('/api/me')
@@ -30,7 +30,7 @@ export default function AppLayout({
         } else {
           if (typeof data?.clubName === 'string') setClubName(data.clubName);
           if (typeof data?.city === 'string') setCity(data.city);
-          setMe({ owner: data?.role === 'owner', connected: data?.role === 'owner' && (data?.sync === 'synced' || data?.sync === 'paused') });
+          setMe({ owner: data?.role === 'owner', connected: data?.role === 'owner' && (data?.sync === 'synced' || data?.sync === 'paused'), payLater: data?.sync !== 'paused' });
           setLoading(false);
         }
       })
@@ -59,7 +59,7 @@ export default function AppLayout({
         {/* Phone-width screens have no sidebar, so the name and mark sit in a slim bar at the top, as in the phone app. */}
         <header className="md:hidden flex items-center px-4 py-3 border-b border-border bg-primary shrink-0">
           <Brand size={28} sub={clubName}/>
-          {me.owner && <MoreMenu connected={me.connected}/>}
+          {me.owner && <MoreMenu connected={me.connected} payLater={me.payLater}/>}
         </header>
         <div className="flex-1 overflow-y-auto p-4 pb-[104px] md:p-[18px] md:px-5 md:pb-[18px]">
           <Announcements pro={me.connected} city={city} />

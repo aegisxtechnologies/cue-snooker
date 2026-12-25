@@ -13,12 +13,12 @@ import Sheet from '@/components/books/Sheet';
  * Phone-width screens have only the five tabs at the bottom, so the owner's other pages (support and the Pro pages) open from this
  * menu in the top bar. Wide screens list the same pages in the sidebar.
  */
-export default function MoreMenu({ connected }: { connected: boolean }) {
+export default function MoreMenu({ connected, payLater = false }: { connected: boolean; payLater?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const links = [
+    ...(payLater ? [{ href: '/dues', label: 'Dues', note: 'Who still owes money', icon: IconCash }] : []),
     ...(connected ? [
-      { href: '/dues', label: 'Dues', note: 'Who still owes money', icon: IconCash },
       { href: '/clubs', label: 'Clubs', note: 'Add a club or switch to another', icon: IconBuildingStore },
       { href: '/staff', label: 'Staff', note: 'Who can sign in on the phones', icon: IconUsers },
       { href: '/shifts', label: 'Shift report', note: 'Cash and sales by person', icon: IconReceipt2 },

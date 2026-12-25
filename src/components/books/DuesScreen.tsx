@@ -10,6 +10,7 @@ import ProPausedNotice from '@/components/club/ProPausedNotice';
 import BillDialog, { CustomerForm, saveCustomer } from './BillDialog';
 import Sheet from './Sheet';
 import { useBooks } from './useBooks';
+import { clubFetch } from '@/lib/browser-club';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const peopleText = (n: number) => (n === 1 ? '1 person' : `${n} people`);
@@ -56,8 +57,7 @@ export default function DuesScreen() {
 
       {books.mode === 'legacy' ? (
         <div className="bg-primary border border-border rounded-2xl p-4 text-[13px] text-textSecondary">
-          Pay later and the Dues list are part of CueCloud Pro. On Pro, a bill that is not paid in full asks for the customer&apos;s name, and they show up here until they pay.
-          <Link href="/billing" className="block mt-3 text-green font-medium">See plan and billing ›</Link>
+          These bills are read only, so there are no dues to show.
         </div>
       ) : <>
         <div className="bg-primary border border-border rounded-2xl p-4">
@@ -150,7 +150,7 @@ function PersonSheet({ person, now, clubName, onClose, onOpenBill, onChanged }: 
     let done = 0;
     try {
       for (const row of person.bills) {
-        const response = await fetch('/api/club/finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId: row.logId, action: 'collect', amount: row.due, reason: 'Dues cleared' }) });
+        const response = await clubFetch('/api/club/finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId: row.logId, action: 'collect', amount: row.due, reason: 'Dues cleared' }) });
         const json = await response.json().catch(() => ({})) as { error?: string };
         if (!response.ok) throw new Error(json.error || 'Could not save. Try again.');
         done++;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { GUIDE_REPLAY_EVENT, GUIDE_STEPS, guideDue, markGuideDone } from '@/core/web-guide';
 import AppGuide from './AppGuide';
+import { clubFetch } from '@/lib/browser-club';
 
 /**
  * Shows the first-time tour once to a new person on the Tables board, and again whenever Settings asks for it.
@@ -27,7 +28,7 @@ export default function GuideHost() {
         if (!guideDue({ id: me.userId, staff: me.role !== 'owner', hasHistory: false })) return;
         let hasHistory = false;
         if (me.role === 'owner') {
-          const books = await fetch('/api/club/books', { cache: 'no-store' }).then(r => r.ok ? r.json() : null) as { logs?: unknown[] } | null;
+          const books = await clubFetch('/api/club/books', { cache: 'no-store' }).then(r => r.ok ? r.json() : null) as { logs?: unknown[] } | null;
           hasHistory = !!books?.logs?.length;
         }
         if (live && guideDue({ id: me.userId, staff: me.role !== 'owner', hasHistory }) && window.location.pathname === '/tables') setOpen(true);

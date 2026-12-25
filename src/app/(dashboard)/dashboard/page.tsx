@@ -3,6 +3,8 @@ import { getClubContext } from '@/lib/auth';
 import { loadClubPageData } from '@/lib/web-club-data';
 import DashboardClient from '@/components/dashboard/DashboardClient';
 import ProPausedNotice from '@/components/club/ProPausedNotice';
+import LocalDashboard from '@/components/dashboard/LocalDashboard';
+import { webClub } from '@/lib/web-club';
 
 // Force dynamic rendering to ensure fresh, session-based user contexts on every load
 export const dynamic = 'force-dynamic';
@@ -13,7 +15,9 @@ export default async function DashboardPage() {
     redirect('/login');
   }
 
-  // A Pro owner's dashboard comes from the club the phones sync with; everyone else's from the website's own data.
+  // A Free club is kept in the browser (like a Free phone keeps its club), so its dashboard is drawn there.
+  if ((await webClub(context)).mode === 'legacy') return <LocalDashboard />;
+  // A Pro owner's dashboard comes from the club the phones sync with.
   const data = await loadClubPageData(context);
   if (data.mode === 'paused') return <ProPausedNotice />;
 

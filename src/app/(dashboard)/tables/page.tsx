@@ -9,6 +9,7 @@ import WebToast from '@/components/WebToast';
 import TablesSkeleton from '@/components/skeletons/TablesSkeleton';
 import ProPausedNotice from '@/components/club/ProPausedNotice';
 import { useTableStore } from '@/stores/useTableStore';
+import { clubFetch } from '@/lib/browser-club';
 import type { BoardLog, BoardSession, BoardTable } from '@/components/club/board-types';
 
 export default function TablesPage() {
@@ -24,7 +25,7 @@ export default function TablesPage() {
   const [logModalId, setLogModalId] = useState<string | null>(null);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [club, setClub] = useState<{ name: string; sync: 'synced' | 'paused' | 'legacy' }>({ name: '', sync: 'legacy' });
+  const [club, setClub] = useState<{ name: string; sync: 'synced' | 'paused' | 'legacy'; payLater: boolean }>({ name: '', sync: 'legacy', payLater: false });
 
   const [toastMsg, setToastMsg] = useState('');
   const [showToast, setShowToast] = useState(false);
@@ -36,7 +37,7 @@ export default function TablesPage() {
   const loadData = useCallback(async () => {
     const startedAt = mutations.current;
     try {
-      const res = await fetch('/api/tables/live');
+      const res = await clubFetch('/api/tables/live');
       if (res.ok) {
         const data = await res.json();
         if (mutations.current !== startedAt) return; // stale: the next refresh will bring the newer state
@@ -63,7 +64,7 @@ export default function TablesPage() {
   }, []);
 
   useEffect(() => {
-    fetch('/api/me').then(res => res.json()).then(data => { if (data && !data.error) setClub({ name: data.clubName ?? '', sync: data.sync ?? 'legacy' }); }).catch(() => undefined);
+    fetch('/api/me').then(res => res.json()).then(data => { if (data && !data.error) setClub({ name: data.clubName ?? '', sync: data.sync ?? 'legacy', payLater: data.sync !== 'paused' }); }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -111,7 +112,7 @@ export default function TablesPage() {
     setTimeout(() => setShowToast(false), 2500);
 
     try {
-      const res = await fetch('/api/sessions', {
+      const res = await clubFetch('/api/sessions', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId })
@@ -168,7 +169,7 @@ export default function TablesPage() {
   const gamesToday = gameLogs.reduce((total, log) => total + log.gamesCount, 0);
   const salesToday = gameLogs.reduce((total, log) => total + (log.cashAmount ?? 0), 0);
   const dateLabel = new Date(now).toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' });
-  const chip = club.sync === 'synced' ? { text: 'Synced', ok: true } : club.sync === 'paused' ? { text: 'Pro paused', ok: false } : undefined;
+  const chip = club.sync === 'synced' ? { text: 'Synced', ok: true } : club.sync === 'paused' ? { text: 'Pro paused', ok: false } : { text: 'Saved in this browser', ok: false };
 
   return (
     <div>
@@ -207,7 +208,7 @@ export default function TablesPage() {
       {logTable && (
         <LogModal 
           table={logTable} 
-          partPay={club.sync === 'synced'}
+          partPay={club.payLater}
           onClose={() => setLogModalId(null)}
           onLogged={handleLogged}
         />
