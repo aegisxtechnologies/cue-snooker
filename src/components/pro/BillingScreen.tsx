@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Sheet from '@/components/books/Sheet';
+import PasswordInput from '@/components/PasswordInput';
 import { paymentLateness, type Entitlement, type PaymentDto, type PlanConfig } from '@/core/entitlements';
 import { fillTemplate, groupAccount, groupMobile, waDigits, wholeRupees } from '@/core/pro-payment-format';
 import type { PaymentInfoDto, PaymentMethodDto } from '@/core/pro-payments';
@@ -260,7 +261,7 @@ function PasswordSheet({ email, body, cta, danger, onClose, onDone }: {
         <div className="text-[18px] font-bold mb-1">Confirm it&apos;s you</div>
         <p className="text-[13px] text-textSecondary mb-3">{body}</p>
         <Field id="confirm-password" label="Password" hint={`Signed in as ${email}`}>
-          <input id="confirm-password" type="password" autoFocus value={password} maxLength={72} onChange={event => setPassword(event.target.value)} className={FIELD} autoComplete="current-password"/>
+          <PasswordInput id="confirm-password" autoFocus value={password} maxLength={72} onChange={event => setPassword(event.target.value)} className={FIELD} autoComplete="current-password"/>
         </Field>
         {error && <ErrorText>{error}</ErrorText>}
         <button disabled={busy} className={`${danger ? DANGER : PRIMARY} mb-2`}>{busy ? 'Please wait…' : cta}</button>

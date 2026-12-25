@@ -9,6 +9,7 @@ import { settingsProblem } from '@/core/settings-check';
 import { useTableStore } from '@/stores/useTableStore';
 import { GAME_DURATIONS, GAME_TYPES, GameType } from '@/lib/constants';
 import WebToast from '@/components/WebToast';
+import PasswordInput from '@/components/PasswordInput';
 import { useDialog } from '@/lib/useDialog';
 import { proApi } from '@/lib/pro-client';
 import { clubFetch, exportBrowserBackup, forgetSignedIn, restoreBrowserBackup } from '@/lib/browser-club';
@@ -707,9 +708,9 @@ function ChangePasswordCard({ notify }: { notify: (message: string) => void }) {
       </button>
       {open && (
         <form className="flex flex-col gap-2 mt-3" onSubmit={event => { event.preventDefault(); void submit(); }}>
-          <input type="password" aria-label="Current password" placeholder="Current password" autoComplete="current-password" maxLength={72} value={current} onChange={e => setCurrent(e.target.value)} className={field} />
-          <input type="password" aria-label="New password" placeholder="New password" autoComplete="new-password" maxLength={72} value={next} onChange={e => setNext(e.target.value)} className={field} />
-          <input type="password" aria-label="Confirm new password" placeholder="Confirm new password" autoComplete="new-password" maxLength={72} value={again} onChange={e => setAgain(e.target.value)} className={field} />
+          <PasswordInput aria-label="Current password" placeholder="Current password" autoComplete="current-password" maxLength={72} value={current} onChange={e => setCurrent(e.target.value)} className={field} />
+          <PasswordInput aria-label="New password" placeholder="New password" autoComplete="new-password" maxLength={72} value={next} onChange={e => setNext(e.target.value)} className={field} />
+          <PasswordInput aria-label="Confirm new password" placeholder="Confirm new password" autoComplete="new-password" maxLength={72} value={again} onChange={e => setAgain(e.target.value)} className={field} />
           {error && <p role="alert" className="text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">{error}</p>}
           <button disabled={busy} className="self-end px-4 py-[7px] rounded-md border-none bg-textPrimary text-onInk text-[12px] font-medium cursor-pointer font-sans hover:opacity-90 disabled:opacity-50">{busy ? 'Updating…' : 'Update password'}</button>
         </form>
@@ -755,16 +756,17 @@ function EraseDialog({ password, onPassword, error, busy, onConfirm, onClose }: 
         </p>
         {error && <p role="alert" className="mb-3 text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">{error}</p>}
         <label htmlFor="erase-password" className="sr-only">Your password</label>
-        <input
-          id="erase-password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={event => onPassword(event.target.value)}
-          placeholder="Your password"
-          onKeyDown={event => { if (event.key === 'Enter' && !busy) onConfirm(); }}
-          className="w-full mb-4 px-[10px] py-[7px] text-[12px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
-        />
+        <div className="mb-4">
+          <PasswordInput
+            id="erase-password"
+            autoComplete="current-password"
+            value={password}
+            onChange={event => onPassword(event.target.value)}
+            placeholder="Your password"
+            onKeyDown={event => { if (event.key === 'Enter' && !busy) onConfirm(); }}
+            className="w-full px-[10px] py-[7px] text-[12px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
+          />
+        </div>
         <button onClick={onConfirm} disabled={busy || !password} className="w-full p-[9px] rounded-md border-none bg-red text-onInk text-[12px] font-medium cursor-pointer hover:opacity-90 disabled:opacity-50 font-sans">
           {busy ? 'Erasing…' : 'Delete everything'}
         </button>

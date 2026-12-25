@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Sheet from '@/components/books/Sheet';
+import PasswordInput from '@/components/PasswordInput';
 import { mayConfigureClub, mayManageStaff, mayViewReports, staffRoles, type StaffRole } from '@/core/staff-access';
 import type { TeamMember } from '@/core/staff-shifts';
 import { proApi } from '@/lib/pro-client';
@@ -227,10 +228,10 @@ function StaffForm({ member, clubName, otherClubs, onSaved, onRemove, onCancel }
       {role === 'manager' && <label className="flex items-center gap-2 text-[13px] mb-3 cursor-pointer"><input type="checkbox" checked={passwordOnly} onChange={event => setPasswordOnly(event.target.checked)}/> Require a password at sign-in instead of a PIN</label>}
       {usesPassword
         ? <Field id="staff-password" label={member && !member.hasPin ? 'New password' : 'Password'} hint={member && !member.hasPin ? 'Leave blank to keep the current password. At least 12 characters.' : 'At least 12 characters.'}>
-            <input id="staff-password" type="password" value={password} maxLength={128} onChange={event => setPassword(event.target.value)} className={FIELD} autoComplete="new-password"/>
+            <PasswordInput id="staff-password" value={password} maxLength={128} onChange={event => setPassword(event.target.value)} className={FIELD} autoComplete="new-password"/>
           </Field>
         : <Field id="staff-pin" label={member?.hasPin ? 'Reset PIN' : '4-digit PIN'} hint={member?.hasPin ? 'Leave blank to keep the current PIN.' : 'They use this PIN on a registered phone.'}>
-            <input id="staff-pin" type="password" value={pin} inputMode="numeric" maxLength={4} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} className={FIELD} autoComplete="off"/>
+            <PasswordInput id="staff-pin" value={pin} inputMode="numeric" maxLength={4} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} className={FIELD} autoComplete="off"/>
           </Field>}
       {member || !otherClubs.length
         ? <p className="text-[12px] text-textSecondary mb-3">Works at {member?.clubs?.join(', ') || clubName}</p>

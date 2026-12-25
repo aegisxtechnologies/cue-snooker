@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import BrandMark from '@/components/BrandMark';
+import PasswordInput from '@/components/PasswordInput';
 import { PASSWORD_MIN, passwordProblem } from '@/core/password-rule';
 import { cleanResetCode, resetEmailProblem, resetRequestMessage, resetSaveMessage, resetVerifyMessage, RESET_CODE_MIN, type AuthFault } from '@/core/password-reset';
 
@@ -109,7 +110,7 @@ export default function ForgotPasswordPage() {
         {messages}
         <div className="mb-5">
           <label htmlFor="reset-password" className="block text-[11px] text-textSecondary mb-[5px]">New password</label>
-          <input id="reset-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={`At least ${PASSWORD_MIN} characters`} minLength={PASSWORD_MIN} maxLength={72} required autoFocus className={FIELD} />
+          <PasswordInput id="reset-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={`At least ${PASSWORD_MIN} characters`} minLength={PASSWORD_MIN} maxLength={72} required autoFocus className={FIELD} />
         </div>
         <button type="submit" disabled={loading} className={BUTTON}>{loading ? 'Saving…' : 'Save password'}</button>
         {back}

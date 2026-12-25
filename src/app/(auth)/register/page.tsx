@@ -7,15 +7,16 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { PASSWORD_MIN } from '@/core/password-rule';
 import { errorMessage } from '@/lib/error-message';
 import BrandMark from '@/components/BrandMark';
+import PasswordInput from '@/components/PasswordInput';
 
 // 16px on a phone stops iPhone Safari zooming in when a field is tapped; the original 13px returns from the small breakpoint up.
 const FIELD = 'w-full px-[10px] py-2 text-[16px] sm:text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans';
 
-function Field({ id, label, ...input }: { id: string; label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+function Field({ id, label, type, ...input }: { id: string; label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div>
       <label htmlFor={id} className="block text-[11px] text-textSecondary mb-[5px]">{label}</label>
-      <input id={id} className={FIELD} {...input} />
+      {type === 'password' ? <PasswordInput id={id} className={FIELD} {...input} /> : <input id={id} type={type} className={FIELD} {...input} />}
     </div>
   );
 }
