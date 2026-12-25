@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { proApi, ProClientError } from '@/lib/pro-client';
 import Sheet from '@/components/books/Sheet';
 
@@ -45,6 +46,8 @@ export default function DevicesScreen() {
 
   return (
     <div className="flex flex-col gap-3 max-w-[640px]">
+      {/* Phones have no sidebar, so give a way back to Settings, where this page is opened from. */}
+      <Link href="/settings" className="md:hidden text-[13px] text-textSecondary hover:text-textPrimary self-start">‹ Settings</Link>
       <div className="flex items-center justify-between gap-3 min-h-[48px]">
         <h1 className="text-[22px] font-bold tracking-tight">Devices</h1>
         <span className="text-[12px] text-textSecondary">{devices.length}{limit ? ` of ${limit}` : ''} signed in</span>

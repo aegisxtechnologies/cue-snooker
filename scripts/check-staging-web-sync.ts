@@ -234,15 +234,23 @@ async function main() {
     equal([after.tables.find((t: any) => t.id === tableA.id), after.durations], [was, before.durations], 'club changed after refused edits');
   });
   const bearer = (path: string, body?: unknown) => get(ORIGIN + path, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: 'Bearer ' + session.access_token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).then(async r => ({ status: r.status, json: await r.json().catch(() => undefined) as any }));
-  await check('an owner can send a support request, see it listed and reply in it (leaves one test request in the admin inbox)', async () => {
-    const opened = await bearer('/api/owner/support', { subject: '[automated check] ignore', body: 'Automated staging check. Nothing to do; this can be marked resolved.' });
-    equal(opened.status, 200, 'open ' + JSON.stringify(opened.json));
-    const reply = await bearer('/api/owner/support', { ticketId: opened.json.id, body: 'Automated reply.' });
+  await check('an owner can send a support request, see it listed and reply in it (keeps at most one test request open)', async () => {
+    // An owner may only have a few requests open, so the check reuses its own earlier request instead of opening a new one every run.
+    const SUBJECT = '[automated check] ignore';
+    const before = await bearer('/api/owner/support');
+    equal(before.status, 200, 'list ' + JSON.stringify(before.json));
+    let id: string | undefined = before.json.tickets.find((t: any) => t.subject === SUBJECT && t.status !== 'resolved')?.id;
+    if (!id) {
+      const opened = await bearer('/api/owner/support', { subject: SUBJECT, body: 'Automated staging check. Nothing to do; this can be marked resolved.' });
+      equal(opened.status, 200, 'open ' + JSON.stringify(opened.json));
+      id = opened.json.id as string;
+    }
+    const count = before.json.tickets.find((t: any) => t.id === id)?.messages.length ?? 1;
+    const reply = await bearer('/api/owner/support', { ticketId: id, body: 'Automated reply.' });
     equal(reply.status, 200, 'reply ' + JSON.stringify(reply.json));
-    const listed = await bearer('/api/owner/support');
-    const ticket = listed.json.tickets.find((t: any) => t.id === opened.json.id);
+    const ticket = (await bearer('/api/owner/support')).json.tickets.find((t: any) => t.id === id);
     truthy(ticket, 'request not listed');
-    equal(ticket.messages.map((m: any) => m.author), ['owner', 'owner'], 'messages');
+    equal([ticket.messages.length, ticket.messages[ticket.messages.length - 1].author], [count + 1, 'owner'], 'the reply is on the request');
     equal((await bearer('/api/owner/support', { subject: '', body: '' })).status >= 400, true, 'empty request accepted');
   });
 

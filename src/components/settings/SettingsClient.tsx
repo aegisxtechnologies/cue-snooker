@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { GUIDE_REPLAY_EVENT } from '@/core/web-guide';
 import { settingsProblem } from '@/core/settings-check';
 import { useTableStore } from '@/stores/useTableStore';
 import { GameType } from '@/lib/constants';
-import Toast from '@/components/Toast';
+import WebToast from '@/components/WebToast';
+import { useDialog } from '@/lib/useDialog';
 
 export interface DbTable {
   id: string;
@@ -414,6 +417,9 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
         </div>
       )}
 
+      {/* On a phone there is no sidebar, so signing out lives here (a shared club phone must be able to sign out). */}
+      <SignOutRow />
+
       {/* Danger Zone */}
       <div className="bg-primary border-0.5 border-red/30 rounded-lg p-[14px] mb-[10px]">
         <h2 className="text-[13px] font-medium text-red mb-[3px]">Danger zone</h2>
@@ -449,51 +455,79 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
       {/* Password Confirmation Modal */}
       {showDeleteModal && (
-        <div className="fixed inset-0 bg-black/45 flex items-center justify-center z-[200]">
-          <div className="bg-primary rounded-xl p-5 w-[300px] border-0.5 border-border">
-            <div className="text-[14px] font-medium mb-[4px] text-red">Confirm data erasure</div>
-            <div className="text-[11px] text-textSecondary mb-[14px] leading-relaxed">
-              Are you sure you want to delete all club metrics? Please enter your owner password to confirm:
-            </div>
-            
-            {deleteError && (
-              <div className="mb-3 text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">
-                {deleteError}
-              </div>
-            )}
-
-            <div className="mb-4">
-              <input 
-                type="password" 
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Enter password" 
-                onKeyDown={(e) => e.key === 'Enter' && handleEraseConfirm()}
-                className="w-full px-[10px] py-[7px] text-[12px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
-              />
-            </div>
-            
-            <button 
-              onClick={handleEraseConfirm}
-              className="w-full p-[9px] rounded-md border-none bg-red text-onInk text-[12px] font-medium cursor-pointer hover:opacity-90 font-sans"
-            >
-              Delete everything
-            </button>
-            <button 
-              onClick={() => {
-                setShowDeleteModal(false);
-                setConfirmPassword('');
-                setDeleteError(null);
-              }}
-              className="w-full p-[6px] rounded-md border-0.5 border-border bg-transparent text-[11px] text-textSecondary cursor-pointer hover:bg-secondary font-sans mt-[5px]"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        <EraseDialog
+          password={confirmPassword}
+          onPassword={setConfirmPassword}
+          error={deleteError}
+          busy={saving}
+          onConfirm={() => void handleEraseConfirm()}
+          onClose={() => {
+            if (saving) return;
+            setShowDeleteModal(false);
+            setConfirmPassword('');
+            setDeleteError(null);
+          }}
+        />
       )}
 
-      <Toast message={toastMsg} show={showToast} />
+      <WebToast message={toastMsg} show={showToast} />
+    </div>
+  );
+}
+
+/** Phone-width only: the sidebar (with its sign-out button) is hidden there. */
+function SignOutRow() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const signOut = async () => {
+    setBusy(true);
+    await createSupabaseBrowserClient().auth.signOut();
+    router.push('/login');
+  };
+  return (
+    <div className="md:hidden bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px] flex items-center justify-between gap-3">
+      <div>
+        <h2 className="text-[13px] font-medium">Account</h2>
+        <p className="text-[11px] text-textSecondary">Sign out of the website on this phone.</p>
+      </div>
+      <button onClick={() => void signOut()} disabled={busy} className="h-9 px-4 rounded-md border-0.5 border-border text-[13px] font-medium hover:bg-secondary disabled:opacity-50">
+        {busy ? 'Signing out…' : 'Sign out'}
+      </button>
+    </div>
+  );
+}
+
+/** The erase confirmation: Esc or a tap outside cancels, focus stays inside, and the password is checked by the server. */
+function EraseDialog({ password, onPassword, error, busy, onConfirm, onClose }: {
+  password: string; onPassword: (value: string) => void; error: string | null; busy: boolean; onConfirm: () => void; onClose: () => void;
+}) {
+  const box = useDialog(onClose);
+  return (
+    <div className="fixed inset-0 bg-black/45 flex items-center justify-center z-[200] p-4" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="erase-title" aria-describedby="erase-text" tabIndex={-1} className="bg-primary rounded-xl p-5 w-full max-w-[320px] border-0.5 border-border outline-none">
+        <h2 id="erase-title" className="text-[14px] font-medium mb-[4px] text-red">Erase all club data?</h2>
+        <p id="erase-text" className="text-[11px] text-textSecondary mb-[14px] leading-relaxed">
+          Every bill, report and table total is deleted for good. Enter the password you sign in with to confirm.
+        </p>
+        {error && <p role="alert" className="mb-3 text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">{error}</p>}
+        <label htmlFor="erase-password" className="sr-only">Your password</label>
+        <input
+          id="erase-password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={event => onPassword(event.target.value)}
+          placeholder="Your password"
+          onKeyDown={event => { if (event.key === 'Enter' && !busy) onConfirm(); }}
+          className="w-full mb-4 px-[10px] py-[7px] text-[12px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans"
+        />
+        <button onClick={onConfirm} disabled={busy || !password} className="w-full p-[9px] rounded-md border-none bg-red text-onInk text-[12px] font-medium cursor-pointer hover:opacity-90 disabled:opacity-50 font-sans">
+          {busy ? 'Erasing…' : 'Delete everything'}
+        </button>
+        <button onClick={onClose} disabled={busy} className="w-full p-[6px] rounded-md border-0.5 border-border bg-transparent text-[11px] text-textSecondary cursor-pointer hover:bg-secondary font-sans mt-[5px]">
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import CueBoard from '@/components/club/CueBoard';
 import StartModal from '@/components/tables/StartModal';
 import LogModal from '@/components/tables/LogModal';
 import RunningDialog from '@/components/tables/RunningDialog';
-import Toast from '@/components/Toast';
+import WebToast from '@/components/WebToast';
 import TablesSkeleton from '@/components/skeletons/TablesSkeleton';
 import ProPausedNotice from '@/components/club/ProPausedNotice';
 import { useTableStore } from '@/stores/useTableStore';
@@ -213,7 +213,7 @@ export default function TablesPage() {
         />
       )}
 
-      <Toast message={toastMsg} show={showToast} />
+      <WebToast message={toastMsg} show={showToast} />
     </div>
   );
 }
