@@ -16,13 +16,17 @@ export async function GET() {
   });
 
   // 'synced': this website and the owner's phones share one club. 'paused': Pro lapsed. 'legacy': the website's own data.
-  const sync = await webClub(context).then(web => web.mode, () => 'legacy' as const);
+  const web = await webClub(context).catch(() => ({ mode: 'legacy' as const }));
+  const sync = web.mode;
+  // An owner with several clubs may be looking at an extra club picked on this browser (Clubs page).
+  const extra = web.mode === 'synced' ? web.extra : undefined;
 
   return NextResponse.json({
     userId: context.userId,
     name: context.userName,
     role: context.userRole,
-    clubName: club?.name || 'Snooker Club',
+    clubName: extra?.name || club?.name || 'Snooker Club',
+    extraClub: !!extra,
     suspended: club?.suspended || false,
     sync,
     isSuperAdmin: await checkSuperAdmin()

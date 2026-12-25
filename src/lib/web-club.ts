@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { accessAudit } from './access-audit';
 import type { ClubContext } from './auth';
+import { chosenClubCookie, chosenSyncClub } from './club-choice';
 import { refreshClubStats } from './club-stats';
 import { seedState } from './club-seed';
 import { digest } from './device-sync';
@@ -21,14 +22,18 @@ import { WebEditError, mergeRates, webDeviceId } from '../core/web-club-view';
 export type WebClub =
   | { mode: 'legacy' }
   | { mode: 'paused' }
-  | { mode: 'synced'; clubId: string; ownerId: string };
+  | { mode: 'synced'; clubId: string; ownerId: string; extra?: { proClubId: string; name: string; city: string } };
 
 export type SyncedWebClub = Extract<WebClub, { mode: 'synced' }>;
 
 /** Prisma's "table/column does not exist" codes: a database that was never given the cloud-sync tables. Any other failure is a real fault. */
 const isMissingSchema = (error: unknown) => ['P2021', 'P2022'].includes((error as { code?: string } | null)?.code ?? '');
 
-export async function webClub(context: ClubContext): Promise<WebClub> {
+/**
+ * `choice` is the extra club picked on this browser (see club-choice.ts); left out, it is read from the request cookies.
+ * A pick that is not this owner's live, cloud-linked club is ignored and the main club is shown.
+ */
+export async function webClub(context: ClubContext, choice?: string | null): Promise<WebClub> {
   if (context.userRole !== 'owner' || !context.supabaseId) return { mode: 'legacy' };
   const ownerId = context.supabaseId;
   let linked: { id: string } | null;
@@ -48,6 +53,8 @@ export async function webClub(context: ClubContext): Promise<WebClub> {
     return { mode: 'legacy' };
   }
   if (!entitlement.features.includes('sync') || !entitlement.features.includes('web')) return linked ? { mode: 'paused' } : { mode: 'legacy' };
+  const chosen = await chosenSyncClub(ownerId, choice === undefined ? await chosenClubCookie() : choice, entitlement);
+  if (chosen) return { mode: 'synced', clubId: chosen.syncClubId, ownerId, extra: { proClubId: chosen.proClubId, name: chosen.name, city: chosen.city } };
   return { mode: 'synced', clubId: linked?.id ?? await provisionSyncedClub(context, ownerId), ownerId };
 }
 

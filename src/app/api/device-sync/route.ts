@@ -5,6 +5,7 @@ import { refreshClubStats } from '@/lib/club-stats';
 import { applyEvent, type State, type Event } from '@/core/club-sync';
 import { syncEntitlementOf } from '@/lib/pro-auth';
 import { onlyWebEditsSince } from '@/lib/web-club';
+import { noteConflict } from '@/lib/sync-conflicts';
 import { mayPerform } from '@/core/staff-access';
 import { AccessError,accessResponse,deviceFor,staffFor,publicGrant,staffHeaders as headers } from '@/lib/staff-auth';
 export const dynamic='force-dynamic';
@@ -89,7 +90,7 @@ export async function POST(request:Request){
      &&await onlyWebEditsSince(tx,club.id,event.baseRevision,revision);
     if(!lagging&&(event.baseRevision!==revision||body.reviewRevision!==undefined)){
      const reviewToken=request.headers.get('X-Cue-Review-Token');
-     if(!reviewToken||body.reviewRevision!==revision)return {conflict:true};
+     if(!reviewToken||body.reviewRevision!==revision){await noteConflict(tx,club.id,device.id,staffSession?.staffId??null,event,revision);return {conflict:true};}
      const reviewer=await staffFor(tx,currentDevice,reviewToken).catch(()=>{throw new AccessError(401,'REVIEW_EXPIRED','The Owner review session expired. Sign in again; original changes are preserved.');});
      if(reviewer.staff.role!=='owner')throw new AccessError(403,'OWNER_REQUIRED','Only an owner can approve conflict retries.');
      approvedRebase=true;
@@ -101,7 +102,7 @@ export async function POST(request:Request){
     }
     const actor=staffSession?{id:staffSession.staffId,name:staffSession.staff.name,sessionId:staffSession.id}:undefined;
     try{state=applyEvent(state,{...event,actor},device.id,approvedRebase);}
-    catch(error){if(lagging)return {conflict:true};throw error;}
+    catch(error){if(lagging){await noteConflict(tx,club.id,device.id,staffSession?.staffId??null,event,revision);return {conflict:true};}throw error;}
     revision++;
     await tx.deviceSyncReceipt.create({data:{clubId:club.id,eventId:event.id,deviceId:device.id,digest:hash,actorId:staffSession?.staffId,staffSessionId:staffSession?.id,action:event.operation.kind}});
     acknowledged.push(event.id);

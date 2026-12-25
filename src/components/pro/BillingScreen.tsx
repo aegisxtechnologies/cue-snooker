@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Sheet from '@/components/books/Sheet';
-import { paymentLateness, type Entitlement, type PaymentDto } from '@/core/entitlements';
+import { paymentLateness, type Entitlement, type PaymentDto, type PlanConfig } from '@/core/entitlements';
 import { fillTemplate, groupAccount, groupMobile, waDigits, wholeRupees } from '@/core/pro-payment-format';
 import type { PaymentInfoDto, PaymentMethodDto } from '@/core/pro-payments';
-import { proApi } from '@/lib/pro-client';
+import { proApi, ProClientError } from '@/lib/pro-client';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { CARD, DANGER, ErrorText, FIELD, Field, longDate, messageOf, OUTLINE, PageHeader, PRIMARY, rs, useToast } from './ProUi';
 
@@ -15,10 +15,20 @@ const METHOD_NAMES: Record<string, string> = { easypaisa: 'Easypaisa', jazzcash:
 const FALLBACK_TEMPLATE = 'Hi, I paid Rs {amount} for {club}. Code {code}.';
 const planLabel = (e: Entitlement) => `${e.period === 'year' ? 'Yearly' : e.period === 'month' ? 'Monthly' : e.planName} · ${rs(e.priceRs)}`;
 type Ask = 'cancel' | 'resume';
+/** How Pro starts on this server: a free trial (development), a request to CueCloud (manual payment), or not yet. */
+export type StartMode = 'trial' | 'request' | 'unavailable';
+/** A club that can keep running after Pro ends. `id` null is the main club. */
+export interface KeepChoice { id: string | null; name: string; city: string }
 
-/** Plan and billing, as on the phone. Cancel and Keep Pro ask for the password again, as the phone does. */
-export default function BillingScreen({ initial, email, clubName }: { initial: Entitlement; email: string; clubName: string }) {
+/** Plan and billing, as on the phone. Starting, cancelling and keeping Pro ask for the password again, as the phone does. */
+export default function BillingScreen({ initial, email, clubName, plans, startMode, keepChoices }: {
+  initial: Entitlement; email: string; clubName: string; plans: PlanConfig[]; startMode: StartMode; keepChoices: KeepChoice[];
+}) {
   const [e, setE] = useState(initial);
+  // With several clubs on the cloud, the owner picks the one that keeps running after Pro ends (the main club unless they choose).
+  const [keep, setKeep] = useState<string | null>(() => keepChoices.some(club => club.id === initial.activeClubId) ? initial.activeClubId ?? null : null);
+  const several = keepChoices.length > 1;
+  const kept = keepChoices.find(club => club.id === (keepChoices.some(c => c.id === e.activeClubId) ? e.activeClubId ?? null : null)) ?? keepChoices[0];
   const [payments, setPayments] = useState<PaymentDto[]>(initial.history);
   const [info, setInfo] = useState<PaymentInfoDto | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -76,8 +86,8 @@ export default function BillingScreen({ initial, email, clubName }: { initial: E
           {e.billedBy && <div className="flex justify-between py-2"><dt className="text-textSecondary">Billed by</dt><dd>{e.billedBy}</dd></div>}
         </dl>
       </div>
-      {e.cancelScheduled && <div role="note" className="rounded-xl border border-border bg-secondary px-4 py-3 text-[13px]">Pro ends on {longDate(e.periodEnd)}. Nothing is deleted when it does.</div>}
-      {e.state === 'free' && <div className={`${CARD} text-[13px] text-textSecondary`}>To start CueCloud Pro, open Settings in the CueCloud phone app and choose Upgrade.</div>}
+      {e.cancelScheduled && <div role="note" className="rounded-xl border border-border bg-secondary px-4 py-3 text-[13px]">Pro ends on {longDate(e.periodEnd)}. Nothing is deleted when it does.{several && kept ? ` ${kept.name} keeps running after that.` : ''}</div>}
+      {(e.state === 'free' || (e.state === 'paused' && !manual)) && <StartPro plans={plans} mode={startMode} paused={e.state === 'paused'} email={email} clubName={clubName}/>}
       {error && <ErrorText>{error}</ErrorText>}
 
       {manual && !e.cancelScheduled && <button disabled={busy} onClick={() => void openHowToPay()} className={late ? PRIMARY : OUTLINE}>{busy ? 'Loading…' : 'How to pay'}</button>}
@@ -110,7 +120,20 @@ export default function BillingScreen({ initial, email, clubName }: { initial: E
             <li>! Extra clubs, other phones, staff sign-ins, cloud backup and this website&apos;s Pro pages pause.</li>
             <li>✓ Nothing is deleted. You can export your data any time.</li>
           </ul>
-          <p className="text-[12px] text-textSecondary mb-4">With more than one club, the first club you made keeps running. To choose another, cancel from the phone app.</p>
+          {several && (
+            <fieldset className="mb-4">
+              <legend className="text-[14px] font-semibold mb-2">Which club keeps running?</legend>
+              <div className="flex flex-col gap-2">
+                {keepChoices.map(club => (
+                  <label key={club.id ?? 'main'} className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 cursor-pointer ${keep === club.id ? 'border-green bg-green/5' : 'border-border'}`}>
+                    <input type="radio" name="keep-club" checked={keep === club.id} onChange={() => setKeep(club.id)} className="accent-green"/>
+                    <span className="min-w-0"><span className="block text-[14px]">{club.name}</span><span className="block text-[12px] text-textSecondary">{club.id === null ? 'Main club' : 'Extra club'}{club.city ? ` · ${club.city}` : ''}</span></span>
+                  </label>
+                ))}
+              </div>
+              <p className="text-[12px] text-textSecondary mt-2">The other clubs pause until Pro is back. Nothing in them is deleted.</p>
+            </fieldset>
+          )}
           <button onClick={() => setCancelOpen(false)} className={`${PRIMARY} mb-2`}>Keep Pro</button>
           {play
             ? <a href={PLAY_SUBSCRIPTIONS} target="_blank" rel="noopener noreferrer" className={`${OUTLINE} inline-flex items-center justify-center !text-red`}>Cancel in Google Play</a>
@@ -122,12 +145,97 @@ export default function BillingScreen({ initial, email, clubName }: { initial: E
         cta={ask === 'cancel' ? 'Cancel Pro' : 'Keep Pro'}
         onClose={() => setAsk(null)}
         onDone={async () => {
-          const result = await proApi<{ entitlement: Entitlement }>(ask === 'cancel' ? '/api/pro/cancel' : '/api/pro/resume', 'POST', {});
+          const result = await proApi<{ entitlement: Entitlement }>(ask === 'cancel' ? '/api/pro/cancel' : '/api/pro/resume', 'POST', ask === 'cancel' && several ? { activeClubId: keep } : {});
           setE(result.entitlement); setPayments(result.entitlement.history); setAsk(null);
           show(ask === 'cancel' ? `Pro will end on ${longDate(result.entitlement.periodEnd)}` : 'Pro will keep running');
         }}/>}
       {payOpen && info && <HowToPay info={info} entitlement={e} clubName={clubName} email={email} onClose={() => setPayOpen(false)} onChanged={setInfo} onToast={show}/>}
       {toast}
+    </div>
+  );
+}
+
+const FEATURES: [string, string][] = [
+  ['Several clubs', 'one account'],
+  ['Sync', 'phones, tablets and this website'],
+  ['Staff accounts', 'roles and PINs'],
+  ['Cloud backup', 'and the shift report'],
+  ['Daily WhatsApp summary', 'automatic'],
+];
+
+/**
+ * Upgrade, as on the phone's Pro screen. Prices and trial length come from the plans set in the owner console. The server decides
+ * how Pro starts: a free trial where that is switched on, otherwise a request to CueCloud, who activates Pro once you have paid.
+ */
+function StartPro({ plans, mode, paused, email, clubName }: { plans: PlanConfig[]; mode: StartMode; paused: boolean; email: string; clubName: string }) {
+  const [picked, setPicked] = useState('pro_yearly');
+  const [ask, setAsk] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const monthly = plans.find(p => p.key === 'pro_monthly'), yearly = plans.find(p => p.key === 'pro_yearly');
+  const plan = plans.find(p => p.key === picked) ?? plans[0];
+  const saved = monthly && yearly ? Math.floor(12 - yearly.priceRs / monthly.priceRs) : 0;
+  const label = (p: PlanConfig) => p.key === 'pro_yearly' ? 'Yearly' : 'Monthly';
+  const request = async () => {
+    if (!plan) return;
+    setBusy(true); setError('');
+    try {
+      await proApi('/api/owner/support', 'POST', {
+        subject: paused ? 'Restart CueCloud Pro' : 'Start CueCloud Pro',
+        body: `Please ${paused ? 'restart' : 'start'} CueCloud Pro for ${clubName} on the ${label(plan).toLowerCase()} plan (${rs(plan.priceRs)}). Sent from the website.`,
+      });
+      setSent(true);
+    } catch (cause) { setError(messageOf(cause)); }
+    setBusy(false);
+  };
+  const tile = (p: PlanConfig | undefined, per: string, extra: string) => p && (
+    <label key={p.key} className={`flex-1 rounded-xl border p-3 cursor-pointer ${picked === p.key ? 'border-green bg-green/5' : 'border-border'}`}>
+      <span className="flex items-center justify-between mb-1">
+        <b className="text-[14px]">{label(p)}</b>
+        <input type="radio" name="pro-plan" checked={picked === p.key} onChange={() => setPicked(p.key)} className="accent-green"/>
+      </span>
+      <span className="block text-[20px] font-bold">{rs(p.priceRs)}</span>
+      <span className="block text-[12px] text-textSecondary">{per}</span>
+      {extra && <span className="block text-[12px] text-green mt-1">{extra}</span>}
+    </label>
+  );
+  const trialDays = plan?.trialDays ?? 0;
+  return (
+    <div className={CARD}>
+      <div className="text-[16px] font-bold mb-1">{paused ? 'Pro is paused' : 'Run every club from one account'}</div>
+      <p className="text-[13px] text-textSecondary mb-3">{paused ? 'Nothing was deleted. Start Pro again to bring everything back.' : 'Everything in Free stays. Pro adds the cloud, your team and more clubs.'}</p>
+      {plans.length === 0
+        ? <p className="text-[13px] text-textSecondary mb-3">Prices are not available right now.</p>
+        : <fieldset className="mb-3"><legend className="sr-only">Plan</legend><div className="flex gap-2">
+            {tile(monthly, 'per month', '')}
+            {tile(yearly, 'per year', saved > 0 ? `Save ${saved} months` : '')}
+          </div></fieldset>}
+      <ul className="text-[13px] flex flex-col gap-1.5 mb-3">
+        {FEATURES.map(([title, sub]) => <li key={title}>✓ <b>{title}</b> <span className="text-textSecondary">· {sub}</span></li>)}
+      </ul>
+      <p className="text-[12px] text-textSecondary mb-3">Your tables, rates and history move up with you. Nothing is lost.</p>
+      {error && <ErrorText>{error}</ErrorText>}
+      {mode === 'trial' && <button disabled={!plan || busy} onClick={() => setAsk(true)} className={PRIMARY}>{trialDays ? `Start ${trialDays}-day free trial` : 'Start Pro'}</button>}
+      {mode === 'request' && (sent
+        ? <p role="status" className="rounded-md bg-green/10 text-[13px] px-3 py-2">Request sent. CueCloud replies in <Link href="/support" className="underline">Help and support</Link> with how to pay, and turns Pro on once the payment arrives.</p>
+        : <>
+          <button disabled={!plan || busy} onClick={() => void request()} className={PRIMARY}>{busy ? 'Sending…' : paused ? 'Ask CueCloud to restart Pro' : 'Ask CueCloud to start Pro'}</button>
+          <p className="text-[12px] text-textSecondary mt-2">Pro is paid to CueCloud directly. They send you the payment details and turn Pro on when your payment arrives.</p>
+        </>)}
+      {mode === 'unavailable' && <>
+        <button disabled className={PRIMARY}>Coming soon</button>
+        <p className="text-[12px] text-textSecondary mt-2">Buying Pro is not open yet. <Link href="/support" className="underline">Message CueCloud</Link> if you would like it now.</p>
+      </>}
+      {ask && plan && <PasswordSheet email={email} body="Enter your CueCloud password to start Pro." cta={trialDays ? 'Start trial' : 'Start Pro'}
+        onClose={() => setAsk(false)}
+        onDone={async () => {
+          try { await proApi('/api/pro/subscribe', 'POST', { planKey: plan.key }); }
+          // Already on Pro (started on a phone a moment ago): show the current plan instead of failing.
+          catch (cause) { if (!(cause instanceof ProClientError && cause.code === 'ALREADY_PRO')) throw cause; }
+          // Sidebar, Pro pages and the club all change with the plan, so load the site again.
+          window.location.reload();
+        }}/>}
     </div>
   );
 }

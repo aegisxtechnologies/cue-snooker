@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import {
-  IconBrandWhatsapp, IconCloudUpload, IconCreditCard, IconDeviceMobile, IconHeadset, IconMenu2, IconReceipt2, IconSparkles, IconUsers,
+  IconBrandWhatsapp, IconBuildingStore, IconCloudUpload, IconCreditCard, IconDeviceMobile, IconHeadset, IconMenu2, IconReceipt2, IconRefreshAlert,
+  IconSparkles, IconUsers,
 } from '@tabler/icons-react';
 import Sheet from '@/components/books/Sheet';
 
@@ -17,13 +18,15 @@ export default function MoreMenu({ connected }: { connected: boolean }) {
   const pathname = usePathname();
   const links = [
     ...(connected ? [
+      { href: '/clubs', label: 'Clubs', note: 'Add a club or switch to another', icon: IconBuildingStore },
       { href: '/staff', label: 'Staff', note: 'Who can sign in on the phones', icon: IconUsers },
       { href: '/shifts', label: 'Shift report', note: 'Cash and sales by person', icon: IconReceipt2 },
       { href: '/devices', label: 'Devices', note: 'Phones signed in to this club', icon: IconDeviceMobile },
+      { href: '/conflicts', label: 'Sync conflicts', note: 'Phone changes waiting for review', icon: IconRefreshAlert },
       { href: '/backups', label: 'Cloud backup', note: 'Back up and restore', icon: IconCloudUpload },
       { href: '/summary', label: 'WhatsApp summary', note: 'The nightly sales message', icon: IconBrandWhatsapp },
-      { href: '/billing', label: 'Plan and billing', note: 'Your plan and payments', icon: IconCreditCard },
     ] : []),
+    { href: '/billing', label: 'Plan and billing', note: connected ? 'Your plan and payments' : 'Start CueCloud Pro', icon: IconCreditCard },
     { href: '/overview', label: 'Pro workspace', note: 'All your clubs in one place', icon: IconSparkles },
     { href: '/support', label: 'Help and support', note: 'Message CueCloud', icon: IconHeadset },
   ];

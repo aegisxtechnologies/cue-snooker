@@ -7,6 +7,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { Brand } from '@/components/BrandMark';
 import {
   IconBrandWhatsapp,
+  IconBuildingStore,
   IconCloudUpload,
   IconCreditCard,
   IconDeviceMobile,
@@ -18,6 +19,7 @@ import {
   IconSettings,
   IconLogout,
   IconReceipt2,
+  IconRefreshAlert,
   IconSparkles,
   IconUsers,
 } from '@tabler/icons-react';
@@ -50,7 +52,7 @@ export default function Sidebar() {
   const owner = profile?.role === 'owner';
   // The Pro pages work on the club the phones sync, so they appear once this club is connected to the phones (Pro running or paused).
   const connected = owner && (profile?.sync === 'synced' || profile?.sync === 'paused');
-  const navItems = [
+  const navItems: { name: string; path: string; icon: typeof IconHome; section?: string; pro?: boolean }[] = [
     { name: 'Dashboard', path: '/dashboard', icon: IconHome, section: 'Main' },
     { name: 'Tables', path: '/tables', icon: IconLayoutGrid },
     { name: 'History', path: '/log', icon: IconList, section: 'Records' },
@@ -58,14 +60,19 @@ export default function Sidebar() {
     { name: 'Settings', path: '/settings', icon: IconSettings, section: 'Club' },
     ...(owner ? [{ name: 'Help and support', path: '/support', icon: IconHeadset }] : []),
     ...(connected ? [
-      { name: 'Staff', path: '/staff', icon: IconUsers, section: 'Pro' },
+      { name: 'Clubs', path: '/clubs', icon: IconBuildingStore, section: 'Pro' },
+      { name: 'Staff', path: '/staff', icon: IconUsers },
       { name: 'Shift report', path: '/shifts', icon: IconReceipt2 },
       { name: 'Devices', path: '/devices', icon: IconDeviceMobile },
+      { name: 'Sync conflicts', path: '/conflicts', icon: IconRefreshAlert },
       { name: 'Cloud backup', path: '/backups', icon: IconCloudUpload },
       { name: 'WhatsApp summary', path: '/summary', icon: IconBrandWhatsapp },
-      { name: 'Plan and billing', path: '/billing', icon: IconCreditCard },
     ] : []),
-    ...(owner ? [{ name: 'Pro workspace', path: '/overview', icon: IconSparkles, pro: true, ...(connected ? {} : { section: 'Pro' }) }] : []),
+    // Free owners start Pro from Plan and billing, so it is there for every owner.
+    ...(owner ? [
+      { name: 'Plan and billing', path: '/billing', icon: IconCreditCard, ...(connected ? {} : { section: 'Pro' }) },
+      { name: 'Pro workspace', path: '/overview', icon: IconSparkles, pro: true },
+    ] : []),
   ];
 
   return (

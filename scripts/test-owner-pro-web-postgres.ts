@@ -1,4 +1,4 @@
-// The website's Pro pages (Staff, Shift report, Cloud backup, WhatsApp summary) against the isolated local DEV database:
+// The website's Pro pages (Staff, Shift report, Cloud backup, WhatsApp summary, Clubs, Sync conflicts) against the isolated local DEV database:
 //   $env:DATABASE_URL = 'postgresql://...@127.0.0.1:35439/cue_sync_dev'; $env:DIRECT_URL = $env:DATABASE_URL
 //   npx tsx scripts/test-owner-pro-web-postgres.ts
 import assert from 'node:assert/strict';
@@ -12,6 +12,14 @@ import { POST as restoreBackup } from '../src/app/api/owner/backups/[id]/restore
 import { GET as getSummary, PUT as saveSummary } from '../src/app/api/owner/summary/route';
 import { GET as previewSummary } from '../src/app/api/owner/summary/preview/route';
 import { POST as testSummary } from '../src/app/api/owner/summary/test/route';
+import { GET as ownerClubs, POST as addClub } from '../src/app/api/owner/clubs/route';
+import { POST as selectClub } from '../src/app/api/owner/clubs/select/route';
+import { PATCH as patchClub } from '../src/app/api/pro/clubs/[id]/route';
+import { GET as ownerConflicts } from '../src/app/api/owner/conflicts/route';
+import { POST as deviceSync } from '../src/app/api/device-sync/route';
+import { CLUB_COOKIE } from '../src/lib/club-choice';
+import { entitlementOf } from '../src/lib/pro-auth';
+import { webClub } from '../src/lib/web-club';
 import { prisma } from '../src/lib/prisma';
 
 async function main() {
@@ -32,10 +40,11 @@ async function main() {
     return id ? Response.json({ id, email_confirmed_at: new Date().toISOString(), user_metadata: {} }) : Response.json({}, { status: 401 });
   };
   // Each request comes from its own address, so the per-caller rate limits never interfere with the checks.
-  const request = (path: string, token: string | null, method = 'GET', body?: object, staffToken?: string) => new Request('https://cue-api-test.invalid' + path, {
+  const request = (path: string, token: string | null, method = 'GET', body?: object, staffToken?: string, cookie?: string) => new Request('https://cue-api-test.invalid' + path, {
     method, headers: {
       'X-Forwarded-For': '198.51.100.' + Math.floor(Math.random() * 250 + 1), 'Content-Type': 'application/json',
       ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(staffToken ? { 'X-Cue-Staff-Token': staffToken } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -109,15 +118,91 @@ async function main() {
     assert.equal(typeof (await json(await previewSummary(request('/api/owner/summary/preview', 'local-owner')), 200)).text, 'string');
     assert.equal((await json(await testSummary(request('/api/owner/summary/test', 'local-owner', 'POST')), 200)).status, 'dev-not-sent');
 
+    // Clubs: the main club is shown until the owner adds or opens another one; the pick is a cookie that is checked on every read.
+    const clubsBefore = await json(await ownerClubs(request('/api/owner/clubs', 'local-owner')), 200);
+    assert.equal(clubsBefore.main.name, 'Web Pro test club');
+    assert.equal(clubsBefore.current, null);
+    assert.equal((await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'x' }))).status, 400);
+    const addedResponse = await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'Second web club', city: 'Lahore' }));
+    const added = (await json(addedResponse, 201)).club;
+    assert.equal(added.cloudLinked, true);
+    assert.ok(addedResponse.headers.get('Set-Cookie')?.startsWith(`${CLUB_COOKIE}=${added.id};`), 'the new club is shown straight away');
+    assert.ok(addedResponse.headers.get('Set-Cookie')?.includes('HttpOnly'));
+    const pick = `${CLUB_COOKIE}=${added.id}`;
+    const extraSync = await prisma.deviceSyncClub.findUniqueOrThrow({ where: { proClubId: added.id } });
+    assert.deepEqual(extraSync.state, JSON.parse(JSON.stringify((await import('../src/core/club-sync')).emptyState())), 'a new club starts with no tables');
+    assert.equal((await json(await ownerClubs(request('/api/owner/clubs', 'local-owner', 'GET', undefined, undefined, pick)), 200)).current, added.id);
+    // With the pick, the Pro pages work on the new club, under the owner's own account in it.
+    const extraTeam = await json(await teamList(request('/api/owner/team', 'local-owner', 'GET', undefined, undefined, pick)), 200);
+    assert.equal(extraTeam.clubId, extraSync.id);
+    assert.ok(extraTeam.staff.some((row: { role: string }) => row.role === 'owner'));
+    assert.equal((await json(await teamList(request('/api/owner/team', 'local-owner')), 200)).clubId, phone.clubId, 'without the pick: the main club');
+    // Another owner presenting this owner's club id gets nothing from it.
+    assert.equal((await teamList(request('/api/owner/team', 'local-other', 'GET', undefined, undefined, pick))).status, 409);
+    assert.equal((await selectClub(request('/api/owner/clubs/select', 'local-other', 'POST', { clubId: added.id }))).status, 404, 'another owner\'s club looks like no club');
+    // The website pages decide the same way (webClub).
+    const context = { clubId: website.id, userId: 'test', userRole: 'owner', userName: 'Web owner', supabaseId: ownerId };
+    const shown = await webClub(context, added.id);
+    assert.ok(shown.mode === 'synced' && shown.clubId === extraSync.id && shown.extra?.name === 'Second web club');
+    const mainShown = await webClub(context, null);
+    assert.ok(mainShown.mode === 'synced' && mainShown.clubId === phone.clubId && !mainShown.extra);
+    // Picking: an extra club on the cloud, an unknown id (refused), and back to the main club (cookie cleared).
+    const picked = await selectClub(request('/api/owner/clubs/select', 'local-owner', 'POST', { clubId: added.id }));
+    assert.equal((await json(picked, 200)).current, added.id);
+    assert.equal((await selectClub(request('/api/owner/clubs/select', 'local-owner', 'POST', { clubId: 'unknown-club-id' }))).status, 404);
+    const back = await selectClub(request('/api/owner/clubs/select', 'local-owner', 'POST', { clubId: null }));
+    assert.equal((await json(back, 200)).current, null);
+    assert.ok(back.headers.get('Set-Cookie')?.includes('Max-Age=0'));
+    // A phone opens the website's new club from Devices and gets that same cloud club.
+    const extraPhone = await json(await signIn(request('/api/device-sync/owner', 'local-owner', 'POST', { deviceId: randomUUID(), proClubId: added.id })), 200);
+    assert.equal(extraPhone.clubId, extraSync.id);
+    assert.equal(extraPhone.clubExisted, true);
+    // The plan's club limit holds on the website too.
+    const limit = (await entitlementOf(ownerId)).limits.clubs;
+    for (let n = 2; n < limit; n++) await json(await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'Extra web club ' + n })), 201);
+    const over = await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'One club too many' }));
+    assert.equal(over.status, 402);
+    assert.equal((await over.json()).code, 'LIMIT_REACHED');
+    // Archiving the picked club sends the website back to the main club.
+    assert.equal((await patchClub(request(`/api/pro/clubs/${added.id}`, 'local-owner', 'PATCH', { archived: true }), { params: Promise.resolve({ id: added.id }) })).status, 200);
+    assert.equal((await json(await teamList(request('/api/owner/team', 'local-owner', 'GET', undefined, undefined, pick)), 200)).clubId, phone.clubId);
+
+    // Sync conflicts: a phone change made against an old copy is refused (409) and noted once; the owner's review on the phone settles it.
+    const noConflicts = await json(await ownerConflicts(request('/api/owner/conflicts', 'local-owner')), 200);
+    assert.deepEqual(noConflicts.waiting, []);
+    const stale = { id: randomUUID(), deviceId, baseRevision: 0, occurredAt: new Date().toISOString(), offline: true,
+      actor: { id: phone.session.user.id, name: phone.session.user.name, sessionId: phone.session.id },
+      operation: { kind: 'start', tableId: 'table-from-phone', sessionId: randomUUID(), gameType: '6 Ball' } };
+    const upload = () => deviceSync(request('/api/device-sync', phone.deviceToken, 'POST', { deviceId, protocol: 3, events: [stale] }, phone.staffToken));
+    assert.equal((await upload()).status, 409);
+    assert.equal((await upload()).status, 409, 'the phone retries the same change');
+    assert.equal(await prisma.deviceSyncAccessAudit.count({ where: { clubId: phone.clubId, action: 'conflict.detected', targetId: stale.id } }), 1, 'noted once');
+    const waiting = await json(await ownerConflicts(request('/api/owner/conflicts', 'local-owner')), 200);
+    assert.equal(waiting.waiting.length, 1);
+    assert.equal(waiting.waiting[0].deviceId, deviceId);
+    assert.equal(waiting.waiting[0].count, 1);
+    assert.deepEqual(waiting.waiting[0].kinds, ['start']);
+    assert.equal((await ownerConflicts(request('/api/owner/conflicts', 'local-other'))).status, 409);
+    const reviewed = await staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST',
+      { deviceId, action: 'record-review', revision: 1, reason: 'Kept the cloud copy', archivedIds: [stale.id], retriedIds: [] }, phone.staffToken));
+    assert.equal(reviewed.status, 200);
+    const settled = await json(await ownerConflicts(request('/api/owner/conflicts', 'local-owner')), 200);
+    assert.deepEqual(settled.waiting, []);
+    assert.equal(settled.reviews[0].reason, 'Kept the cloud copy');
+    assert.equal(settled.reviews[0].keptCloud, 1);
+    assert.equal(settled.reviews[0].keptPhone, 0);
+
     // A paused plan closes the Pro pages, with 402 so the website can say why.
     await prisma.proSubscription.update({ where: { ownerSupabaseId: ownerId }, data: { status: 'paused' } });
     assert.equal((await listBackups(request('/api/owner/backups', 'local-owner'))).status, 402);
     assert.equal((await getSummary(request('/api/owner/summary', 'local-owner'))).status, 402);
     assert.equal((await teamList(request('/api/owner/team', 'local-owner'))).status, 402);
-    console.log('Website Pro PostgreSQL checks passed: access rules, staff add/edit/remove with audit, shifts, backup and restore, summary settings, preview and test, paused plan.');
+    assert.equal((await ownerConflicts(request('/api/owner/conflicts', 'local-owner'))).status, 402);
+    assert.equal((await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'Paused club' }))).status, 402);
+    console.log('Website Pro PostgreSQL checks passed: access rules, staff add/edit/remove with audit, shifts, backup and restore, summary settings, preview and test, clubs add/pick/limit/archive with a phone opening the new club, sync conflicts noted and settled, paused plan.');
   } finally {
     globalThis.fetch = originalFetch;
-    const links = await prisma.deviceSyncClub.findMany({ where: { websiteClubId: { in: clubIds.length ? clubIds : ['no-test-club'] } }, select: { id: true } });
+    const links = await prisma.deviceSyncClub.findMany({ where: { OR: [{ websiteClubId: { in: clubIds.length ? clubIds : ['no-test-club'] } }, { proClub: { ownerSupabaseId: { in: [ownerId, otherOwnerId] } } }] }, select: { id: true } });
     const ids = links.map(row => row.id);
     await prisma.$transaction([
       prisma.proSummaryDelivery.deleteMany({ where: { clubId: { in: ids } } }),
@@ -129,6 +214,7 @@ async function main() {
       prisma.deviceSyncStaff.deleteMany({ where: { clubId: { in: ids } } }),
       prisma.deviceSyncDevice.deleteMany({ where: { clubId: { in: ids } } }),
       prisma.deviceSyncClub.deleteMany({ where: { id: { in: ids } } }),
+      prisma.proClub.deleteMany({ where: { ownerSupabaseId: { in: [ownerId, otherOwnerId] } } }),
       prisma.proSubscription.deleteMany({ where: { ownerSupabaseId: { in: [ownerId, otherOwnerId] } } }),
       prisma.user.deleteMany({ where: { supabaseId: { in: [ownerId, otherOwnerId, staffUserId] } } }),
       prisma.club.deleteMany({ where: { id: { in: clubIds.length ? clubIds : ['no-test-club'] } } }),

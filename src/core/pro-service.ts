@@ -72,7 +72,10 @@ export async function subscribe(deps: ProDeps, ownerId: string, input: { planKey
   return currentEntitlement(deps, id);
 }
 
-/** Pro stays until the end of the paid period. Nothing is deleted; afterwards the owner is paused. */
+/**
+ * Pro stays until the end of the paid period. Nothing is deleted; afterwards the owner is paused.
+ * `activeClubId` is the club that keeps running: an extra club's id, null for the main club, or left out to keep the earlier choice.
+ */
 export async function cancel(deps: ProDeps, ownerId: string, input: { activeClubId?: unknown } = {}): Promise<Entitlement> {
   const id = validOwner(ownerId);
   const sub = await deps.store.subscription(id);
@@ -81,7 +84,7 @@ export async function cancel(deps: ProDeps, ownerId: string, input: { activeClub
   if (before.cancelScheduled) return before;
   const club = input.activeClubId;
   if (club !== undefined && club !== null && (typeof club !== 'string' || !club || club.length > 64)) throw new ProError(400, 'INVALID_CLUB', 'Choose which club keeps running.');
-  await deps.store.saveSubscription({ ...sub, status: 'cancel_scheduled', cancelledAt: new Date(deps.now()).toISOString(), activeClubId: (club as string | null | undefined) ?? sub.activeClubId });
+  await deps.store.saveSubscription({ ...sub, status: 'cancel_scheduled', cancelledAt: new Date(deps.now()).toISOString(), activeClubId: club === undefined ? sub.activeClubId : club as string | null });
   return currentEntitlement(deps, id);
 }
 

@@ -27,9 +27,11 @@ interface SettingsClientProps {
   isOwner?: boolean;
   /** Set for a Pro owner: the game timer lengths of the club the phones sync with. They win over this browser's saved ones. */
   syncedDurations?: Record<string, number>;
+  /** One of the owner's extra clubs (opened on the Clubs page). Its name and city are edited there. */
+  extraClub?: boolean;
 }
 
-export default function SettingsClient({ initialTables, clubName, clubCity, isOwner = false, syncedDurations }: SettingsClientProps) {
+export default function SettingsClient({ initialTables, clubName, clubCity, isOwner = false, syncedDurations, extraClub = false }: SettingsClientProps) {
   const synced = syncedDurations !== undefined;
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -264,7 +266,9 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
         <h2 className="text-[13px] font-medium mb-1">Club details</h2>
-        <p className="text-[11px] text-textTertiary mb-1">These can&apos;t be changed here. To change your club name or city, send a request from Help and support.</p>
+        {extraClub
+          ? <p className="text-[11px] text-textTertiary mb-1">To change this club&apos;s name or city, open <Link href="/clubs" className="underline">Clubs</Link> and choose Edit.</p>
+          : <p className="text-[11px] text-textTertiary mb-1">These can&apos;t be changed here. To change your club name or city, send a request from Help and support.</p>}
         <dl>
           <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
             <dt className="text-[13px] text-textPrimary">Club name</dt>
@@ -405,9 +409,11 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
           <h2 className="text-[13px] font-medium mb-1">Your club with CueCloud Pro</h2>
           {[
+            { href: '/clubs', title: 'Clubs', note: 'Add a club or switch to another one' },
             { href: '/staff', title: 'Staff and roles', note: 'Add staff, set PINs and roles' },
             { href: '/shifts', title: 'Shift report', note: 'Cash and sales by person' },
             { href: '/devices', title: 'Devices', note: 'Phones signed in to this club. Rename or sign one out' },
+            { href: '/conflicts', title: 'Sync conflicts', note: 'Phone changes waiting for review' },
             { href: '/backups', title: 'Cloud backup', note: 'Back up now or restore a backup' },
             { href: '/summary', title: 'WhatsApp summary', note: 'The nightly sales message' },
             { href: '/billing', title: 'Plan and billing', note: 'Your plan, payments and how to pay' },
@@ -417,6 +423,16 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
               <span className="text-textTertiary" aria-hidden>›</span>
             </Link>
           ))}
+        </div>
+      )}
+
+      {isOwner && !synced && (
+        <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
+          <h2 className="text-[13px] font-medium mb-1">CueCloud Pro</h2>
+          <Link href="/billing" className="flex w-full items-center justify-between py-[11px] text-left">
+            <span><span className="block text-[13px] text-textPrimary">Plan and billing</span><span className="block text-[11px] text-textTertiary">Start Pro for several clubs, phones, staff and cloud backup</span></span>
+            <span className="text-textTertiary" aria-hidden>›</span>
+          </Link>
         </div>
       )}
 

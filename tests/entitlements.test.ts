@@ -107,6 +107,15 @@ test('cancel validates the chosen club', async () => {
   await refused(cancel(d, 'o6', { activeClubId: 'x'.repeat(65) }), 400, 'INVALID_CLUB');
 });
 
+test('cancel: null picks the main club, leaving it out keeps the earlier pick', async () => {
+  const { d, store } = deps();
+  await subscribe(d, 'o9', { planKey: 'pro_monthly' });
+  await store.saveSubscription({ ...(await store.subscription('o9'))!, activeClubId: 'club-b' });
+  assert.equal((await cancel(d, 'o9')).activeClubId, 'club-b');
+  await resume(d, 'o9');
+  assert.equal((await cancel(d, 'o9', { activeClubId: null })).activeClubId, null);
+});
+
 test('callers without an owner id are refused', async () => {
   const { d } = deps();
   await refused(currentEntitlement(d, ''), 401, 'AUTH_REQUIRED');

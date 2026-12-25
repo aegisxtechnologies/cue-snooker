@@ -9,7 +9,9 @@ export interface PageLog { id: string; tableId: string; tableName: string; gameT
 
 export type ClubPageData =
   | { mode: 'paused' }
-  | { mode: 'legacy' | 'synced'; tables: PageTable[]; logs: PageLog[]; durations?: Record<string, number> };
+  | { mode: 'legacy' | 'synced'; tables: PageTable[]; logs: PageLog[]; durations?: Record<string, number>;
+      /** Set when the owner opened one of their extra clubs on the Clubs page: its own name and city. */
+      extra?: { name: string; city: string } };
 
 /**
  * Tables and bills for the Dashboard, Log, Reports and Settings pages. A Pro owner reads the club the phones sync with;
@@ -25,6 +27,7 @@ export async function loadClubPageData(context: ClubContext): Promise<ClubPageDa
       tables: webTables(state).map(t => ({ id: t.id, name: t.name, rates: t.rates })),
       logs: webLogRows(state) as PageLog[],
       durations: state.durations,
+      ...(web.extra ? { extra: { name: web.extra.name, city: web.extra.city } } : {}),
     };
   }
   const [tables, logs] = await Promise.all([getCachedTables(context.clubId), getCachedLogs(context.clubId)]);

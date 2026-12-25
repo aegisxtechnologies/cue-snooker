@@ -26,10 +26,11 @@ export default async function SettingsPage() {
   return (
     <SettingsClient 
       initialTables={data.tables}
-      clubName={club?.name || 'My Snooker Club'} 
-      clubCity={club?.city || 'Rawalpindi'}
+      clubName={data.extra?.name || club?.name || 'My Snooker Club'}
+      clubCity={data.extra ? data.extra.city || '—' : club?.city || 'Rawalpindi'}
       isOwner={context.userRole === 'owner'}
       syncedDurations={data.mode === 'synced' ? data.durations : undefined}
+      extraClub={!!data.extra}
     />
   );
 }
