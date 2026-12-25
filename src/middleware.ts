@@ -53,7 +53,7 @@ export async function middleware(req: NextRequest) {
   }
 
   // --- Protected club routes ---
-  const protectedRoutes = ['/dashboard', '/tables', '/log', '/reports', '/settings', '/support', '/devices', '/overview'];
+  const protectedRoutes = ['/dashboard', '/tables', '/log', '/reports', '/settings', '/support', '/devices', '/staff', '/shifts', '/backups', '/summary', '/billing', '/overview'];
   const isAuth = protectedRoutes.some(path =>
     pathname === path || pathname.startsWith(path + '/')
   );

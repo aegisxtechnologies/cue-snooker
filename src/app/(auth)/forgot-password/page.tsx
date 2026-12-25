@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
+import BrandMark from '@/components/BrandMark';
 import { PASSWORD_MIN, passwordProblem } from '@/core/password-rule';
 import { cleanResetCode, resetEmailProblem, resetRequestMessage, resetSaveMessage, resetVerifyMessage, RESET_CODE_MIN, type AuthFault } from '@/core/password-reset';
 
@@ -66,7 +67,10 @@ export default function ForgotPasswordPage() {
 
   const shell = (children: React.ReactNode) => (
     <div className="fixed inset-0 bg-page flex items-center justify-center z-[300] overflow-y-auto">
-      <div className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[300px] max-w-[calc(100vw-24px)]">{children}</div>
+      <div className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[300px] max-w-[calc(100vw-24px)]">
+        <BrandMark size={44} className="mb-3 drop-shadow-[0_2px_8px_rgba(0,0,0,0.4)]" />
+        {children}
+      </div>
     </div>
   );
   const messages = (

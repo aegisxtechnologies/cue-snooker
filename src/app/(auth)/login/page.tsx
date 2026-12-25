@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
+import BrandMark from '@/components/BrandMark';
 
 // 16px on a phone stops iPhone Safari zooming in when a field is tapped; the original 13px returns from the small breakpoint up.
 const FIELD = 'w-full px-[10px] py-2 text-[16px] sm:text-[13px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans';
@@ -48,6 +49,7 @@ export default function LoginPage() {
   return (
     <div className="fixed inset-0 bg-page flex items-center justify-center z-[300] overflow-y-auto">
       <form onSubmit={handleLogin} className="bg-primary border-0.5 border-border rounded-xl p-[30px] w-[300px] max-w-[calc(100vw-24px)]">
+        <BrandMark size={44} className="mb-3 drop-shadow-[0_2px_8px_rgba(0,0,0,0.4)]" />
         <h1 className="text-[20px] font-medium mb-[3px]">CueCloud</h1>
         <div className="text-[12px] text-textSecondary mb-[22px]">Sign in to your club</div>
         

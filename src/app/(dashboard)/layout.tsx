@@ -6,6 +6,8 @@ import Sidebar from '@/components/layout/Sidebar';
 import Topbar from '@/components/layout/Topbar';
 import BottomNav from '@/components/layout/BottomNav';
 import GuideHost from '@/components/guide/GuideHost';
+import { Brand } from '@/components/BrandMark';
+import MoreMenu from '@/components/layout/MoreMenu';
 
 export default function AppLayout({
   children,
@@ -14,6 +16,8 @@ export default function AppLayout({
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [clubName, setClubName] = useState('');
+  const [me, setMe] = useState<{ owner: boolean; connected: boolean }>({ owner: false, connected: false });
 
   useEffect(() => {
     fetch('/api/me')
@@ -22,6 +26,8 @@ export default function AppLayout({
         if (data && data.suspended === true) {
           router.push('/suspended');
         } else {
+          if (typeof data?.clubName === 'string') setClubName(data.clubName);
+          setMe({ owner: data?.role === 'owner', connected: data?.role === 'owner' && (data?.sync === 'synced' || data?.sync === 'paused') });
           setLoading(false);
         }
       })
@@ -47,6 +53,11 @@ export default function AppLayout({
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar />
+        {/* Phone-width screens have no sidebar, so the name and mark sit in a slim bar at the top, as in the phone app. */}
+        <header className="md:hidden flex items-center px-4 py-3 border-b border-border bg-primary shrink-0">
+          <Brand size={28} sub={clubName}/>
+          {me.owner && <MoreMenu connected={me.connected}/>}
+        </header>
         <div className="flex-1 overflow-y-auto p-4 pb-[104px] md:p-[18px] md:px-5 md:pb-[18px]">
           {children}
         </div>

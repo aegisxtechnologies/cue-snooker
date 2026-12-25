@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { DeviceSyncDevice, DeviceSyncShift, DeviceSyncStaff, Prisma } from '../generated/client';
-import { mayManageStaff, mayViewReports, isStaffRole } from '../core/staff-access';
+import type { DeviceSyncClub, DeviceSyncDevice, DeviceSyncShift, DeviceSyncStaff, Prisma } from '../generated/client';
+import { mayManageStaff, mayViewReports, isStaffRole, type StaffRole } from '../core/staff-access';
 import { shiftTotals, type ShiftDto, type TeamMember } from '../core/staff-shifts';
 import type { State } from '../core/club-sync';
 import { accessAudit } from './access-audit';
@@ -59,7 +59,7 @@ export async function cloudStaffAccess(tx: Prisma.TransactionClient, clubId: str
 export async function handleProStaff(tx: Prisma.TransactionClient, device: DeviceSyncDevice, request: Request, body: Record<string, unknown>) {
   const access = await cloudStaffAccess(tx, device.clubId);
   if (!access) throw new AccessError(403, 'CLUB_UNAVAILABLE', 'Connect an active Pro club to manage staff.');
-  const { club, plan, ownerId } = access;
+  const { club } = access;
   if (body.action === 'pin-directory') {
     const staff = await tx.deviceSyncStaff.findMany({
       where: { clubId: club.id, disabled: false, role: { in: ['staff', 'manager'] }, pinHash: { not: null } },
@@ -95,18 +95,7 @@ export async function handleProStaff(tx: Prisma.TransactionClient, device: Devic
 
   const actor = await staffFor(tx, device, request.headers.get('X-Cue-Staff-Token'));
   const role = publicGrant(actor).user.role;
-  if (body.action === 'shift-list') {
-    const shifts = await tx.deviceSyncShift.findMany({
-      where: { clubId: club.id, ...(mayViewReports(role) ? {} : { staffId: actor.staffId }) },
-      orderBy: [{ endedAt: { sort: 'asc', nulls: 'first' } }, { startedAt: 'desc' }], take: 30,
-      include: { staff: { select: { name: true } } },
-    });
-    const state = club.state as unknown as State;
-    return answer({ shifts: shifts.map(row => {
-      const shift = publicShift(row, row.staff.name);
-      return { ...shift, totals: shiftTotals(state, shift) };
-    }) });
-  }
+  if (body.action === 'shift-list') return answer({ shifts: await listShifts(tx, club, actor.staffId, role) });
   if (body.action === 'shift-open') return answer({ shift: await openShift(tx, device, actor.staff) });
   if (body.action === 'shift-close') {
     const cash = body.cashHandedOver;
@@ -118,9 +107,35 @@ export async function handleProStaff(tx: Prisma.TransactionClient, device: Devic
     await accessAudit(tx, club.id, actor.staffId, device.id, 'shift.closed', shift.id, { cashHandedOver: cash });
     return answer({ shift: publicShift(closed, actor.staff.name) });
   }
+  return manageTeam(tx, access, actor.staff, device.id, body);
+}
 
+/** The shifts this viewer may see (owners and managers see everyone's), open ones first, each with totals from the uploaded records. */
+export async function listShifts(tx: Prisma.TransactionClient, club: DeviceSyncClub, viewerId: string, role: StaffRole) {
+  const shifts = await tx.deviceSyncShift.findMany({
+    where: { clubId: club.id, ...(mayViewReports(role) ? {} : { staffId: viewerId }) },
+    orderBy: [{ endedAt: { sort: 'asc', nulls: 'first' } }, { startedAt: 'desc' }], take: 30,
+    include: { staff: { select: { name: true } } },
+  });
+  const state = club.state as unknown as State;
+  return shifts.map(row => {
+    const shift = publicShift(row, row.staff.name);
+    return { ...shift, totals: shiftTotals(state, shift) };
+  });
+}
+
+type StaffAccess = NonNullable<Awaited<ReturnType<typeof cloudStaffAccess>>>;
+
+/**
+ * The owner's team actions: team-list, team-create, team-update and team-remove. The phone passes the device the owner is
+ * signed in on; the website passes null, and the audit log then shows the change came from no device.
+ * The caller holds the club row lock.
+ */
+export async function manageTeam(tx: Prisma.TransactionClient, access: StaffAccess, actor: DeviceSyncStaff, deviceId: string | null, body: Record<string, unknown>) {
+  const { club, plan, ownerId } = access;
+  const role: StaffRole = isStaffRole(actor.role) ? actor.role : 'staff';
   if (!mayManageStaff(role)) throw new AccessError(403, 'OWNER_REQUIRED', 'Only an owner can manage staff.');
-  const ownerClubs = actor.staff.supabaseId === ownerId ? await tx.deviceSyncClub.findMany({
+  const ownerClubs = actor.supabaseId === ownerId ? await tx.deviceSyncClub.findMany({
     where: { OR: [
       { id: club.id },
       { proClub: { ownerSupabaseId: ownerId, archivedAt: null } },
@@ -163,7 +178,7 @@ export async function handleProStaff(tx: Prisma.TransactionClient, device: Devic
         clubId: other.id, name, username: login, phone, role: body.role, teamGroupId,
         pinHash, passwordHash,
       } });
-      await accessAudit(tx, other.id, actor.staffId, device.id, 'staff.created', row.id, { role: row.role, sourceClubId: club.id });
+      await accessAudit(tx, other.id, actor.id, deviceId, 'staff.created', row.id, { role: row.role, sourceClubId: club.id });
       if (other.id === club.id) person = row;
     }
     if (!person) throw new AccessError(409, 'CLUB_UNAVAILABLE', 'This club is unavailable.');
@@ -177,7 +192,7 @@ export async function handleProStaff(tx: Prisma.TransactionClient, device: Devic
       await tx.deviceSyncStaff.update({ where: { id: target.id }, data: { disabled: true, authVersion: { increment: 1 } } });
       await tx.deviceSyncStaffSession.updateMany({ where: { staffId: target.id }, data: { revoked: true } });
       await tx.deviceSyncShift.updateMany({ where: { staffId: target.id, endedAt: null }, data: { endedAt: new Date() } });
-      await accessAudit(tx, club.id, actor.staffId, device.id, 'staff.removed', target.id);
+      await accessAudit(tx, club.id, actor.id, deviceId, 'staff.removed', target.id);
     }
     return answer({ removed: true });
   }
@@ -197,6 +212,6 @@ export async function handleProStaff(tx: Prisma.TransactionClient, device: Devic
     ...(revoke ? { authVersion: { increment: 1 } } : {}),
   } });
   if (revoke) await tx.deviceSyncStaffSession.updateMany({ where: { staffId: target.id }, data: { revoked: true } });
-  await accessAudit(tx, club.id, actor.staffId, device.id, 'staff.updated', target.id, { role: nextRole, credentialsChanged: revoke });
+  await accessAudit(tx, club.id, actor.id, deviceId, 'staff.updated', target.id, { role: nextRole, credentialsChanged: revoke });
   return answer({ staff: teamMember(person) });
 }

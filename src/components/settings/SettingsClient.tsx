@@ -405,9 +405,12 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
           <h2 className="text-[13px] font-medium mb-1">Your club with CueCloud Pro</h2>
           {[
+            { href: '/staff', title: 'Staff and roles', note: 'Add staff, set PINs and roles' },
+            { href: '/shifts', title: 'Shift report', note: 'Cash and sales by person' },
             { href: '/devices', title: 'Devices', note: 'Phones signed in to this club. Rename or sign one out' },
-            { href: '/overview/staff', title: 'Staff', note: 'Who can sign in to the club on the phones' },
-            { href: '/overview/billing', title: 'Billing', note: 'Your plan and payment history' },
+            { href: '/backups', title: 'Cloud backup', note: 'Back up now or restore a backup' },
+            { href: '/summary', title: 'WhatsApp summary', note: 'The nightly sales message' },
+            { href: '/billing', title: 'Plan and billing', note: 'Your plan, payments and how to pay' },
           ].map((row, index, all) => (
             <Link key={row.href} href={row.href} className={`flex w-full items-center justify-between py-[11px] text-left ${index !== all.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
               <span><span className="block text-[13px] text-textPrimary">{row.title}</span><span className="block text-[11px] text-textTertiary">{row.note}</span></span>

@@ -4,14 +4,22 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
-import { 
-  IconHome, 
-  IconLayoutGrid, 
-  IconList, 
-  IconChartBar, 
+import { Brand } from '@/components/BrandMark';
+import {
+  IconBrandWhatsapp,
+  IconCloudUpload,
+  IconCreditCard,
+  IconDeviceMobile,
+  IconHeadset,
+  IconHome,
+  IconLayoutGrid,
+  IconList,
+  IconChartBar,
   IconSettings,
   IconLogout,
-  IconSparkles
+  IconReceipt2,
+  IconSparkles,
+  IconUsers,
 } from '@tabler/icons-react';
 
 export default function Sidebar() {
@@ -19,7 +27,7 @@ export default function Sidebar() {
   const router = useRouter();
   const supabase = createSupabaseBrowserClient();
   
-  const [profile, setProfile] = useState<{ name: string; role: string; clubName: string } | null>(null);
+  const [profile, setProfile] = useState<{ name: string; role: string; clubName: string; sync?: 'synced' | 'paused' | 'legacy' } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
@@ -39,23 +47,32 @@ export default function Sidebar() {
     router.push('/login');
   };
 
+  const owner = profile?.role === 'owner';
+  // The Pro pages work on the club the phones sync, so they appear once this club is connected to the phones (Pro running or paused).
+  const connected = owner && (profile?.sync === 'synced' || profile?.sync === 'paused');
   const navItems = [
     { name: 'Dashboard', path: '/dashboard', icon: IconHome, section: 'Main' },
     { name: 'Tables', path: '/tables', icon: IconLayoutGrid },
     { name: 'History', path: '/log', icon: IconList, section: 'Records' },
     { name: 'Reports', path: '/reports', icon: IconChartBar },
     { name: 'Settings', path: '/settings', icon: IconSettings, section: 'Club' },
-    ...(profile?.role === 'owner' ? [{ name: 'Pro workspace', path: '/overview', icon: IconSparkles, pro: true }] : []),
+    ...(owner ? [{ name: 'Help and support', path: '/support', icon: IconHeadset }] : []),
+    ...(connected ? [
+      { name: 'Staff', path: '/staff', icon: IconUsers, section: 'Pro' },
+      { name: 'Shift report', path: '/shifts', icon: IconReceipt2 },
+      { name: 'Devices', path: '/devices', icon: IconDeviceMobile },
+      { name: 'Cloud backup', path: '/backups', icon: IconCloudUpload },
+      { name: 'WhatsApp summary', path: '/summary', icon: IconBrandWhatsapp },
+      { name: 'Plan and billing', path: '/billing', icon: IconCreditCard },
+    ] : []),
+    ...(owner ? [{ name: 'Pro workspace', path: '/overview', icon: IconSparkles, pro: true, ...(connected ? {} : { section: 'Pro' }) }] : []),
   ];
 
   return (
     <div className="hidden md:flex w-[200px] shrink-0 bg-primary border-r border-border flex-col h-screen">
-      <div className="p-4 border-b border-border">
-        <div className="text-[16px] font-medium text-textPrimary">CueCloud</div>
-        <div className="text-[11px] text-textTertiary mt-[2px]">
-          {profile ? profile.clubName : 'Loading...'}
-        </div>
-      </div>
+      <Link href="/dashboard" className="block p-4 border-b border-border" aria-label="CueCloud dashboard">
+        <Brand sub={profile ? profile.clubName : 'Loading...'}/>
+      </Link>
 
       <div className="flex-1 overflow-y-auto py-2">
         {navItems.map((item) => {

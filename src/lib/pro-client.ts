@@ -10,7 +10,7 @@ export class ProClientError extends Error {
  * Calls one of the Pro / owner APIs (the ones the phone app uses) from the website. They take the owner's short-lived sign-in token
  * as a Bearer token rather than the website's cookie, so the token of the person who is signed in here is sent.
  */
-export async function proApi<T>(path: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'GET', body?: object): Promise<T> {
+export async function proApi<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET', body?: object): Promise<T> {
   const { data } = await createSupabaseBrowserClient().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new ProClientError('Your sign-in expired. Sign in again.', 401, 'AUTH_REQUIRED');
