@@ -25,9 +25,8 @@ html:has(.owner-shell, .owner-unavailable) { background: #0a0a0a; color-scheme: 
 .owner-sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: 20px 12px 0; background: var(--owner-nav); border-right: 1px solid var(--owner-border); overflow-y: auto; overscroll-behavior: contain; }
 .owner-sidebar > *, .owner-sidebar nav { flex-shrink: 0; }
 .owner-brand { display: inline-flex; align-items: center; gap: 10px; width: fit-content; padding: 0 8px; margin-bottom: 12px; font-size: 19px; font-weight: 750; letter-spacing: -.02em; }
-/* The same cue-ball mark as the club pages and the phone app (components/BrandMark.tsx). */
-.owner-brand > span { position: relative; flex: none; width: 32px; height: 32px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff 0 38%, #E7EAE8 62%, #B9C2BD 100%); box-shadow: 0 2px 6px rgb(0 0 0 / .35); }
-.owner-brand > span::after { content: ''; position: absolute; inset: 0; margin: auto; width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle, var(--owner-green) 0 34%, #141414 36%); }
+/* The CueCloud logo, the same as the phone app's icon, the club pages and the browser tab (app/icon.svg). */
+.owner-brand > span { flex: none; width: 32px; height: 32px; border-radius: 7px; background: url('/icon.svg') center / contain no-repeat; box-shadow: 0 2px 6px rgb(0 0 0 / .35); }
 .owner-sidebar nav { display: grid; gap: 3px; }
 .owner-sidebar nav a { min-height: 44px; display: flex; align-items: center; gap: 11px; padding: 8px 12px; border-radius: 10px; color: var(--owner-muted); }
 .owner-sidebar nav a:hover { color: var(--owner-ink); background: #1c1c1c; }

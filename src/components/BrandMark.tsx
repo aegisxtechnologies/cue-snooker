@@ -1,25 +1,32 @@
 import { useId } from 'react';
 
-/** The CueCloud mark: the white cue ball from the phone app's header (apps/mobile/src/style.css, .brand-mark). */
+/**
+ * The CueCloud logo, the same as the phone app's icon (apps/mobile/android/app/src/main/res/mipmap-*): a green "C" with a white
+ * cue ball inside it, on the app's dark tile. The browser tab icon (app/icon.svg) and the iPhone icon (app/apple-icon.tsx) draw the same.
+ */
 export default function BrandMark({ size = 32, className }: { size?: number; className?: string }) {
-  const shine = useId();
+  const id = useId();
   return (
-    <svg width={size} height={size} viewBox="0 0 34 34" className={className} aria-hidden="true" focusable="false">
+    <svg width={size} height={size} viewBox="0 0 64 64" className={className} aria-hidden="true" focusable="false">
       <defs>
-        <radialGradient id={shine} cx="32%" cy="28%" r="80%">
-          <stop offset="38%" stopColor="#FFFFFF"/>
-          <stop offset="62%" stopColor="#E7EAE8"/>
-          <stop offset="100%" stopColor="#B9C2BD"/>
+        <radialGradient id={id + 'tile'} cx="50%" cy="45%" r="70%">
+          <stop offset="0%" stopColor="#11281A"/>
+          <stop offset="100%" stopColor="#0A0A0A"/>
+        </radialGradient>
+        <radialGradient id={id + 'ball'} cx="38%" cy="32%" r="75%">
+          <stop offset="0%" stopColor="#FFFFFF"/>
+          <stop offset="55%" stopColor="#F0F2F1"/>
+          <stop offset="100%" stopColor="#C9D0CC"/>
         </radialGradient>
       </defs>
-      <circle cx="17" cy="17" r="16.5" fill={`url(#${shine})`}/>
-      <circle cx="17" cy="17" r="6.5" fill="#141414"/>
-      <circle cx="17" cy="17" r="2.2" fill="#38CF65"/>
+      <rect width="64" height="64" rx="14" fill={`url(#${id}tile)`}/>
+      <path d="M45.74 22.59A15.75 15.75 0 1 0 45.74 42.41" fill="none" stroke="#2FCB5E" strokeWidth="4.6" strokeLinecap="round"/>
+      <circle cx="37.1" cy="31.8" r="6" fill={`url(#${id}ball)`}/>
     </svg>
   );
 }
 
-/** The mark and the CueCloud name, with an optional second line (the club's name). */
+/** The logo and the CueCloud name, with an optional second line (the club's name). */
 export function Brand({ sub, size = 32 }: { sub?: string; size?: number }) {
   return (
     <div className="flex items-center gap-2.5 min-w-0">
