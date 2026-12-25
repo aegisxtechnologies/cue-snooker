@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { isProPlan, type Entitlement, type PlanConfig } from '../../../../src/core/entitlements';
 import { Icon, TopBar } from '../Settings';
 import { DEV_TOOLS, writeProCache } from '../pro-gate';
-import { fetchPlans, restorePro, subscribePlan, usingFake, type ProAuth } from './pro-api';
+import { fetchPlans, requestPro, restorePro, subscribePlan, usingFake, type ProAuth } from './pro-api';
 import { readClubs, visibleClubs } from './club-registry';
 import { initialsOf, messageOf, PasswordSheet, rs } from './ProUi';
 
@@ -16,8 +16,9 @@ const FEATURES: { icon: ReactNode; title: string; sub: string }[] = [
 
 /**
  * Upgrade screen. Prices and trial length come from /api/pro/plans (owner console configuration).
- * In release builds the button is a disabled "Coming soon" until a billing provider is chosen;
- * the trial button exists only in development builds.
+ * The server decides how Pro starts. Where it starts a trial the phone goes straight to the welcome screen; where CueCloud
+ * activates Pro after a payment (the manual provider) the phone sends that request to CueCloud instead. The free-trial wording
+ * and the in-memory fake exist only in development builds.
  */
 export default function ProUpgrade({ account, paused, keptClubId, onNavigate, onEntitlement }: {
   account: { userId: string; email: string }; paused: boolean; keptClubId?: string | null;
@@ -27,6 +28,7 @@ export default function ProUpgrade({ account, paused, keptClubId, onNavigate, on
   const [loadError, setLoadError] = useState('');
   const [picked, setPicked] = useState<string>('pro_yearly');
   const [ask, setAsk] = useState(false);
+  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -46,6 +48,13 @@ export default function ProUpgrade({ account, paused, keptClubId, onNavigate, on
     let entitlement: Entitlement;
     try { entitlement = await subscribePlan(auth, plan!.key); }
     catch (cause) {
+      // Pro is paid to CueCloud directly: ask them to switch it on (they reply in Help and support with how to pay).
+      if ((cause as { code?: string }).code === 'BILLING_MANUAL') {
+        const period = plan!.key === 'pro_yearly' ? 'yearly' : 'monthly';
+        await requestPro(auth, paused ? 'Restart CueCloud Pro' : 'Start CueCloud Pro', `Please ${paused ? 'restart' : 'start'} CueCloud Pro on the ${period} plan (${rs(plan!.priceRs)}). Sent from the phone app.`);
+        setAsk(false); setSent(true);
+        return;
+      }
       // The server already has this owner on Pro (a new phone, or a cleared cache): adopt its answer instead of failing.
       if ((cause as { code?: string }).code !== 'ALREADY_PRO') throw cause;
       entitlement = await restorePro(auth);
@@ -85,11 +94,11 @@ export default function ProUpgrade({ account, paused, keptClubId, onNavigate, on
     <div className="pg-meta">Your tables, rates and history move up with you. Nothing is lost.{DEV_TOOLS ? ' Development build: no payment is taken.' : ''}</div>
     <div className="set-savebar">
       {error && <p role="alert" className="cc-error">{error}</p>}
-      {DEV_TOOLS
-        ? <button className="cc-primary" disabled={!plan || busy} onClick={() => void start()}>{busy ? 'Starting…' : trialDays ? `Start ${trialDays}-day trial` : 'Start free trial'}</button>
-        : <button className="cc-primary" disabled>Coming soon</button>}
+      {sent
+        ? <p role="status" className="pg-meta">Request sent. CueCloud replies in Help and support with how to pay, and turns Pro on once your payment arrives.</p>
+        : <button className="cc-primary" disabled={!plan || busy} onClick={() => void start()}>{busy ? 'Starting…' : DEV_TOOLS ? (trialDays ? `Start ${trialDays}-day trial` : 'Start free trial') : paused ? 'Restart Pro' : 'Start Pro'}</button>}
     </div>
-    {DEV_TOOLS && ask && plan && <PasswordSheet email={account.email} ownerId={account.userId} title="Confirm it’s you" body="Enter your CueCloud password to start your Pro trial." cta="Start trial"
+    {ask && plan && <PasswordSheet email={account.email} ownerId={account.userId} title="Confirm it’s you" body={DEV_TOOLS ? 'Enter your CueCloud password to start your Pro trial.' : 'Enter your CueCloud password to start Pro.'} cta={DEV_TOOLS ? 'Start trial' : 'Continue'}
       onClose={() => setAsk(false)} onDone={async auth => { await subscribe(auth); }}/>}
   </div>;
 }

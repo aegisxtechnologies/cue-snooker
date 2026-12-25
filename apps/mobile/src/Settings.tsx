@@ -141,7 +141,7 @@ function Home({ data, account, onNavigate, proActive, onOpenPro, onOpenCloud, on
       {onOpenBilling && <button className="set-row" onClick={onOpenBilling}><span className="set-row-t">Plan and billing</span><Chevron/></button>}
     </div>}
     {!proActive && <div className="set-pro" {...(onOpenPro ? { role: 'button', tabIndex: 0, onClick: onOpenPro, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') onOpenPro(); } } : {})}>
-      <div className="set-pro-top"><span><Icon size={20} color="#F2C14E"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon>CueCloud Pro</span><span className="set-pro-soon">{DEV_TOOLS && onOpenPro ? 'Dev preview' : 'Coming soon'}</span></div>
+      <div className="set-pro-top"><span><Icon size={20} color="#F2C14E"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></Icon>CueCloud Pro</span>{onOpenPro && <span className="set-pro-soon">{DEV_TOOLS ? 'Dev preview' : 'Upgrade'}</span>}</div>
       <div className="set-pro-li"><Icon size={18} color={GREEN}><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-4h6v4M8 8h2M14 8h2M8 12h2M14 12h2"/></Icon>Several clubs in one account</div>
       <div className="set-pro-li"><Icon size={18} color={GREEN}><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></Icon>Sync between phones and tablets</div>
       <div className="set-pro-li"><Icon size={18} color={GREEN}><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 20a7 7 0 0 0-3-5.7"/></Icon>Staff accounts with roles</div>

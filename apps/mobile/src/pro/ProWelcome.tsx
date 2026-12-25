@@ -7,8 +7,8 @@ const NEXT: { title: string; sub: string; icon: React.ReactNode }[] = [
   { title: 'Turn on the daily summary', sub: 'Totals on WhatsApp every night', icon: <><path d="M3 21l1.6-5A8.5 8.5 0 1 1 8 19.4z"/><path d="M9 9c0 3 3 6 6 6l1.5-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"/></> },
 ];
 
-export default function ProWelcome({ clubName, onDone, onDevices, onStaff, onSummary }: {
-  clubName: string; onDone: () => void; onDevices?: () => void; onStaff?: () => void; onSummary?: () => void;
+export default function ProWelcome({ clubName, onDone, onDevices, onStaff, onSummary, onClub }: {
+  clubName: string; onDone: () => void; onDevices?: () => void; onStaff?: () => void; onSummary?: () => void; onClub?: () => void;
 }) {
   return <div className="pro-welcome pg" role="region" aria-label="Welcome to Pro">
     <div className="pro-welcome-top">
@@ -19,14 +19,11 @@ export default function ProWelcome({ clubName, onDone, onDevices, onStaff, onSum
     <div className="set-list pro-next">
       {onDevices && <button className="set-row" onClick={onDevices}><Icon color="#2FCB5E"><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></Icon><span className="set-row-t"><span>Devices and sync</span><small>Connect this phone or add another device</small></span><Chevron/></button>}
       {NEXT.filter(row => row.title !== 'Add another phone' || !onDevices).map(row => {
-        const action = row.title === 'Add your staff' ? onStaff : row.title === 'Turn on the daily summary' ? onSummary : undefined;
+        const action = row.title === 'Add your staff' ? onStaff : row.title === 'Turn on the daily summary' ? onSummary : row.title === 'Add another club' ? onClub : undefined;
+        // A row with nothing to open here is left out rather than shown as "coming soon".
         return action ? <button key={row.title} className="set-row" onClick={action}>
         <Icon color="#2FCB5E">{row.icon}</Icon><span className="set-row-t"><span>{row.title}</span><small>{row.sub}</small></span><Chevron/>
-      </button> : <div key={row.title} className="set-row static pro-dim" aria-disabled="true">
-        <Icon color="#2FCB5E">{row.icon}</Icon>
-        <span className="set-row-t"><span>{row.title}</span><small>{row.sub}</small></span>
-        <small className="pro-soon">Coming soon</small><Chevron/>
-      </div>; })}
+      </button> : null; })}
     </div>
     <div className="set-savebar"><button className="cc-primary" onClick={onDone}>Done</button></div>
   </div>;

@@ -226,7 +226,7 @@ function App() {
        screenPath === '/settings' ? (settingsNew && account
          ? (sub[0] === 'pro' || (proActive && (!sub.length || sub[0] === 'clubs')))
            ? <Suspense fallback={null}><ProRoutes repository={durable!} account={account} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense>
-           : <SettingsScreens data={data} account={account} repository={repository} sub={sub} onNavigate={navigate} onRefresh={refresh} onToast={announce} proActive={proActive} onOpenPro={DEV_TOOLS && !proActive ? () => navigate('/settings/pro') : undefined}
+           : <SettingsScreens data={data} account={account} repository={repository} sub={sub} onNavigate={navigate} onRefresh={refresh} onToast={announce} proActive={proActive} onOpenPro={!proActive && (DEV_TOOLS || !!DEFAULT_SERVER_URL) ? () => navigate('/settings/pro') : undefined}
              onShowGuide={() => { setGuideAsked(true); navigate('/tables'); }}
              onOpenCloud={!access?.localOnly && !!DEFAULT_SERVER_URL && signUpConfigured() ? () => navigate('/settings/pro/sync') : undefined}
              onOpenBilling={showBilling ? () => navigate('/settings/pro/billing') : undefined}

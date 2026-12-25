@@ -81,7 +81,7 @@ function OwnerRoutes({ repository, account, sub, mode = 'settings', data, openDb
   if (!entitlement || (!active && !lapsedManual)) {
     return <ProUpgrade account={account} paused={entitlement?.state === 'paused'} keptClubId={entitlement?.activeClubId} onNavigate={onNavigate} onEntitlement={changed}/>;
   }
-  if (area === 'welcome' && active) return <ProWelcome clubName={account.clubName} onDone={() => onNavigate('/settings')} onStaff={repository ? () => onNavigate('/settings/pro/staff') : undefined} onSummary={repository ? () => onNavigate('/settings/pro/summary') : undefined} onDevices={cloud ? () => onNavigate('/settings/pro/sync') : undefined}/>;
+  if (area === 'welcome' && active) return <ProWelcome clubName={account.clubName} onDone={() => onNavigate('/settings')} onStaff={repository ? () => onNavigate('/settings/pro/staff') : undefined} onSummary={repository ? () => onNavigate('/settings/pro/summary') : undefined} onDevices={cloud ? () => onNavigate('/settings/pro/sync') : undefined} onClub={() => onNavigate('/settings/clubs/add')}/>;
   if (area === 'how-to-pay' && HowToPay) {
     return <Suspense fallback={null}><HowToPay account={account} entitlement={entitlement} onBack={() => onNavigate('/settings/pro/billing')} onEntitlement={changed} onToast={onToast}/></Suspense>;
   }

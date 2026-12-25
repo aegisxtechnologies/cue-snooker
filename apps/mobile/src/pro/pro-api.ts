@@ -62,6 +62,10 @@ export async function subscribePlan(auth: ProAuth, planKey: string): Promise<Ent
   if (usingFake()) return (await fake()).subscribe(auth.ownerId, planKey);
   return (await call<{ entitlement: Entitlement }>('/api/pro/subscribe', 'POST', auth, { planKey })).entitlement;
 }
+/** Where CueCloud activates Pro by hand after a payment: sends the owner's request to the support inbox, as the website does. */
+export async function requestPro(auth: ProAuth, subject: string, body: string): Promise<void> {
+  await call('/api/owner/support', 'POST', auth, { subject, body });
+}
 export async function cancelPro(auth: ProAuth, activeClubId?: string): Promise<Entitlement> {
   if (usingFake()) return (await fake()).cancel(auth.ownerId, activeClubId);
   return (await call<{ entitlement: Entitlement }>('/api/pro/cancel', 'POST', auth, activeClubId ? { activeClubId } : {})).entitlement;

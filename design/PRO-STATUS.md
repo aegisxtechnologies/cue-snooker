@@ -84,7 +84,7 @@ Known limits of Phase 2:
 
 Known limits of Phase 1:
 - `prisma/pro.sql` is now applied to the local development Postgres (see Phase 2). The `/api/pro` route handlers have still not been called over HTTP against Supabase, because no development Supabase sign-in is configured. The rules behind them (`src/core`) are covered by tests.
-- No real payments. Release builds show a disabled "Coming soon" button; the 14-day trial button exists only in development builds.
+- No card payments. Release builds show a working "Start Pro" button. The server decides how Pro starts: where it starts a trial the phone goes to the welcome screen; with manual billing (`BILLING_MANUAL`) the phone sends CueCloud an "ask to start Pro" request (same as the website) and CueCloud activates Pro after the payment. The free-trial wording and the in-memory fake exist only in development builds.
 - The phone learns about Pro only when you subscribe or restore (password asked again each time). Phase 3 refreshes the cache on authenticated cloud sync and gives past subscribers a Billing entry point.
 - Owner sign-in for device sync now needs an active Pro plan (server refuses with 402).
 - Pro hub shows only the plan card and Club settings. Club settings sub-screens go Back to the hub.
@@ -94,9 +94,9 @@ Known limits of Phase 1:
 | Phase | Screen | Mockup | Status | Commit | Notes |
 |---|---|---|---|---|---|
 | 1 | SettingsPro | P1 | built | 9b988ba | Only plan card and Club settings until later phases. Email line says "Pro" without "trial" so it does not wrap |
-| 1 | ProUpgrade | P2 | built | 9b988ba | Prices, trial days and "Save N months" come from `/api/pro/plans`. "Example pricing" copy dropped. Release: disabled "Coming soon" |
+| 1 | ProUpgrade | P2 | built | 9b988ba | Prices, trial days and "Save N months" come from `/api/pro/plans`. "Example pricing" copy dropped. Release: working "Start Pro" (trial, or a request to CueCloud under manual billing) |
 | 3 | ProUploading | P3 | built | | Progress tracks acknowledged outbox changes |
-| 1 | ProWelcome | P4 | built | 9b988ba | Rows dimmed "Coming soon"; subtitle differs from mockup (see limits) |
+| 1 | ProWelcome | P4 | built | 9b988ba | Add club opens the Add club screen; rows with no screen here are left out; subtitle differs from mockup (see limits) |
 | 1 | Billing | P5 | built (Google Play variant) | 9b988ba | Layout for Google Play and the dev stub. Manual billing now uses P35/P36 instead. "Billing history" row replaced by the History list below it |
 | 1b | BillingManual | P35 | built | 65bca07 | Active manual plan: next payment due, last paid with, How to pay, payments list, pull to refresh. Dev-only block under it is not in the mockup. With `VITE_PAYMENT_UI=off` the How to pay button, Last paid with row and note are gone |
 | 1b | BillingOverdue | P36 | built | 65bca07 | "N days late" from the period end; "Pro pauses on" = period end + 7 days. Amber for late. Support row appears after the payment details have loaded once |

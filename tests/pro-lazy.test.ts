@@ -88,11 +88,14 @@ test('dev-only code is reachable only through the compile-time flag', () => {
   const api = read('pro/pro-api.ts');
   assert.equal((api.match(/import\('\.\/pro-dev-fake'\)/g) ?? []).length, 1, 'one lazy import of the fake');
   assert.match(api, /typeof __CUE_DEV_TOOLS__ === 'undefined' \|\| !__CUE_DEV_TOOLS__/, 'and it is guarded by the compile-time flag');
-  // The trial button is rendered only when DEV_TOOLS is on; the release branch is a disabled Coming soon button.
+  // The free-trial wording is chosen only when DEV_TOOLS is on. A release build shows a working "Start Pro" button: the server
+  // starts Pro, or (manual billing) the phone sends CueCloud a request to start it. It is never a disabled "Coming soon".
   const upgrade = read('pro/ProUpgrade.tsx');
-  const dev = upgrade.search(/\{DEV_TOOLS\s*\?\s*<button/), trial = upgrade.search(/Start \$\{trialDays\}-day trial/), soon = upgrade.search(/:\s*<button className="cc-primary" disabled>Coming soon/);
-  assert.ok(dev > 0 && trial > dev && soon > trial, `trial button sits inside the DEV_TOOLS branch, before the release branch (${dev}, ${trial}, ${soon})`);
-  assert.match(upgrade, /<button className="cc-primary" disabled>Coming soon<\/button>/);
+  const dev = upgrade.search(/DEV_TOOLS\s*\?\s*\(trialDays/), trial = upgrade.search(/Start \$\{trialDays\}-day trial/), release = upgrade.search(/:\s*paused \? 'Restart Pro' : 'Start Pro'/);
+  assert.ok(dev > 0 && trial > dev && release > trial, `trial wording sits inside the DEV_TOOLS branch, before the release label (${dev}, ${trial}, ${release})`);
+  assert.doesNotMatch(upgrade, /Coming soon/);
+  assert.match(upgrade, /BILLING_MANUAL[\s\S]{0,400}requestPro\(/, 'manual billing sends CueCloud a request instead of failing');
+  assert.doesNotMatch(read('pro/ProWelcome.tsx'), /Coming soon/);
   // Phone code never carries server secrets.
   for (const file of filesUnder(mobile)) assert.ok(!/SERVICE_ROLE|DATABASE_URL|SUPER_ADMIN|DEVICE_SYNC_SECRET/.test(readFileSync(file, 'utf8')), file + ' must not mention server secrets');
 });
