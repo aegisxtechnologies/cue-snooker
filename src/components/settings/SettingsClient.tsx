@@ -509,7 +509,7 @@ function SignOutRow() {
         <h2 className="text-[13px] font-medium">Account</h2>
         <p className="text-[11px] text-textSecondary">Sign out of the website on this phone.</p>
       </div>
-      <button onClick={() => void signOut()} disabled={busy} className="h-9 px-4 rounded-md border-0.5 border-border text-[13px] font-medium hover:bg-secondary disabled:opacity-50">
+      <button onClick={() => void signOut()} disabled={busy} className="h-9 px-4 shrink-0 whitespace-nowrap rounded-md border-0.5 border-border text-[13px] font-medium hover:bg-secondary disabled:opacity-50">
         {busy ? 'Signing out…' : 'Sign out'}
       </button>
     </div>
