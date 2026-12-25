@@ -8,6 +8,7 @@ import BottomNav from '@/components/layout/BottomNav';
 import GuideHost from '@/components/guide/GuideHost';
 import { Brand } from '@/components/BrandMark';
 import MoreMenu from '@/components/layout/MoreMenu';
+import Announcements from '@/components/layout/Announcements';
 
 export default function AppLayout({
   children,
@@ -17,6 +18,7 @@ export default function AppLayout({
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [clubName, setClubName] = useState('');
+  const [city, setCity] = useState('');
   const [me, setMe] = useState<{ owner: boolean; connected: boolean }>({ owner: false, connected: false });
 
   useEffect(() => {
@@ -27,6 +29,7 @@ export default function AppLayout({
           router.push('/suspended');
         } else {
           if (typeof data?.clubName === 'string') setClubName(data.clubName);
+          if (typeof data?.city === 'string') setCity(data.city);
           setMe({ owner: data?.role === 'owner', connected: data?.role === 'owner' && (data?.sync === 'synced' || data?.sync === 'paused') });
           setLoading(false);
         }
@@ -59,6 +62,7 @@ export default function AppLayout({
           {me.owner && <MoreMenu connected={me.connected}/>}
         </header>
         <div className="flex-1 overflow-y-auto p-4 pb-[104px] md:p-[18px] md:px-5 md:pb-[18px]">
+          <Announcements pro={me.connected} city={city} />
           {children}
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { accountingReport, clubDay, periodRange, type FinanceAction, type LedgerEntry, type Period } from './accounting';
+import { accountingReport, clubDay, dayStart, periodRange, type FinanceAction, type LedgerEntry, type Period } from './accounting';
 import type { Log, Operation, State } from './club-sync';
 import { WebEditError } from './web-club-view';
 
@@ -49,15 +49,29 @@ export const dayLabel = (day: string) =>
 export const addDays = (day: string, n: number) => new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const shortMonth = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 
-export type PeriodPick = 'today' | 'week' | 'month' | 'all';
-export const PICKS: { id: PeriodPick; label: string; period: Period; name: string }[] = [
+export type PeriodPick = 'today' | 'week' | 'month' | 'all' | 'custom';
+/** The fixed periods. "custom" is a range the owner types in, so it has no entry here. */
+export const PICKS: { id: Exclude<PeriodPick, 'custom'>; label: string; period: Period; name: string }[] = [
   { id: 'today', label: 'Today', period: 'daily', name: 'Today' }, { id: 'week', label: 'This week', period: 'weekly', name: 'This week' },
   { id: 'month', label: 'Month', period: 'monthly', name: 'This month' }, { id: 'all', label: 'All', period: 'all', name: 'All time' },
 ];
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A typed-in range is usable when both days are real club days, in order, and not in the future. */
+export function customRangeProblem(range: { from: string; to: string }, now: number): string {
+  if (!DAY.test(range.from) || !DAY.test(range.to) || Number.isNaN(Date.parse(range.from + 'T12:00:00Z')) || Number.isNaN(Date.parse(range.to + 'T12:00:00Z'))) return 'Pick a start and an end day.';
+  if (range.from > range.to) return 'The start day must not be after the end day.';
+  if (range.to > clubDay(now)) return 'Pick days up to today.';
+  return '';
+}
+
 /** First and last club day of a period (the last day inclusive), and the instants that bound it. */
-export function resolvePick(pick: PeriodPick, logs: readonly { timestamp: string }[], now: number) {
+export function resolvePick(pick: PeriodPick, logs: readonly { timestamp: string }[], now: number, custom?: { from: string; to: string }) {
   const today = clubDay(now);
+  if (pick === 'custom') {
+    const range = custom && !customRangeProblem(custom, now) ? custom : { from: today, to: today };
+    return { first: range.from, last: range.to, start: dayStart(range.from), end: dayStart(range.to) + 86400000 };
+  }
   const p = periodRange(PICKS.find(x => x.id === pick)!.period, now);
   if (pick === 'all') {
     const days = logs.map(l => clubDay(l.timestamp)).sort();

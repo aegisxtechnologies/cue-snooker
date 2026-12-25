@@ -16,6 +16,7 @@ import { GET as ownerClubs, POST as addClub } from '../src/app/api/owner/clubs/r
 import { POST as selectClub } from '../src/app/api/owner/clubs/select/route';
 import { PATCH as patchClub } from '../src/app/api/pro/clubs/[id]/route';
 import { GET as ownerConflicts } from '../src/app/api/owner/conflicts/route';
+import { GET as ownerActivity } from '../src/app/api/owner/activity/route';
 import { POST as deviceSync } from '../src/app/api/device-sync/route';
 import { CLUB_COOKIE } from '../src/lib/club-choice';
 import { entitlementOf } from '../src/lib/pro-auth';
@@ -192,14 +193,26 @@ async function main() {
     assert.equal(settled.reviews[0].keptCloud, 1);
     assert.equal(settled.reviews[0].keptPhone, 0);
 
+    // Activity trail: newest first, in plain words, with no change ids; another owner is refused.
+    const activity = await json(await ownerActivity(request('/api/owner/activity', 'local-owner')), 200);
+    assert.equal(activity.entries[0].label, 'Conflict review recorded');
+    assert.match(activity.entries[0].summary, /Reason: Kept the cloud copy/);
+    assert.match(activity.entries[0].summary, /Kept the cloud copy: 1 change/);
+    assert.ok(activity.entries.some((entry: { label: string }) => entry.label === 'Change held for review'), 'the held change is on the trail');
+    assert.ok(!JSON.stringify(activity).includes(stale.id), 'a change id is never shown');
+    const olderThanAll = await json(await ownerActivity(request('/api/owner/activity?before=' + encodeURIComponent(activity.last), 'local-owner')), 200);
+    assert.ok(olderThanAll.entries.every((entry: { id: string }) => entry.id !== activity.last), 'paging continues after the cursor');
+    assert.equal((await ownerActivity(request('/api/owner/activity', 'local-other'))).status, 409);
+
     // A paused plan closes the Pro pages, with 402 so the website can say why.
     await prisma.proSubscription.update({ where: { ownerSupabaseId: ownerId }, data: { status: 'paused' } });
     assert.equal((await listBackups(request('/api/owner/backups', 'local-owner'))).status, 402);
     assert.equal((await getSummary(request('/api/owner/summary', 'local-owner'))).status, 402);
     assert.equal((await teamList(request('/api/owner/team', 'local-owner'))).status, 402);
     assert.equal((await ownerConflicts(request('/api/owner/conflicts', 'local-owner'))).status, 402);
+    assert.equal((await ownerActivity(request('/api/owner/activity', 'local-owner'))).status, 402);
     assert.equal((await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'Paused club' }))).status, 402);
-    console.log('Website Pro PostgreSQL checks passed: access rules, staff add/edit/remove with audit, shifts, backup and restore, summary settings, preview and test, clubs add/pick/limit/archive with a phone opening the new club, sync conflicts noted and settled, paused plan.');
+    console.log('Website Pro PostgreSQL checks passed: access rules, staff add/edit/remove with audit, shifts, backup and restore, summary settings, preview and test, clubs add/pick/limit/archive with a phone opening the new club, sync conflicts noted and settled, activity trail, paused plan.');
   } finally {
     globalThis.fetch = originalFetch;
     const links = await prisma.deviceSyncClub.findMany({ where: { OR: [{ websiteClubId: { in: clubIds.length ? clubIds : ['no-test-club'] } }, { proClub: { ownerSupabaseId: { in: [ownerId, otherOwnerId] } } }] }, select: { id: true } });

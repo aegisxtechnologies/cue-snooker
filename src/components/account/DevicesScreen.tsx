@@ -71,6 +71,19 @@ export default function DevicesScreen() {
           </div>
         </div>
       ))}
+      <section className="bg-primary border border-border rounded-2xl p-3.5" aria-labelledby="add-phone-title">
+        <h2 id="add-phone-title" className="text-[14px] font-semibold mb-1">Add another phone</h2>
+        <p className="text-[12px] text-textSecondary mb-2.5">Use the same club on a second phone or a tablet{limit ? ` (up to ${limit} devices)` : ''}.</p>
+        <ol className="flex flex-col gap-2 text-[13px]">
+          {[
+            ['Install CueCloud', 'Open the app on the other device.'],
+            ['Sign in as the owner', 'Use the same email and password you use here.'],
+            ['Connect it', 'In the app, open Settings, then Devices and sync, name the device and connect it.'],
+          ].map(([title, text], index) => (
+            <li key={title} className="flex gap-3"><span className="shrink-0 w-6 h-6 rounded-full border border-border text-[12px] flex items-center justify-center text-textSecondary" aria-hidden>{index + 1}</span><span><b className="font-medium">{title}.</b> <span className="text-textSecondary">{text}</span></span></li>
+          ))}
+        </ol>
+      </section>
       {note && <div role="status" className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-[110] bg-secondary border border-border rounded-lg px-4 py-2.5 text-[13px] shadow-lg">{note}</div>}
 
       {renaming && (

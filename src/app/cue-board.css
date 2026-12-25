@@ -54,6 +54,10 @@
 .cue-theme .tb-over .tb-status, .cue-theme .tb-over .tb-timer { color: var(--amber-c); }
 .cue-theme .tb-over .tb-bar span { background: var(--amber-c); }
 .cue-theme .tb-by { font-size: 11px; color: rgb(var(--c-text-tertiary)); }
+.cue-theme .tb-first { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: rgb(var(--c-green-light)); border: 1px solid var(--accent); }
+.cue-theme .tb-first-title { font-size: 16px; font-weight: 600; }
+.cue-theme .tb-first ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.cue-theme .tb-first-btn { display: flex; align-items: center; justify-content: center; height: 48px; width: 100%; border-radius: 12px; border: 1px solid var(--accent); color: var(--ink); font-weight: 500; font-size: 14px; text-decoration: none; }
 
 .cue-theme .empty-state {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;

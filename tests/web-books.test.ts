@@ -4,7 +4,7 @@ import { bill, reportCsv, clubDay } from '../src/core/accounting';
 import { applyEvent, emptyState, type Event, type Operation, type State } from '../src/core/club-sync';
 import { WebEditError } from '../src/core/web-club-view';
 import {
-  csvName, financeOperation, paidNowFrom, rangeText, reportText, resolvePick, rupees, whatsAppLink,
+  csvName, customRangeProblem, financeOperation, paidNowFrom, rangeText, reportText, resolvePick, rupees, whatsAppLink,
 } from '../src/core/web-books';
 
 const DEVICE = 'web-owner-1';
@@ -123,6 +123,21 @@ test('report periods and file names follow the club calendar (Asia/Karachi)', ()
   assert.equal(csvName('month', '2026-11-30', '2026-12-06'), 'cuecloud-30-nov-6-dec.csv');
   assert.equal(csvName('all', '', ''), 'cuecloud-all-time.csv');
   assert.equal(rangeText('2026-12-21', '2026-12-27'), 'Mon 21 – Sun 27 Dec');
+});
+
+test('a custom range covers whole club days, and bad ranges are refused', () => {
+  const now = Date.parse('2026-12-23T23:30:00Z');            // already Thursday 24 Dec in Pakistan
+  const range = resolvePick('custom', [], now, { from: '2026-12-10', to: '2026-12-12' });
+  assert.equal(range.first, '2026-12-10');
+  assert.equal(range.last, '2026-12-12');
+  assert.equal(range.end - range.start, 3 * 86400000);
+  assert.equal(csvName('custom', range.first, range.last), 'cuecloud-10-12-dec.csv');
+  assert.equal(customRangeProblem({ from: '2026-12-10', to: '2026-12-12' }, now), '');
+  assert.match(customRangeProblem({ from: '2026-12-12', to: '2026-12-10' }, now), /start day/);
+  assert.match(customRangeProblem({ from: '2026-12-10', to: '2026-12-25' }, now), /up to today/);
+  assert.match(customRangeProblem({ from: '', to: '2026-12-10' }, now), /Pick a start/);
+  // A range that is not valid falls back to today instead of showing nothing or everything.
+  assert.equal(resolvePick('custom', [], now, { from: '2026-12-30', to: '2026-12-01' }).first, '2026-12-24');
 });
 
 test('the CSV the website exports has the bills, the corrections and the spreadsheet-injection guard', () => {

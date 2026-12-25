@@ -57,6 +57,9 @@ export default function CueBoard({ tables, durations, now, dateLabel, clubLabel,
 
   const worst = overtime[0];
   const worstClock = worst && clocks.get(worst.id)!;
+  // As on the phone: until a table has a price its bills add up to nothing, so the board says where to set the rates.
+  const ratesMissing = tables.some(t => !Object.values(t.rates ?? {}).some(rate => rate > 0));
+  const firstRun = ratesMissing && !runningCount && !gamesToday;
 
   return (
     <section className="tb" aria-label="Live tables">
@@ -81,6 +84,13 @@ export default function CueBoard({ tables, durations, now, dateLabel, clubLabel,
             : <><b>{overtime.length} tables are over time</b> · {worst.name} by {formatTimer(worstClock.remaining)}</>}</span>
           <span className="tb-alert-act">Log it</span>
         </button>
+      )}
+      {firstRun && !!tables.length && (
+        <div className="tb-first" role="region" aria-label="Getting started">
+          <div className="tb-first-title">Start your first game</div>
+          <ol><li>1. Set a price for each game type under Settings.</li><li>2. Tap Start on a table and pick a game type.</li><li>3. When the game ends, log the games to make the bill.</li></ol>
+          <a className="tb-first-btn" href="/settings">Set your rates first</a>
+        </div>
       )}
       {tables.length ? (
         <div className="tb-grid">{tables.map(table => {

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import {
-  IconBrandWhatsapp, IconBuildingStore, IconCloudUpload, IconCreditCard, IconDeviceMobile, IconHeadset, IconMenu2, IconReceipt2, IconRefreshAlert,
+  IconBrandWhatsapp, IconBuildingStore, IconCloudUpload, IconCreditCard, IconDeviceMobile, IconHeadset, IconHistory, IconMenu2, IconReceipt2, IconRefreshAlert,
   IconSparkles, IconUsers,
 } from '@tabler/icons-react';
 import Sheet from '@/components/books/Sheet';
@@ -23,6 +23,7 @@ export default function MoreMenu({ connected }: { connected: boolean }) {
       { href: '/shifts', label: 'Shift report', note: 'Cash and sales by person', icon: IconReceipt2 },
       { href: '/devices', label: 'Devices', note: 'Phones signed in to this club', icon: IconDeviceMobile },
       { href: '/conflicts', label: 'Sync conflicts', note: 'Phone changes waiting for review', icon: IconRefreshAlert },
+      { href: '/activity', label: 'Activity', note: 'Sign-ins, staff and phone changes', icon: IconHistory },
       { href: '/backups', label: 'Cloud backup', note: 'Back up and restore', icon: IconCloudUpload },
       { href: '/summary', label: 'WhatsApp summary', note: 'The nightly sales message', icon: IconBrandWhatsapp },
     ] : []),

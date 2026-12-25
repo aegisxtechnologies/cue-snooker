@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { accountingReport, clubDay, clubTimeZone, dayStart, reportCsv } from '@/core/accounting';
-import { PICKS, addDays, csvName, dayLabel, groupSales, rangeText, reportText, resolvePick, rupees, whatsAppLink, type PeriodPick } from '@/core/web-books';
+import { PICKS, addDays, csvName, customRangeProblem, dayLabel, groupSales, rangeText, reportText, resolvePick, rupees, whatsAppLink, type PeriodPick } from '@/core/web-books';
 import ProPausedNotice from '@/components/club/ProPausedNotice';
 import Sheet from './Sheet';
 import { useBooks } from './useBooks';
@@ -79,6 +79,10 @@ export default function ReportsScreen() {
   const { books, state, reload } = useBooks();
   const [now, setNow] = useState(() => Date.now());
   const [pick, setPick] = useState<PeriodPick>('week');
+  // A typed-in range: `draft` is what the two date boxes show, `custom` is the range that has been applied.
+  const [custom, setCustom] = useState(() => { const day = clubDay(Date.now()); return { from: day, to: day }; });
+  const [draft, setDraft] = useState(custom);
+  const [customOpen, setCustomOpen] = useState(false);
   const [preview, setPreview] = useState(false);
   const [note, setNote] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -86,14 +90,16 @@ export default function ReportsScreen() {
   useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(id); }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const range = useMemo(() => resolvePick(pick, books?.logs ?? [], now), [pick, books, now]);
+  const range = useMemo(() => resolvePick(pick, books?.logs ?? [], now, custom), [pick, books, now, custom]);
   const report = useMemo(() => books ? accountingReport(books, range.start, range.end, now) : null, [books, range, now]);
 
   if (state === 'paused') return <ProPausedNotice />;
   if (state === 'error') return <div className="bg-primary rounded-lg border border-border p-8 text-center text-[13px] text-textSecondary" role="alert">Could not load your reports. <button className="underline" onClick={() => void reload()}>Try again</button></div>;
   if (!books || !report) return <div className="text-[13px] text-textSecondary p-4" role="status">Loading your reports…</div>;
 
-  const periodName = PICKS.find(p => p.id === pick)!.name;
+  const periodName = pick === 'custom' ? 'Custom range' : PICKS.find(p => p.id === pick)!.name;
+  const today = clubDay(now);
+  const draftProblem = customRangeProblem(draft, now);
   const label = pick === 'all' ? 'All time' : rangeText(range.first, range.last);
   const nameOf = (r: Row) => books.tables.find(t => t.id === r.tableId)?.name ?? r.tableName;
   const byTable = groupSales(report.rows, r => r.tableId, nameOf);
@@ -144,7 +150,20 @@ export default function ReportsScreen() {
           <button key={p.id} aria-pressed={pick === p.id} onClick={() => setPick(p.id)}
             className={`h-9 px-4 rounded-full text-[13px] border cursor-pointer ${pick === p.id ? 'bg-green text-onAccent border-green font-semibold' : 'border-border text-textSecondary hover:bg-secondary'}`}>{p.label}</button>
         ))}
+        <button aria-pressed={pick === 'custom'} aria-expanded={customOpen} onClick={() => { setDraft(pick === 'custom' ? custom : { from: range.first, to: range.last < today ? range.last : today }); setCustomOpen(open => !open); }}
+          className={`h-9 px-4 rounded-full text-[13px] border cursor-pointer ${pick === 'custom' ? 'bg-green text-onAccent border-green font-semibold' : 'border-border text-textSecondary hover:bg-secondary'}`}>Custom</button>
       </div>
+
+      {customOpen && (
+        <div className="flex flex-wrap items-end gap-3 bg-primary border border-border rounded-2xl p-3.5" role="group" aria-label="Custom range">
+          <label className="flex flex-col gap-1 text-[12px] text-textSecondary">From
+            <input type="date" max={today} value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} className="h-10 px-3 rounded-md border border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green" /></label>
+          <label className="flex flex-col gap-1 text-[12px] text-textSecondary">To
+            <input type="date" max={today} value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} className="h-10 px-3 rounded-md border border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green" /></label>
+          <button disabled={!!draftProblem} onClick={() => { setCustom(draft); setPick('custom'); setCustomOpen(false); }} className="h-10 px-4 rounded-md bg-green text-onAccent text-[13px] font-semibold disabled:opacity-50">Show this range</button>
+          {draftProblem && <p role="status" className="basis-full text-[12px] text-textSecondary">{draftProblem}</p>}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 bg-primary border border-border rounded-[14px]" aria-label={`Totals for ${label}`}>
         <Total label="Net sales" value={rupees(report.sales)} />

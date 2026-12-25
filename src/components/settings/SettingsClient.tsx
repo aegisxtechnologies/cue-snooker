@@ -7,7 +7,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { GUIDE_REPLAY_EVENT } from '@/core/web-guide';
 import { settingsProblem } from '@/core/settings-check';
 import { useTableStore } from '@/stores/useTableStore';
-import { GameType } from '@/lib/constants';
+import { GAME_DURATIONS, GAME_TYPES, GameType } from '@/lib/constants';
 import WebToast from '@/components/WebToast';
 import { useDialog } from '@/lib/useDialog';
 
@@ -81,10 +81,13 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
 
   const handleAddTable = () => {
     const tempId = `new-${Date.now()}`;
+    // As on the phone: "Table 3" (the next number not in use), starting with the rates of the first table.
+    let n = editedTables.length + 1;
+    while (editedTables.some(t => t.name === `Table ${n}`)) n++;
     const newTable: DbTable = {
       id: tempId,
-      name: `Table ${String.fromCharCode(65 + editedTables.length)}`,
-      rates: { '6 Ball': 100, '10 Ball': 140, 'Full Frame': 250, 'Century': 450 },
+      name: `Table ${n}`,
+      rates: editedTables[0] ? { ...editedTables[0].rates } : { '6 Ball': 100, '10 Ball': 140, 'Full Frame': 250, 'Century': 450 },
     };
     setAddedTables(prev => [...prev, newTable]);
     setEditedTables(prev => [...prev, newTable]);
@@ -99,7 +102,24 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
     }
   };
 
+  // Copy one table's rates onto another table, or onto every other table. Nothing is saved until "Save changes".
+  const [copyFrom, setCopyFrom] = useState('');
+  const [copyTo, setCopyTo] = useState('all');
+  const fromId = editedTables.some(t => t.id === copyFrom) ? copyFrom : editedTables[0]?.id ?? '';
+  const toId = copyTo === 'all' || (copyTo !== fromId && editedTables.some(t => t.id === copyTo)) ? copyTo : 'all';
+  const handleCopyRates = () => {
+    const from = editedTables.find(t => t.id === fromId);
+    if (!from) return;
+    const targets = editedTables.filter(t => t.id !== fromId && (toId === 'all' || t.id === toId));
+    if (!targets.length) return;
+    setEditedTables(prev => prev.map(t => targets.some(target => target.id === t.id) ? { ...t, rates: { ...from.rates } } : t));
+    triggerToast(`${from.name || 'The table'}'s rates copied to ${targets.length === 1 ? targets[0].name || 'the table' : `${targets.length} tables`}. Save to keep them.`, 4500);
+  };
+
   // --- Duration handlers ---
+  const handleResetDurations = () => {
+    for (const type of GAME_TYPES) updateDuration(type, GAME_DURATIONS[type]);
+  };
   const getDurationDisplay = (type: GameType) => {
     const sec = durations[type] || 600;
     if (sec % 3600 === 0 && sec >= 3600) {
@@ -134,8 +154,9 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
         );
       }
 
-      // 2. Add new tables
-      for (const t of addedTables) {
+      // 2. Add new tables (with any name or rate typed since they were added)
+      for (const added of addedTables) {
+        const t = editedTables.find(row => row.id === added.id) ?? added;
         promises.push(() =>
           fetch('/api/tables', {
             method: 'POST',
@@ -350,10 +371,28 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
           </tbody>
         </table>
         </div>
+        {displayTables.length > 1 && (
+          <div className="flex flex-wrap items-end gap-2 mt-3 pt-3 border-t-0.5 border-border" role="group" aria-label="Copy rates">
+            <label className="flex flex-col gap-1 text-[11px] text-textTertiary">Copy rates from
+              <select value={fromId} onChange={e => setCopyFrom(e.target.value)} className="text-[12px] px-2 py-1 rounded-md border-0.5 border-border bg-primary text-textPrimary font-sans">
+                {displayTables.map(t => <option key={t.id} value={t.id}>{t.name || 'New table'}</option>)}
+              </select></label>
+            <label className="flex flex-col gap-1 text-[11px] text-textTertiary">to
+              <select value={toId} onChange={e => setCopyTo(e.target.value)} className="text-[12px] px-2 py-1 rounded-md border-0.5 border-border bg-primary text-textPrimary font-sans">
+                <option value="all">All other tables</option>
+                {displayTables.filter(t => t.id !== fromId).map(t => <option key={t.id} value={t.id}>{t.name || 'New table'}</option>)}
+              </select></label>
+            <button onClick={handleCopyRates} className="text-[11px] px-[10px] py-[6px] rounded-md border-0.5 border-border bg-transparent text-textSecondary cursor-pointer font-sans hover:bg-secondary">Copy rates</button>
+          </div>
+        )}
       </div>
 
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-        <h2 className="text-[13px] font-medium mb-3">Game durations</h2>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h2 className="text-[13px] font-medium">Game durations</h2>
+          <button onClick={handleResetDurations} className="text-[11px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-transparent text-textSecondary cursor-pointer font-sans hover:bg-secondary">Reset to defaults ({GAME_TYPES.map(t => Math.round(GAME_DURATIONS[t] / 60)).join(', ')})</button>
+        </div>
+        <p className="text-[11px] text-textTertiary mb-1">How long each game type may run. The overtime alert on the Tables board starts when a game passes its time.</p>
         {[
           { label: '6 Ball', type: '6 Ball' as GameType },
           { label: '10 Ball', type: '10 Ball' as GameType },
@@ -405,6 +444,8 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
         )}
       </div>
 
+      {isOwner && <ChangePasswordCard notify={triggerToast} />}
+
       {isOwner && synced && (
         <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
           <h2 className="text-[13px] font-medium mb-1">Your club with CueCloud Pro</h2>
@@ -414,6 +455,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
             { href: '/shifts', title: 'Shift report', note: 'Cash and sales by person' },
             { href: '/devices', title: 'Devices', note: 'Phones signed in to this club. Rename or sign one out' },
             { href: '/conflicts', title: 'Sync conflicts', note: 'Phone changes waiting for review' },
+            { href: '/activity', title: 'Activity', note: 'Sign-ins, staff changes and phones added or removed' },
             { href: '/backups', title: 'Cloud backup', note: 'Back up now or restore a backup' },
             { href: '/summary', title: 'WhatsApp summary', note: 'The nightly sales message' },
             { href: '/billing', title: 'Plan and billing', note: 'Your plan, payments and how to pay' },
@@ -490,6 +532,55 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       )}
 
       <WebToast message={toastMsg} show={showToast} />
+    </div>
+  );
+}
+
+const NEW_PASSWORD_MIN = 8;
+
+/** Change the sign-in password, as on the phone: the current one is checked first, and you stay signed in. */
+function ChangePasswordCard({ notify }: { notify: (message: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const close = () => { setOpen(false); setCurrent(''); setNext(''); setAgain(''); setError(''); };
+  const submit = async () => {
+    if (!current) { setError('Enter your current password.'); return; }
+    if (next.length < NEW_PASSWORD_MIN) { setError(`New password must be at least ${NEW_PASSWORD_MIN} characters.`); return; }
+    if (next !== again) { setError('The new passwords don’t match.'); return; }
+    setBusy(true); setError('');
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const email = (await supabase.auth.getUser()).data.user?.email;
+      if (!email) throw new Error('Sign in again to change your password.');
+      if ((await supabase.auth.signInWithPassword({ email, password: current })).error) throw new Error('Your current password is wrong.');
+      const updated = await supabase.auth.updateUser({ password: next });
+      if (updated.error) throw new Error(updated.error.message || 'Could not change the password. Try again.');
+      close();
+      notify('Password updated');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not change the password. Try again.');
+    } finally { setBusy(false); }
+  };
+  const field = 'w-full px-[10px] py-[7px] text-[12px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans';
+  return (
+    <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
+      <button onClick={() => (open ? close() : setOpen(true))} aria-expanded={open} className="flex w-full items-center justify-between text-left bg-transparent cursor-pointer">
+        <span><span className="block text-[13px] font-medium text-textPrimary">Change password</span><span className="block text-[11px] text-textTertiary">At least {NEW_PASSWORD_MIN} characters. You stay signed in.</span></span>
+        <span className="text-textTertiary" aria-hidden>{open ? '⌃' : '›'}</span>
+      </button>
+      {open && (
+        <form className="flex flex-col gap-2 mt-3" onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <input type="password" aria-label="Current password" placeholder="Current password" autoComplete="current-password" maxLength={72} value={current} onChange={e => setCurrent(e.target.value)} className={field} />
+          <input type="password" aria-label="New password" placeholder="New password" autoComplete="new-password" maxLength={72} value={next} onChange={e => setNext(e.target.value)} className={field} />
+          <input type="password" aria-label="Confirm new password" placeholder="Confirm new password" autoComplete="new-password" maxLength={72} value={again} onChange={e => setAgain(e.target.value)} className={field} />
+          {error && <p role="alert" className="text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">{error}</p>}
+          <button disabled={busy} className="self-end px-4 py-[7px] rounded-md border-none bg-textPrimary text-onInk text-[12px] font-medium cursor-pointer font-sans hover:opacity-90 disabled:opacity-50">{busy ? 'Updating…' : 'Update password'}</button>
+        </form>
+      )}
     </div>
   );
 }

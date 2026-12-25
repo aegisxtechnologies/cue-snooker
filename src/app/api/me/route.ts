@@ -12,7 +12,7 @@ export async function GET() {
 
   const club = await prisma.club.findUnique({
     where: { id: context.clubId },
-    select: { name: true, suspended: true }
+    select: { name: true, city: true, suspended: true }
   });
 
   // 'synced': this website and the owner's phones share one club. 'paused': Pro lapsed. 'legacy': the website's own data.
@@ -27,6 +27,8 @@ export async function GET() {
     role: context.userRole,
     clubName: extra?.name || club?.name || 'Snooker Club',
     extraClub: !!extra,
+    // Lets the website pick the CueCloud messages written for this city.
+    city: extra?.city || club?.city || '',
     suspended: club?.suspended || false,
     sync,
     isSuperAdmin: await checkSuperAdmin()
