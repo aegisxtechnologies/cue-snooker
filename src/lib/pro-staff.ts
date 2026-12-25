@@ -4,12 +4,13 @@ import { mayManageStaff, mayViewReports, isStaffRole, type StaffRole } from '../
 import { shiftTotals, type ShiftDto, type TeamMember } from '../core/staff-shifts';
 import type { State } from '../core/club-sync';
 import { accessAudit } from './access-audit';
+import { applyClubProfile, checkProfile, isProblem } from './club-profile';
 import { digest } from './device-sync';
 import { syncEntitlementOf } from './pro-auth';
 import { AccessError, displayName, hashPassword, publicGrant, staffFor, username } from './staff-auth';
 import { clearPinFailures, hashPin, pinFailure, randomStaffPassword, verifyPin } from './staff-pin';
 
-const staffActions = new Set(['pin-directory', 'pin-login', 'team-list', 'team-create', 'team-update', 'team-remove', 'shift-list', 'shift-open', 'shift-close']);
+const staffActions = new Set(['pin-directory', 'pin-login', 'team-list', 'team-create', 'team-update', 'team-remove', 'shift-list', 'shift-open', 'shift-close', 'profile-update']);
 export const isProStaffAction = (action: unknown): action is string => typeof action === 'string' && staffActions.has(action);
 const answer = (data: object, status = 200) => ({ status, data });
 const rejectedPin = () => answer({ code: 'INVALID_PIN', error: 'PIN was not accepted.' }, 401);
@@ -95,6 +96,14 @@ export async function handleProStaff(tx: Prisma.TransactionClient, device: Devic
 
   const actor = await staffFor(tx, device, request.headers.get('X-Cue-Staff-Token'));
   const role = publicGrant(actor).user.role;
+  if (body.action === 'profile-update') {
+    // The owner changed the club's name or city on the phone: CueCloud (and so the website) is told as well.
+    if (!mayManageStaff(role)) throw new AccessError(403, 'OWNER_REQUIRED', 'Only an owner can change the club details.');
+    const profile = checkProfile(body);
+    if (isProblem(profile)) throw new AccessError(400, profile.code, profile.message);
+    await applyClubProfile(tx, { syncClubId: club.id, websiteClubId: club.websiteClubId, proClubId: club.proClubId }, profile, actor.staffId, device.id);
+    return answer(profile);
+  }
   if (body.action === 'shift-list') return answer({ shifts: await listShifts(tx, club, actor.staffId, role) });
   if (body.action === 'shift-open') return answer({ shift: await openShift(tx, device, actor.staff) });
   if (body.action === 'shift-close') {
@@ -108,6 +117,23 @@ export async function handleProStaff(tx: Prisma.TransactionClient, device: Devic
     return answer({ shift: publicShift(closed, actor.staff.name) });
   }
   return manageTeam(tx, access, actor.staff, device.id, body);
+}
+
+/**
+ * The owner closes someone's open shift from the website (for example when a person went home without closing it) and records
+ * the cash they handed over. A shift that is already closed is left exactly as it was. The caller holds the club row lock.
+ */
+export async function closeShiftAsOwner(tx: Prisma.TransactionClient, club: DeviceSyncClub, owner: DeviceSyncStaff, shiftId: unknown, cashHandedOver: unknown) {
+  if (typeof cashHandedOver !== 'number' || !Number.isInteger(cashHandedOver) || cashHandedOver < 0 || cashHandedOver > 2_000_000_000) {
+    throw new AccessError(400, 'INVALID_CASH', 'Enter the cash handed over in whole rupees.');
+  }
+  const shift = typeof shiftId === 'string' && shiftId.length > 0 && shiftId.length <= 100
+    ? await tx.deviceSyncShift.findFirst({ where: { id: shiftId, clubId: club.id } }) : null;
+  if (!shift) throw new AccessError(404, 'SHIFT_NOT_FOUND', 'That shift was not found.');
+  if (shift.endedAt) return { closed: false };
+  await tx.deviceSyncShift.update({ where: { id: shift.id }, data: { endedAt: new Date(), cashHandedOver } });
+  await accessAudit(tx, club.id, owner.id, null, 'shift.closed', shift.id, { cashHandedOver, closedBy: 'the owner on the website' });
+  return { closed: true };
 }
 
 /** The shifts this viewer may see (owners and managers see everyone's), open ones first, each with totals from the uploaded records. */

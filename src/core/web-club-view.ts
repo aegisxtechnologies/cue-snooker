@@ -19,10 +19,10 @@ export interface WebSession { id: string; tableId: string; gameType: string; sta
 export interface WebLogRow { id: string; tableId: string; tableName: string; gameType: string; gamesCount: number; cashAmount: number; timestamp: string }
 export interface WebBoardLog { id: string; sessionId: string; tableId: string; gameType: string; gamesCount: number; cashAmount: number; loggedAt: string }
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 
+/** The tables in the order the club keeps them (the order on the phones' Live tables board, which the owner can change). */
 export function webTables(state: State): WebTable[] {
-  return state.tables.map(t => ({ id: t.id, name: t.name, rates: { ...t.rates }, isActive: true as const })).sort(byName);
+  return state.tables.map(t => ({ id: t.id, name: t.name, rates: { ...t.rates }, isActive: true as const }));
 }
 
 export function webSessions(state: State): WebSession[] {
@@ -100,6 +100,21 @@ export function updateTableOperation(state: State, input: { id: string; name?: u
 export function removeTableOperation(state: State, id: string): Operation {
   if (!state.tables.some(t => t.id === id)) throw new WebEditError('Table not found', 404);
   return settings(state, state.tables.filter(t => t.id !== id).map(t => structuredClone(t)));
+}
+
+/**
+ * Puts the listed tables in the given order. Tables that are not listed keep their relative order after the listed ones,
+ * so a screen that only knows some of the tables cannot lose or duplicate any.
+ */
+export function reorderTablesOperation(state: State, order: unknown): Operation {
+  if (!Array.isArray(order) || order.length > 500 || order.some(id => typeof id !== 'string')) throw new WebEditError('Send the table ids in the order you want');
+  const rank = new Map<string, number>();
+  (order as string[]).forEach((id, index) => { if (!rank.has(id)) rank.set(id, index); });
+  if (!state.tables.some(t => rank.has(t.id))) throw new WebEditError('Table not found', 404);
+  const tables = state.tables.map((table, index) => ({ table, index, rank: rank.get(table.id) ?? Infinity }))
+    .sort((a, b) => (a.rank === b.rank ? a.index - b.index : a.rank - b.rank))
+    .map(row => structuredClone(row.table));
+  return settings(state, tables);
 }
 
 export function durationsOperation(state: State, input: unknown): Operation {

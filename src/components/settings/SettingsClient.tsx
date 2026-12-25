@@ -10,6 +10,7 @@ import { useTableStore } from '@/stores/useTableStore';
 import { GAME_DURATIONS, GAME_TYPES, GameType } from '@/lib/constants';
 import WebToast from '@/components/WebToast';
 import { useDialog } from '@/lib/useDialog';
+import { proApi } from '@/lib/pro-client';
 
 export interface DbTable {
   id: string;
@@ -33,7 +34,14 @@ interface SettingsClientProps {
 
 export default function SettingsClient({ initialTables, clubName, clubCity, isOwner = false, syncedDurations, extraClub = false }: SettingsClientProps) {
   const synced = syncedDurations !== undefined;
+  const router = useRouter();
   const [showToast, setShowToast] = useState(false);
+  // The club's name and city: the owner can change them here (an extra club is edited on the Clubs page).
+  const [profile, setProfile] = useState({ name: clubName, city: clubCity });
+  const [draft, setDraft] = useState(profile);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState('');
   const [toastMsg, setToastMsg] = useState('');
   const [saving, setSaving] = useState(false);
   
@@ -91,6 +99,17 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
     };
     setAddedTables(prev => [...prev, newTable]);
     setEditedTables(prev => [...prev, newTable]);
+  };
+
+  // Move a table up or down the board. Only a club shared with the phones keeps an order; the others stay in name order.
+  const handleMoveTable = (id: string, direction: -1 | 1) => {
+    setEditedTables(prev => {
+      const from = prev.findIndex(t => t.id === id), to = from + direction;
+      if (from < 0 || to < 0 || to >= prev.length) return prev;
+      const next = [...prev];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
   };
 
   const handleRemoveTable = (id: string) => {
@@ -189,6 +208,17 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
         }
       }
 
+      // The board order of a synced club (tables added in this same save go to the end, then can be moved).
+      const keptIds = editedTables.filter(t => !t.id.startsWith('new-')).map(t => t.id);
+      const savedOrder = dbTables.map(t => t.id).filter(id => keptIds.includes(id));
+      if (synced && keptIds.join() !== savedOrder.join()) {
+        promises.push(() => fetch('/api/tables', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order: keptIds })
+        }));
+      }
+
       // Timer lengths of a synced club are saved with the club, so the phones use them too.
       const durationsToSave = synced && JSON.stringify(durations) !== savedDurations.current;
       if (durationsToSave) {
@@ -241,6 +271,19 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
     }
   };
 
+  const handleSaveProfile = async () => {
+    setProfileBusy(true); setProfileError('');
+    try {
+      const saved = await proApi<{ name: string; city: string }>('/api/owner/profile', 'PATCH', { name: draft.name, city: draft.city });
+      setProfile({ name: saved.name, city: saved.city });
+      setEditingProfile(false);
+      triggerToast('Club details saved');
+      router.refresh();
+    } catch (cause) {
+      setProfileError(cause instanceof Error && cause.message ? cause.message : 'Could not save. Try again.');
+    } finally { setProfileBusy(false); }
+  };
+
   // --- Danger Zone ---
   const handleEraseConfirm = async () => {
     if (!confirmPassword) {
@@ -286,18 +329,34 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
       <h1 className="text-[22px] font-bold tracking-tight mb-[14px]">Settings</h1>
       
       <div className="bg-primary border-0.5 border-border rounded-lg p-[14px] mb-[10px]">
-        <h2 className="text-[13px] font-medium mb-1">Club details</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[13px] font-medium mb-1">Club details</h2>
+          {isOwner && !extraClub && !editingProfile && (
+            <button onClick={() => { setDraft(profile); setProfileError(''); setEditingProfile(true); }} className="text-[11px] px-[10px] py-[5px] rounded-md border-0.5 border-border bg-transparent text-textSecondary cursor-pointer font-sans hover:bg-secondary">Edit</button>
+          )}
+        </div>
         {extraClub
           ? <p className="text-[11px] text-textTertiary mb-1">To change this club&apos;s name or city, open <Link href="/clubs" className="underline">Clubs</Link> and choose Edit.</p>
-          : <p className="text-[11px] text-textTertiary mb-1">These can&apos;t be changed here. To change your club name or city, send a request from Help and support.</p>}
+          : <p className="text-[11px] text-textTertiary mb-1">{isOwner ? 'The name and city appear on reports and on the WhatsApp summaries you share.' : 'Only the club owner can change these.'}</p>}
+        {editingProfile ? (
+          <form className="flex flex-col gap-2 my-2" onSubmit={event => { event.preventDefault(); void handleSaveProfile(); }}>
+            <input aria-label="Club name" maxLength={80} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} className="w-full px-[10px] py-[7px] text-[12px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans" />
+            <input aria-label="City" maxLength={60} value={draft.city} onChange={e => setDraft({ ...draft, city: e.target.value })} className="w-full px-[10px] py-[7px] text-[12px] rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888] font-sans" />
+            {profileError && <p role="alert" className="text-[11px] text-red bg-red/10 p-2 rounded-md border border-red/20">{profileError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={profileBusy} onClick={() => setEditingProfile(false)} className="px-3 py-[6px] rounded-md border-0.5 border-border bg-transparent text-[12px] text-textSecondary cursor-pointer font-sans hover:bg-secondary">Cancel</button>
+              <button disabled={profileBusy} className="px-4 py-[6px] rounded-md border-none bg-textPrimary text-onInk text-[12px] font-medium cursor-pointer font-sans hover:opacity-90 disabled:opacity-50">{profileBusy ? 'Saving…' : 'Save'}</button>
+            </div>
+          </form>
+        ) : null}
         <dl>
           <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
             <dt className="text-[13px] text-textPrimary">Club name</dt>
-            <dd className="text-[13px] text-textSecondary">{clubName}</dd>
+            <dd className="text-[13px] text-textSecondary">{profile.name}</dd>
           </div>
           <div className="flex items-center justify-between py-[11px] border-b-0.5 border-border">
             <dt className="text-[13px] text-textPrimary">City</dt>
-            <dd className="text-[13px] text-textSecondary">{clubCity}</dd>
+            <dd className="text-[13px] text-textSecondary">{profile.city}</dd>
           </div>
           <div className="flex items-center justify-between py-[11px]">
             <dt className="text-[13px] text-textPrimary">Number of tables</dt>
@@ -310,7 +369,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
         <div className="flex items-center justify-between gap-2 mb-3">
           <div>
             <h2 className="inline text-[13px] font-medium mr-2">Table names &amp; rates</h2>
-            <span className="text-[11px] text-textTertiary">Per table, per game type</span>
+            <span className="text-[11px] text-textTertiary">Per table, per game type{synced ? ' · ▲ ▼ sets the order on the board and on your phones' : ''}</span>
           </div>
           <button 
             onClick={handleAddTable}
@@ -335,15 +394,23 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
             {displayTables.map((t, i) => (
               <tr key={t.id}>
                 <td className={`py-[7px] px-2 ${i !== displayTables.length - 1 ? 'border-b-0.5 border-border' : ''}`}>
-                  <input 
-                    type="text" 
-                    aria-label={`Table name for ${t.name || 'new table'}`}
-                    maxLength={60}
-                    required
-                    value={t.name}
-                    onChange={e => handleTableNameChange(t.id, e.target.value)}
-                    className="w-[95px] font-sans text-[12px] px-2 py-1 rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]" 
-                  />
+                  <div className="flex items-center gap-1">
+                    {synced && (
+                      <span className="flex flex-col shrink-0">
+                        <button type="button" onClick={() => handleMoveTable(t.id, -1)} disabled={i === 0} aria-label={`Move ${t.name || 'new table'} up`} className="text-[9px] leading-none px-1 py-[2px] text-textTertiary hover:text-textPrimary disabled:opacity-30 cursor-pointer bg-transparent border-none">▲</button>
+                        <button type="button" onClick={() => handleMoveTable(t.id, 1)} disabled={i === displayTables.length - 1} aria-label={`Move ${t.name || 'new table'} down`} className="text-[9px] leading-none px-1 py-[2px] text-textTertiary hover:text-textPrimary disabled:opacity-30 cursor-pointer bg-transparent border-none">▼</button>
+                      </span>
+                    )}
+                    <input
+                      type="text"
+                      aria-label={`Table name for ${t.name || 'new table'}`}
+                      maxLength={60}
+                      required
+                      value={t.name}
+                      onChange={e => handleTableNameChange(t.id, e.target.value)}
+                      className="w-[95px] font-sans text-[12px] px-2 py-1 rounded-md border-0.5 border-border bg-primary text-textPrimary outline-none focus:border-[#888]"
+                    />
+                  </div>
                 </td>
                 {(['6 Ball', '10 Ball', 'Full Frame', 'Century'] as const).map((gt, gtIdx) => (
                   <td key={gt} className={`py-[7px] px-2 ${i !== displayTables.length - 1 ? 'border-b-0.5 border-border' : ''} ${gtIdx === 3 ? 'flex items-center justify-between' : ''}`}>

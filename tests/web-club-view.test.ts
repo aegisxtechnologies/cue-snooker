@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyEvent, emptyState, type Event, type Operation, type State } from '../src/core/club-sync';
 import {
   WebEditError, addTableOperation, durationsOperation, editFailureStatus, isWebDevice, mergeRates, removeTableOperation,
-  updateTableOperation, webDeviceId, webLogRows, webSessions, webTables, webTodayLogs,
+  reorderTablesOperation, updateTableOperation, webDeviceId, webLogRows, webSessions, webTables, webTodayLogs,
 } from '../src/core/web-club-view';
 
 const owner = 'owner-1234';
@@ -33,9 +33,23 @@ test('the web device id is recognisable and valid for the sync rules', () => {
   assert.ok(!isWebDevice(phone));
 });
 
-test('tables come back sorted the way people read them, with their rates', () => {
-  assert.deepEqual(webTables(club()).map(t => t.name), ['Table 2', 'Table 10']);
-  assert.equal(webTables(club())[0].rates['10 Ball'], 140);
+test('tables come back in the order the club keeps them, with their rates', () => {
+  assert.deepEqual(webTables(club()).map(t => t.name), ['Table 10', 'Table 2']);
+  assert.equal(webTables(club())[1].rates['10 Ball'], 140);
+});
+
+test('reordering puts the listed tables first, keeps the rest in place, and never loses or duplicates one', () => {
+  const three = club();
+  three.tables.push({ id: 't3', name: 'Table 3', rates: { ...rates }, ownerDeviceId: phone });
+  const names = (state: State) => webTables(state).map(t => t.id);
+  assert.deepEqual(names(run(three, reorderTablesOperation(three, ['t1', 't3', 't2']))), ['t1', 't3', 't2']);
+  // Only some tables listed: those come first in the given order, the others follow as they were.
+  assert.deepEqual(names(run(three, reorderTablesOperation(three, ['t3']))), ['t3', 't2', 't1']);
+  // An id twice, or one that is not a table, changes nothing it should not.
+  assert.deepEqual(names(run(three, reorderTablesOperation(three, ['t1', 't1', 'nope']))), ['t1', 't2', 't3']);
+  assert.throws(() => reorderTablesOperation(three, ['nope']), WebEditError);
+  assert.throws(() => reorderTablesOperation(three, 'not a list'), WebEditError);
+  assert.throws(() => reorderTablesOperation(three, [1, 2]), WebEditError);
 });
 
 test('the website can start, log and stop a table that a phone owns, because it is always online', () => {

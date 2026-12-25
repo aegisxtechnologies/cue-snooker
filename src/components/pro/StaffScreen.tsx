@@ -6,7 +6,8 @@ import Sheet from '@/components/books/Sheet';
 import { mayConfigureClub, mayManageStaff, mayViewReports, staffRoles, type StaffRole } from '@/core/staff-access';
 import type { TeamMember } from '@/core/staff-shifts';
 import { proApi } from '@/lib/pro-client';
-import { CARD, DANGER, ErrorText, FIELD, Field, initials, LoadError, Locked, lockedReason, messageOf, OUTLINE, PageHeader, PRIMARY, useToast } from './ProUi';
+import type { StaffSessionRow } from '@/lib/staff-sessions';
+import { CARD, clock, DANGER, ErrorText, FIELD, Field, initials, LoadError, Locked, lockedReason, longDate, messageOf, OUTLINE, PageHeader, PRIMARY, useToast } from './ProUi';
 
 const roleName = (role: StaffRole) => role[0].toUpperCase() + role.slice(1);
 type Club = { id: string; name: string };
@@ -101,6 +102,7 @@ export default function StaffScreen({ clubName }: { clubName: string }) {
               onCancel={() => setEditing(null)}
             />
           )}
+          {editing !== 'new' && editing.role !== 'owner' && !editing.disabled && <SignedInPhones staffId={editing.id} onToast={show} />}
         </Sheet>
       )}
 
@@ -132,6 +134,39 @@ export default function StaffScreen({ clubName }: { clubName: string }) {
       )}
       {toast}
     </div>
+  );
+}
+
+/** The phones this person is signed in on, each with a way to sign them out of just that phone. */
+function SignedInPhones({ staffId, onToast }: { staffId: string; onToast: (message: string) => void }) {
+  const [rows, setRows] = useState<StaffSessionRow[] | null>(null);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const load = useCallback(async () => {
+    setError('');
+    try { setRows((await proApi<{ sessions: StaffSessionRow[] }>('/api/owner/sessions?staffId=' + encodeURIComponent(staffId))).sessions); }
+    catch (cause) { setError(messageOf(cause)); setRows([]); }
+  }, [staffId]);
+  useEffect(() => { void load(); }, [load]);
+  const signOut = async (row: StaffSessionRow) => {
+    setBusyId(row.id); setError('');
+    try { await proApi('/api/owner/sessions', 'POST', { sessionId: row.id }); onToast('Signed out of ' + row.phone); await load(); }
+    catch (cause) { setError(messageOf(cause)); }
+    setBusyId('');
+  };
+  return (
+    <section className="mt-4 pt-4 border-t border-border" aria-labelledby="signed-in-title">
+      <h3 id="signed-in-title" className="text-[14px] font-semibold mb-1">Signed in on</h3>
+      {!rows && <p className="text-[12px] text-textSecondary" role="status">Checking phones…</p>}
+      {rows && rows.length === 0 && !error && <p className="text-[12px] text-textSecondary">Not signed in on any phone right now.</p>}
+      {rows?.map(row => (
+        <div key={row.id} className="flex items-center justify-between gap-3 py-2">
+          <span className="min-w-0"><span className="block text-[13px] truncate">{row.phone}</span><span className="block text-[11px] text-textSecondary">Since {longDate(row.since)}, {clock(row.since)}</span></span>
+          <button disabled={busyId === row.id} onClick={() => void signOut(row)} className="h-8 px-3 shrink-0 rounded-md border border-border text-[12px] text-red hover:bg-secondary disabled:opacity-50 cursor-pointer">{busyId === row.id ? 'Signing out…' : 'Sign out'}</button>
+        </div>
+      ))}
+      {error && <ErrorText>{error}</ErrorText>}
+    </section>
   );
 }
 

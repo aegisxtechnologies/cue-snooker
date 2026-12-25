@@ -6,7 +6,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { POST as signIn } from '../src/app/api/device-sync/owner/route';
 import { POST as staffAction } from '../src/app/api/device-sync/staff/route';
 import { GET as teamList, POST as teamWrite } from '../src/app/api/owner/team/route';
-import { GET as shiftList } from '../src/app/api/owner/shifts/route';
+import { GET as shiftList, POST as closeShift } from '../src/app/api/owner/shifts/route';
+import { GET as ownerSessions, POST as revokeSession } from '../src/app/api/owner/sessions/route';
+import { PATCH as patchProfile } from '../src/app/api/owner/profile/route';
 import { GET as listBackups, POST as createBackup } from '../src/app/api/owner/backups/route';
 import { POST as restoreBackup } from '../src/app/api/owner/backups/[id]/restore/route';
 import { GET as getSummary, PUT as saveSummary } from '../src/app/api/owner/summary/route';
@@ -49,7 +51,7 @@ async function main() {
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const json = async (response: Response, status: number) => { assert.equal(response.status, status, `expected HTTP ${status}`); return response.json(); };
+  const json = async (response: Response, status: number) => { assert.equal(response.status, status, `expected HTTP ${status}, got: ${await response.clone().text()}`); return response.json(); };
   const clubIds: string[] = [];
   try {
     const website = await prisma.club.create({ data: { name: 'Web Pro test club', city: '', waNumber: '' } });
@@ -98,6 +100,57 @@ async function main() {
     // Shift report.
     assert.ok(Array.isArray((await json(await shiftList(request('/api/owner/shifts', 'local-owner')), 200)).shifts));
 
+    // A staff member signs in with a PIN on the phone, which starts a shift and a session.
+    const shiftStaff = (await json(await teamWrite(request('/api/owner/team', 'local-owner', 'POST', { action: 'team-create', name: 'Shift staff', username: 'shift-staff', role: 'staff', pin: '4826' })), 201)).staff;
+    const pinIn = await json(await staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST', { deviceId, action: 'pin-login', staffId: shiftStaff.id, pin: '4826' })), 200);
+    const openShift = pinIn.shift;
+    assert.equal(openShift.endedAt, null);
+    assert.ok((await json(await shiftList(request('/api/owner/shifts', 'local-owner')), 200)).shifts.some((row: { id: string; endedAt: string | null }) => row.id === openShift.id && !row.endedAt));
+
+    // Club name and city: the owner changes them on the website, or on the phone; a staff member cannot.
+    const rename = (body: object, token = 'local-owner') => patchProfile(request('/api/owner/profile', token, 'PATCH', body));
+    assert.equal((await rename({ name: 'x', city: 'Lahore' })).status, 400);
+    assert.equal((await rename({ name: 'Good club', city: '' })).status, 400);
+    assert.equal((await rename({ name: 'Good club', city: 'Lahore' }, 'local-staff')).status, 403);
+    assert.deepEqual(await json(await rename({ name: '  Renamed web club ', city: 'Lahore' }), 200), { name: 'Renamed web club', city: 'Lahore' });
+    const renamedClub = await prisma.club.findUniqueOrThrow({ where: { id: website.id } });
+    assert.deepEqual([renamedClub.name, renamedClub.city], ['Renamed web club', 'Lahore']);
+    assert.equal((await prisma.deviceSyncClub.findUniqueOrThrow({ where: { id: phone.clubId } })).name, 'Renamed web club', 'the phones see the new name');
+    const profileAudit = await prisma.deviceSyncAccessAudit.findFirstOrThrow({ where: { clubId: phone.clubId, action: 'club.profile' }, orderBy: { createdAt: 'desc' } });
+    assert.equal(profileAudit.actorId, owner.id);
+    assert.equal((await staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST', { deviceId, action: 'profile-update', name: 'Staff rename', city: 'Lahore' }, pinIn.token))).status, 403, 'staff cannot rename the club');
+    assert.equal((await staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST', { deviceId, action: 'profile-update', name: 'x', city: 'Lahore' }, phone.staffToken))).status, 400);
+    await json(await staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST', { deviceId, action: 'profile-update', name: 'Phone renamed', city: 'Karachi' }, phone.staffToken)), 200);
+    const phoneRenamed = await prisma.club.findUniqueOrThrow({ where: { id: website.id } });
+    assert.deepEqual([phoneRenamed.name, phoneRenamed.city], ['Phone renamed', 'Karachi'], 'a rename on the phone reaches the website');
+
+    // Where a staff member is signed in: the owner sees the phone and signs the person out of it.
+    const where = (token = 'local-owner', id: string = shiftStaff.id) => ownerSessions(request('/api/owner/sessions?staffId=' + encodeURIComponent(id), token));
+    const live = await json(await where(), 200);
+    assert.equal(live.sessions.length, 1);
+    assert.equal((await where('local-other')).status, 409);
+    assert.equal((await where('local-owner', 'missing')).status, 404);
+    const signOutPhone = (sessionId: unknown, token = 'local-owner') => revokeSession(request('/api/owner/sessions', token, 'POST', { sessionId }));
+    assert.equal((await signOutPhone(live.sessions[0].id, 'local-other')).status, 409);
+    assert.equal((await signOutPhone('nope')).status, 404);
+    assert.deepEqual(await json(await signOutPhone(live.sessions[0].id), 200), { revoked: true });
+    assert.deepEqual((await json(await where(), 200)).sessions, []);
+    assert.notEqual((await staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST', { deviceId, action: 'shift-list' }, pinIn.token))).status, 200, 'the signed-out session no longer works');
+
+    // The owner closes the open shift from the website, with the cash handed over; closing it again changes nothing.
+    const close = (shiftId: unknown, cash: unknown, token = 'local-owner') => closeShift(request('/api/owner/shifts', token, 'POST', { shiftId, cashHandedOver: cash }));
+    assert.equal((await close(openShift.id, -5)).status, 400);
+    assert.equal((await close(openShift.id, 12.5)).status, 400);
+    assert.equal((await close('nope', 100)).status, 404);
+    assert.equal((await close(openShift.id, 100, 'local-other')).status, 409);
+    assert.deepEqual(await json(await close(openShift.id, 4500), 200), { closed: true });
+    assert.deepEqual(await json(await close(openShift.id, 9999), 200), { closed: false });
+    const closedShift = await prisma.deviceSyncShift.findUniqueOrThrow({ where: { id: openShift.id } });
+    assert.equal(closedShift.cashHandedOver, 4500);
+    assert.ok(closedShift.endedAt);
+    const closeAudit = await prisma.deviceSyncAccessAudit.findFirstOrThrow({ where: { clubId: phone.clubId, action: 'shift.closed', targetId: openShift.id } });
+    assert.equal(closeAudit.actorId, owner.id);
+
     // Cloud backup: back up, list, a stale restore is refused, a current one replaces the records and keeps a copy first.
     const backup = (await json(await createBackup(request('/api/owner/backups', 'local-owner', 'POST')), 201)).backup;
     const listed = await json(await listBackups(request('/api/owner/backups', 'local-owner')), 200);
@@ -121,7 +174,7 @@ async function main() {
 
     // Clubs: the main club is shown until the owner adds or opens another one; the pick is a cookie that is checked on every read.
     const clubsBefore = await json(await ownerClubs(request('/api/owner/clubs', 'local-owner')), 200);
-    assert.equal(clubsBefore.main.name, 'Web Pro test club');
+    assert.equal(clubsBefore.main.name, 'Phone renamed', 'the main club carries the name it was given on the phone');
     assert.equal(clubsBefore.current, null);
     assert.equal((await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'x' }))).status, 400);
     const addedResponse = await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'Second web club', city: 'Lahore' }));
@@ -212,7 +265,7 @@ async function main() {
     assert.equal((await ownerConflicts(request('/api/owner/conflicts', 'local-owner'))).status, 402);
     assert.equal((await ownerActivity(request('/api/owner/activity', 'local-owner'))).status, 402);
     assert.equal((await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'Paused club' }))).status, 402);
-    console.log('Website Pro PostgreSQL checks passed: access rules, staff add/edit/remove with audit, shifts, backup and restore, summary settings, preview and test, clubs add/pick/limit/archive with a phone opening the new club, sync conflicts noted and settled, activity trail, paused plan.');
+    console.log('Website Pro PostgreSQL checks passed: access rules, staff add/edit/remove with audit, shifts, backup and restore, summary settings, preview and test, clubs add/pick/limit/archive with a phone opening the new club, sync conflicts noted and settled, activity trail, club rename from the website and the phone, staff sign-out from one phone, shift close with cash handed over, paused plan.');
   } finally {
     globalThis.fetch = originalFetch;
     const links = await prisma.deviceSyncClub.findMany({ where: { OR: [{ websiteClubId: { in: clubIds.length ? clubIds : ['no-test-club'] } }, { proClub: { ownerSupabaseId: { in: [ownerId, otherOwnerId] } } }] }, select: { id: true } });
@@ -238,5 +291,7 @@ async function main() {
 
 main().catch(error => {
   console.error('Website Pro PostgreSQL checks failed:', error instanceof Error ? error.message : 'Unknown error');
+  // Which check failed: the lines of the stack that are in this file (the first is the helper, the next is the check).
+  if (error instanceof Error) console.error((error.stack?.split('\n').filter(line => line.includes('test-owner-pro-web-postgres')).slice(0, 3).map(line => line.trim()).join('\n')) || '(unknown line)');
   process.exitCode = 1;
 });

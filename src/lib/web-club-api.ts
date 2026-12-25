@@ -4,7 +4,7 @@ import { GAME_TYPES, type GameType } from './constants';
 import type { ClubContext } from './auth';
 import { applyWebOperations, readSynced, webClub, type SyncedWebClub } from './web-club';
 import {
-  WebEditError, addTableOperation, durationsOperation, editFailureStatus, removeTableOperation, updateTableOperation,
+  WebEditError, addTableOperation, durationsOperation, editFailureStatus, removeTableOperation, reorderTablesOperation, updateTableOperation,
   webDeviceId, webLogRows, webSessions, webTables, webTodayLogs,
 } from '../core/web-club-view';
 import { financeOperation, type WebBooks } from '../core/web-books';
@@ -139,6 +139,11 @@ export async function syncedRemoveTable(club: SyncedWebClub, body: { id?: unknow
   const id = body.id;
   await applyWebOperations(club, current => [removeTableOperation(current, id)]);
   return NextResponse.json({ success: true });
+}
+
+export async function syncedReorderTables(club: SyncedWebClub, body: { order?: unknown }) {
+  const { state } = await applyWebOperations(club, current => [reorderTablesOperation(current, body.order)]);
+  return NextResponse.json(webTables(state));
 }
 
 export async function syncedDurations(club: SyncedWebClub, body: { durations?: unknown }) {

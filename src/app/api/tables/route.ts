@@ -3,7 +3,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getClubContext } from '@/lib/auth';
 import { GAME_TYPES } from '@/lib/constants';
-import { syncedAddTable, syncedRemoveTable, syncedTables, syncedUpdateTable, whenSynced } from '@/lib/web-club-api';
+import { syncedAddTable, syncedRemoveTable, syncedReorderTables, syncedTables, syncedUpdateTable, whenSynced } from '@/lib/web-club-api';
 
 const MAX_RATE = 1_000_000;
 
@@ -164,6 +164,27 @@ export async function PUT(req: Request) {
     return NextResponse.json(updated);
   } catch (error) {
     console.error('[PUT /api/tables] Error:', error);
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+/**
+ * PATCH /api/tables — Put the tables in a new order ({ order: [table ids] }). The order is part of a club shared with the phones;
+ * a club that only lives on the website keeps its tables in name order.
+ */
+export async function PATCH(req: Request) {
+  const context = await getClubContext();
+  if (!context) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const synced = await whenSynced(context, club => syncedReorderTables(club, body ?? {}));
+    if (synced) return synced;
+    return NextResponse.json({ error: 'Tables are kept in name order until this club is connected to your phones.' }, { status: 409 });
+  } catch (error) {
+    console.error('[PATCH /api/tables] Error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

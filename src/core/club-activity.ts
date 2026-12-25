@@ -18,6 +18,13 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   'conflict.retried': 'Reviewed change retried',
   'conflict.detected': 'Change held for review',
   'club.linked': 'Club linked to the cloud',
+  'club.profile': 'Club name or city changed',
+  'shift.opened': 'Shift started',
+  'shift.closed': 'Shift closed',
+  'staff.removed': 'Staff member removed',
+  'pin.succeeded': 'Signed in with a PIN',
+  'pin.denied': 'PIN not accepted',
+  'pin.locked': 'PIN sign-in locked',
 };
 
 export const activityLabel = (action: string): string => ACTIVITY_LABELS[action] ?? action.replace(/[._-]+/g, ' ').replace(/^./, c => c.toUpperCase());
@@ -25,6 +32,7 @@ export const activityLabel = (action: string): string => ACTIVITY_LABELS[action]
 const DETAIL_LABELS: Record<string, string> = {
   reason: 'Reason', name: 'Name', username: 'Username', role: 'Role', revision: 'Server revision',
   passwordReset: 'Password reset', administrator: 'CueCloud administrator', source: 'From',
+  cashHandedOver: 'Cash handed over (Rs)', closedBy: 'Closed by', city: 'City',
 };
 const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
 

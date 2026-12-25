@@ -230,7 +230,14 @@ function App() {
              onShowGuide={() => { setGuideAsked(true); navigate('/tables'); }}
              onOpenCloud={!access?.localOnly && !!DEFAULT_SERVER_URL && signUpConfigured() ? () => navigate('/settings/pro/sync') : undefined}
              onOpenBilling={showBilling ? () => navigate('/settings/pro/billing') : undefined}
-             onSaveProfile={async profile => { await durable!.updateProfile(profile); await refresh(); }} onSignOut={async () => { if (access?.paired) await durable!.signOut(); else await durable!.clearAccount(); clearActiveClub(); }}/>
+             onSaveProfile={async profile => {
+               await durable!.updateProfile(profile); await refresh();
+               // A connected Pro owner's change reaches CueCloud as well, so the website shows the same name and city. Offline it stays on this phone.
+               if (access?.paired && !access.localOnly && access.connected && access.currentStaff?.role === 'owner') {
+                 try { await durable!.accountAction({ action: 'profile-update', name: profile.clubName, city: profile.city }); }
+                 catch (cause) { throw new Error('Saved on this phone, but CueCloud could not be updated: ' + (cause instanceof Error && cause.message ? cause.message : 'try again.')); }
+               }
+             }} onSignOut={async () => { if (access?.paired) await durable!.signOut(); else await durable!.clearAccount(); clearActiveClub(); }}/>
          : <SettingsView staffAccessEnabled={!!access?.staffRequired} persistent={!!durable} initialTables={data.tables} durations={data.durations} clubName={durable ? 'Local club' : 'Demo club'} clubCity="" onSave={async (tables, durations) => { await repository.saveSettings(tables, durations); await refresh(); }}/>) :
        board && sub[0] === 'clubs' && proActive && account
          ? <Suspense fallback={null}><ProRoutes mode="overview" account={account} sub={sub} data={data} openDb={openDb} now={now} onNavigate={navigate} onToast={announce} onEntitlement={() => setProVersion(v => v + 1)}/></Suspense> :

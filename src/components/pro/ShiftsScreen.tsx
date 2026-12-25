@@ -1,19 +1,28 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Sheet from '@/components/books/Sheet';
 import type { ShiftDto, ShiftTotals } from '@/core/staff-shifts';
 import { proApi } from '@/lib/pro-client';
-import { CARD, clock, LoadError, Locked, lockedReason, longDate, messageOf, OUTLINE, PageHeader, rs } from './ProUi';
+import { CARD, clock, ErrorText, Field, FIELD, LoadError, Locked, lockedReason, longDate, messageOf, OUTLINE, PageHeader, PRIMARY, rs, useToast } from './ProUi';
 
 type Report = ShiftDto & { totals: ShiftTotals };
 
-/** The phone's Shift report for the owner: each person's shift with its sales and cash. Shifts are opened and closed on the phones. */
+/**
+ * The phone's Shift report for the owner: each person's shift with its sales and cash. A shift starts when someone signs in with
+ * their PIN on a club phone; the owner can close an open one here and record the cash that was handed over.
+ */
 export default function ShiftsScreen() {
   const [shifts, setShifts] = useState<Report[] | null>(null);
   const [selected, setSelected] = useState('');
   const [loadError, setLoadError] = useState('');
   const [locked, setLocked] = useState<'pro' | 'connect' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [cash, setCash] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [closeError, setCloseError] = useState('');
+  const { show, toast } = useToast();
 
   const load = useCallback(async () => {
     setBusy(true); setLoadError('');
@@ -28,6 +37,15 @@ export default function ShiftsScreen() {
   if (!shifts) return <div className="text-[13px] text-textSecondary p-4" role="status">Loading shifts…</div>;
 
   const report = shifts.find(row => row.id === selected) ?? shifts[0];
+  const closeShift = async () => {
+    if (!report) return;
+    setSaving(true); setCloseError('');
+    try {
+      await proApi('/api/owner/shifts', 'POST', { shiftId: report.id, cashHandedOver: Number(cash) });
+      setClosing(false); show(`${report.staffName}'s shift closed`); await load();
+    } catch (cause) { setCloseError(messageOf(cause)); }
+    setSaving(false);
+  };
   const rows: [string, number | null][] = report ? [
     ['Sales', report.totals.sales],
     ['Cash in', report.totals.collected],
@@ -75,7 +93,24 @@ export default function ShiftsScreen() {
           </div>
         )}
       </>}
+      {report && !report.endedAt && (
+        <button onClick={() => { setCash(String(Math.max(0, Math.round(report.totals.cash)))); setCloseError(''); setClosing(true); }} className={PRIMARY}>Close shift and hand over</button>
+      )}
       <button disabled={busy} onClick={() => void load()} className={OUTLINE}>{busy ? 'Refreshing…' : 'Refresh totals'}</button>
+
+      {closing && report && (
+        <Sheet label="Close shift" onClose={saving ? () => {} : () => setClosing(false)}>
+          <div className="text-[18px] font-bold mb-1">Close {report.staffName}&apos;s shift</div>
+          <p className="text-[13px] text-textSecondary mb-4">Record the cash {report.staffName} handed over. The shift ends now, and this is noted in Activity.</p>
+          <Field id="shift-cash" label="Cash handed over (Rs)" hint={`Net cash for this shift: ${rs(report.totals.cash)}`}>
+            <input id="shift-cash" inputMode="numeric" value={cash} onChange={event => setCash(event.target.value.replace(/\D/g, '').slice(0, 10))} className={FIELD} />
+          </Field>
+          {closeError && <ErrorText>{closeError}</ErrorText>}
+          <button disabled={saving || !cash} onClick={() => void closeShift()} className={`${PRIMARY} mb-2`}>{saving ? 'Closing…' : 'Confirm handover'}</button>
+          <button disabled={saving} onClick={() => setClosing(false)} className={OUTLINE}>Keep shift open</button>
+        </Sheet>
+      )}
+      {toast}
     </div>
   );
 }
