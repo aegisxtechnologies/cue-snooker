@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { errorMessage } from '@/lib/error-message';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin } from '@/lib/adminAuth';
 
@@ -61,6 +60,6 @@ export async function GET() {
     return NextResponse.json(healthData);
   } catch (error) {
     console.error('[API Admin Health GET Error]:', error);
-    return NextResponse.json({ error: errorMessage(error) || 'Internal server error.' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 });
   }
 }

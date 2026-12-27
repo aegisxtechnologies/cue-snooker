@@ -1,11 +1,28 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { isCrossSiteWrite } from '@/core/same-site';
 
 // No fallback address: when SUPER_ADMIN_EMAIL is unset, nobody is a super admin.
 const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() || null;
 
 export async function middleware(req: NextRequest) {
+  // API routes: only the cross-site check runs here (each route does its own sign-in). The sign-in cookie is attached by the
+  // browser by itself, so a write that another site triggers is refused before it reaches any route.
+  if (req.nextUrl.pathname.startsWith('/api/')) {
+    const crossSite = isCrossSiteWrite({
+      method: req.method,
+      origin: req.headers.get('origin'),
+      fetchSite: req.headers.get('sec-fetch-site'),
+      // The Host header is what the browser typed; nextUrl.host can be rewritten (127.0.0.1 becomes localhost), which made same-site writes look cross-site.
+      host: req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? req.nextUrl.host,
+      hasAuthorization: !!req.headers.get('authorization'),
+    });
+    return crossSite
+      ? NextResponse.json({ error: 'Requests must come from this site.', code: 'CROSS_SITE' }, { status: 403, headers: { 'Cache-Control': 'no-store' } })
+      : NextResponse.next();
+  }
+
   let res = NextResponse.next({ request: req });
 
   // @supabase/ssr pattern: refreshed auth cookies are written to both the request
@@ -79,11 +96,10 @@ export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
-     * - api (API routes)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      */
-    '/((?!api|_next/static|_next/image|favicon.ico).*)',
+    '/((?!_next/static|_next/image|favicon.ico).*)',
   ],
 };

@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { errorMessage } from '@/lib/error-message';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 import { crossSiteBlock } from '@/lib/admin-write';
@@ -60,6 +59,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ success: true, message: 'Password reset successfully.' });
   } catch (error) {
     console.error('[API Admin Club Reset Password Error]:', error);
-    return NextResponse.json({ error: errorMessage(error) || 'Internal server error.' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 });
   }
 }

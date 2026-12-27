@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { errorMessage } from '@/lib/error-message';
 import type { Prisma } from '../../../../generated/client';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin } from '@/lib/adminAuth';
@@ -46,6 +45,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ logs: formattedLogs });
   } catch (error) {
     console.error('[API Admin WhatsApp GET Error]:', error);
-    return NextResponse.json({ error: errorMessage(error) || 'Internal server error.' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 });
   }
 }

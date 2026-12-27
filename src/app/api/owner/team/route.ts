@@ -32,8 +32,9 @@ export async function POST(request: Request) {
   try {
     enforceRateLimit(request, 'owner-team-write', 30, 10 * 60_000);
     const body = await readJson(request, 8192);
-    if (typeof body.action !== 'string' || !WRITES.has(body.action)) throw new ProError(400, 'INVALID_ACTION', 'Unknown staff action.');
     const result = await withWebOwnerClub(request, async ({ tx, club, owner }) => {
+      // Checked after sign-in, so a caller who is not the owner learns nothing about which actions exist.
+      if (typeof body.action !== 'string' || !WRITES.has(body.action)) throw new ProError(400, 'INVALID_ACTION', 'Unknown staff action.');
       const access = await cloudStaffAccess(tx, club.id);
       if (!access) throw new AccessError(403, 'CLUB_UNAVAILABLE', 'Connect an active Pro club to manage staff.');
       return manageTeam(tx, access, owner, null, body);
