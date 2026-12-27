@@ -86,6 +86,8 @@ export function LogSheet({ table, durations, now, log, startNext, discount: save
   const [discountReason, setDiscountReason] = useState('');
   const [games, setGames] = useState(1);
   const [paidNow, setPaidNow] = useState(true);
+  // Pay later can still take part of the bill now (as on the website); left empty, nothing is paid now.
+  const [partText, setPartText] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -97,11 +99,13 @@ export function LogSheet({ table, durations, now, log, startNext, discount: save
   const bill = charge - off;
   const clock = tableClock(table, durations, now);
   // Money left to pay goes on the Dues list under a person's name, so a name is needed for Pay later (nothing is owed on a free game).
-  const owes = !paidNow && bill > 0;
+  const part = paidNow ? bill : Math.min(Number(partText || '0'), bill);
+  const owes = !paidNow && bill - part > 0;
   const save = async () => {
     if (!table.sessionId) return;
     if (off > 0 && discountReason.trim().length < 3) { setError('Enter a reason for the discount (at least 3 characters).'); return; }
     if (discountOpen && Number(discountText || '0') > charge) { setError(`The discount can't be more than the bill (${rupees(charge)}).`); return; }
+    if (!paidNow && Number(partText || '0') > bill) { setError(`Paid now can't be more than the bill (${rupees(bill)}).`); return; }
     let customer: Customer | undefined;
     if (owes) {
       try { customer = cleanCustomer({ name: customerName, phone: customerPhone }); }
@@ -109,7 +113,7 @@ export function LogSheet({ table, durations, now, log, startNext, discount: save
     }
     setBusy(true); setError('');
     let logId: string;
-    try { logId = (await log(table.sessionId, games, paidNow ? bill : 0, customer)).id; }
+    try { logId = (await log(table.sessionId, games, part, customer)).id; }
     catch (cause) { setError(errorText(cause, 'Could not record games. Try again.')); setBusy(false); return; }
     // The discount is the bill's own Discount, saved straight after it. If it fails the bill stays; it can be added from History.
     const discountMissed = off > 0 && !!saveDiscount && !(await saveDiscount(logId, off, discountReason.trim()).then(() => true, () => false));
@@ -150,7 +154,9 @@ export function LogSheet({ table, durations, now, log, startNext, discount: save
         <button role="radio" aria-checked={paidNow} className={paidNow ? 'on-full' : ''} disabled={busy} onClick={() => setPaidNow(true)}>Paid in full</button>
         <button role="radio" aria-checked={!paidNow} className={!paidNow ? 'on-later' : ''} disabled={busy} onClick={() => setPaidNow(false)}>Pay later</button>
       </div>
-      <div className="cc-help">{paidNow ? 'Nothing left unpaid' : owes ? `${rupees(bill)} goes on the Dues list under this name` : 'Nothing to pay for this bill'}</div>
+      {!paidNow && <label className="cc-field"><span>Paid now, if any</span>
+        <span className="cc-field-box"><span>Rs</span><input aria-label="Paid now, if any" inputMode="numeric" autoComplete="off" placeholder="0" value={partText} disabled={busy} onChange={e => { setPartText(e.target.value.replace(/\D/g, '').slice(0, 7)); setError(''); }}/></span></label>}
+      <div className="cc-help">{paidNow ? 'Nothing left unpaid' : owes ? `${rupees(bill - part)} goes on the Dues list under this name` : 'Nothing to pay for this bill'}</div>
     </div>
     {owes && <CustomerFields idPrefix="log" name={customerName} phone={customerPhone} known={customers} disabled={busy}
       onName={value => { setCustomerName(value); setError(''); }} onPhone={value => { setCustomerPhone(value); setError(''); }}/>}
@@ -191,7 +197,7 @@ export function RunSheet({ table, durations, now, onClose, onLog, onStop }: {
   const over = !!clock?.isOvertime;
   return <Sheet label={`${table.name} running`} onClose={onClose}>
     <div className="cc-row">
-      <div><h2>{table.name} · {table.type}</h2><div className="cc-sub">{rupees(sessionRate(table))} per game{started && ` · started ${started}`}</div></div>
+      <div><h2>{table.name} · {table.type}</h2><div className="cc-sub">{rupees(sessionRate(table))} per game{started && ` · started ${started}`}{table.startedBy && ` by ${table.startedBy}`}</div></div>
       <button className="cc-cancel" onClick={onClose}>Cancel</button>
     </div>
     {clock && <div className="cc-clock">

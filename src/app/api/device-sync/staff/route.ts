@@ -56,7 +56,10 @@ export async function POST(request:Request){
     const target=await tx.deviceSyncStaff.findFirst({where:{id:staffId,clubId:device.clubId}});
     if(!target)throw new AccessError(404,'NOT_FOUND','Staff member was not found.');
     const sessions=await tx.deviceSyncStaffSession.findMany({where:{staffId,revoked:false,authVersion:target.authVersion,expiresAt:{gt:new Date()}},orderBy:{createdAt:'desc'},take:100,select:{id:true,deviceId:true,createdAt:true,expiresAt:true}});
-    return {status:200,data:{sessions:sessions.map(s=>({...s,current:s.id===actor.id}))}};
+    // The phone's name, so an owner can tell which phone a person is signed in on.
+    const deviceIds=[...new Set(sessions.map(s=>s.deviceId))];
+    const names=new Map((deviceIds.length?await tx.deviceSyncDevice.findMany({where:{id:{in:deviceIds},clubId:device.clubId},select:{id:true,name:true,model:true}}):[]).map(d=>[d.id,d.name||d.model||'']));
+    return {status:200,data:{sessions:sessions.map(s=>({...s,deviceName:names.get(s.deviceId)||'',current:s.id===actor.id}))}};
    }
    if(body.action==='revoke-session'){
     const target=await tx.deviceSyncStaffSession.findUnique({where:{id:String(body.sessionId)},include:{staff:true}});

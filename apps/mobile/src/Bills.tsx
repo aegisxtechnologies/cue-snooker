@@ -6,6 +6,7 @@ import { rupees } from './TableBoard';
 import { CustomerFields, Minus, Plus, Sheet } from './TableSheets';
 import { cleanCustomer, type Customer } from '../../../src/core/customer';
 import { duesList, knownCustomers } from '../../../src/core/dues';
+import { discountSteps } from '../../../src/core/ledger-view';
 
 const Icon = ({ size = 22, color, children }: { size?: number; color?: string; children: ReactNode }) =>
   <svg style={{ flex: 'none' }} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? 'currentColor'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
@@ -74,7 +75,7 @@ export function HistoryScreen({ data, now, onOpenBill, onGoTables, onOpenDues }:
         return <button key={log.id} className="bill-row" onClick={() => onOpenBill(log.id)}>
           <span className="bill-main">
             <span className="bill-title">{log.tableName} · {log.gameType}</span>
-            <span className="bill-sub">{plural(b.games, 'game')} · {clock(log.timestamp)}{log.customer ? ` · ${log.customer.name}` : ''}</span>
+            <span className="bill-sub">{plural(b.games, 'game')} · {clock(log.timestamp)}{log.loggedBy ? ` · ${log.loggedBy.name}` : ''}{log.customer ? ` · for ${log.customer.name}` : ''}</span>
             <Status cls={s.cls}>{s.text}</Status>
           </span>
           <span className="bill-amt">{rupees(b.sales)}</span>
@@ -107,6 +108,8 @@ export function BillScreen({ data, logId, canAdjust, repository, now, onBack, on
   const b = bill(log, data.ledger);
   const s = status(b);
   const entries = (data.ledger ?? []).filter(e => e.logId === log.id);
+  // Each discount row shows what it added, not the running total the ledger stores.
+  const steps = discountSteps(entries);
   const dayName = clubDay(log.timestamp) === clubDay(now) ? 'Today' : clubDay(log.timestamp) === clubDay(now - 86400000) ? 'Yesterday' : dayLabel(clubDay(log.timestamp));
   const initialPaid = log.initialPaid ?? log.cashAmount;
   const actions: { kind: Kind; label: string; icon: ReactNode; enabled: boolean }[] = [
@@ -147,7 +150,7 @@ export function BillScreen({ data, logId, canAdjust, repository, now, onBack, on
       {initialPaid > 0 && <LedgerRow icon={<CashIcon size={18}/>} title="Paid up front" sub={`Cash · ${clock(log.timestamp)}`} amount={rupees(initialPaid)} tone="green"/>}
       {entries.map(e => e.action === 'collect' ? <LedgerRow key={e.id} icon={<CashIcon size={18}/>} title="Payment collected" sub={`${e.reason || 'Cash'} · ${clock(e.timestamp)}`} amount={rupees(e.amount ?? 0)} tone="green"/>
         : e.action === 'refund' ? <LedgerRow key={e.id} icon={<UndoIcon size={18}/>} title="Refund" sub={`${e.reason} · ${clock(e.timestamp)}`} amount={'− ' + rupees(e.amount ?? 0)} tone="coral"/>
-        : e.action === 'discount' ? <LedgerRow key={e.id} icon={<TagIcon size={18}/>} title="Discount" sub={`${e.reason} · ${clock(e.timestamp)}`} amount={'− ' + rupees(e.amount ?? 0)} tone="coral"/>
+        : e.action === 'discount' ? <LedgerRow key={e.id} icon={<TagIcon size={18}/>} title="Discount" sub={`${e.reason} · ${clock(e.timestamp)}`} amount={(steps.get(e.id) ?? 0) < 0 ? '+ ' + rupees(-(steps.get(e.id) ?? 0)) : '− ' + rupees(steps.get(e.id) ?? e.amount ?? 0)} tone="coral"/>
         : <LedgerRow key={e.id} icon={<PencilIcon size={18}/>} title="Games corrected" sub={`${e.reason} · ${clock(e.timestamp)}`} amount={plural(e.gamesCount ?? 0, 'game')}/>)}
     </div>
     {sheet && <LedgerSheet kind={sheet} log={log} b={b} repository={repository} onClose={() => setSheet(null)}

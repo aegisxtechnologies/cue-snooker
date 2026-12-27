@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { knownCustomers } from '@/core/dues';
+import { formatTimer, timerSnapshot } from '@/core/timer';
 import type { BoardLog, BoardTable } from '@/components/club/board-types';
 import { paidNowFrom } from '@/core/web-books';
 import { cleanCustomer, type Customer } from '@/core/customer';
@@ -11,11 +13,20 @@ interface LogModalProps {
   table: BoardTable;
   /** A synced club keeps part payments, so the bill can be saved with only some of it paid now. */
   partPay?: boolean;
+  /** Game lengths and the board's clock, to show the time left (or how far over time the game is). */
+  durations?: Record<string, number>;
+  now?: number;
   onClose: () => void;
-  onLogged: (msg: string, logData?: BoardLog) => void;
+  /** `continued`: the next game was started on the same table, so it is still running. */
+  onLogged: (msg: string, logData?: BoardLog, continued?: boolean) => void;
+  /** Ends the game with no bill (asked first). An overtime table opens straight into this dialog, so it needs the way out too. */
+  onStop?: () => void;
 }
 
-export default function LogModal({ table, partPay = false, onClose, onLogged }: LogModalProps) {
+export default function LogModal({ table, partPay = false, durations, now, onClose, onLogged, onStop }: LogModalProps) {
+  const [stopping, setStopping] = useState(false);
+  // Names already on the club's bills, offered while typing, so the same person is not split in two on Dues.
+  const [known, setKnown] = useState<{ name: string; phone?: string }[]>([]);
   const [logCount, setLogCount] = useState(1);
   const [loading, setLoading] = useState(false);
   // As on the phone: paid in full now, or pay later (optionally with part of it paid now).
@@ -49,6 +60,18 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
   // so the name is needed then (the phone asks the same).
   const paidLater = Number(paidText || '0');
   const owes = partPay && later && total > 0 && paidLater < total;
+  useEffect(() => {
+    if (!owes || known.length) return;
+    let live = true;
+    fetch('/api/club/books', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(books => { if (live && books?.logs) setKnown(knownCustomers(books.logs)); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [owes, known.length]);
+  const pickName = (value: string) => {
+    setCustomerName(value); setError('');
+    const match = known.find(c => c.name.toLowerCase() === value.trim().toLowerCase());
+    if (match?.phone && !customerPhone) setCustomerPhone(match.phone);
+  };
+  const clock = table.startedAt && table.type && now ? timerSnapshot(table.startedAt, durations?.[table.type] || 600, now) : null;
 
   const handleSave = async () => {
     if (discountOpen && discount > 0 && discountReason.trim().length < 3) { setError('Enter a reason for the discount (at least 3 characters).'); return; }
@@ -84,15 +107,17 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
           const saved = await fetch('/api/club/finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId: logData.id, action: 'discount', amount: discount, reason: discountReason.trim() }) }).catch(() => null);
           discounted = saved?.ok ? ` · Rs ${discount.toLocaleString()} off` : ' · the discount was not saved, add it from History';
         }
-        let started = '';
+        let started = '', continued = false;
         if (next) {
           // The bill is saved either way; if the next game cannot start, say so and leave the table free to start by hand.
           const start = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tableId: table.id, gameType: next }) }).catch(() => null);
-          started = start?.ok ? ` · ${next} started` : ` · ${next} could not start, start it from the table`;
+          continued = !!start?.ok;
+          started = continued ? ` · ${next} started` : ` · ${next} could not start, start it from the table`;
         }
         onLogged(
           `${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · Rs ${total.toLocaleString()}${discounted}${started}`,
-          logData
+          logData,
+          continued
         );
         onClose();
       } else {
@@ -113,6 +138,9 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
         <div id="log-title" className="text-[14px] font-medium mb-[3px]">Log game — {table.name}</div>
         <div className="text-[12px] text-textTertiary mb-[14px]">
           {gameType} · Rs {rate}/game
+          {clock && (clock.isOvertime
+            ? <span className="block text-amber font-medium">Over time by {formatTimer(clock.remaining)}</span>
+            : <span className="block">{formatTimer(clock.remaining)} left</span>)}
         </div>
         
         <div className="flex items-center gap-[10px] mb-[5px]">
@@ -184,7 +212,7 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
         {owes && (
           <div className="mb-[12px] flex flex-col gap-2">
             <label className="block"><span className="block text-[12px] text-textSecondary mb-1">Customer name (needed)</span>
-              <input aria-label="Customer name" autoComplete="off" maxLength={60} value={customerName} disabled={loading} onChange={event => { setCustomerName(event.target.value); setError(''); }}
+              <input aria-label="Customer name" list={known.length ? 'log-known-customers' : undefined} autoComplete="off" maxLength={60} value={customerName} disabled={loading} onChange={event => pickName(event.target.value)}
                 className="w-full h-10 px-3 rounded-md border-0.5 border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green" /></label>
             <label className="block"><span className="block text-[12px] text-textSecondary mb-1">Phone number (optional)</span>
               <input aria-label="Customer phone number" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="03XX XXXXXXX" value={customerPhone} disabled={loading} onChange={event => { setCustomerPhone(event.target.value); setError(''); }}
@@ -203,6 +231,7 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
           </div>
           <div className="text-[11px] text-textTertiary mt-1">{next ? `The table keeps running: ${next} starts with its own timer (Rs ${(rates[next] ?? 0).toLocaleString()}/game).` : 'The table becomes free.'}</div>
         </div>
+        {known.length > 0 && <datalist id="log-known-customers">{known.map(c => <option key={(c.phone ?? '') + c.name} value={c.name}>{c.phone ?? ''}</option>)}</datalist>}
         {error && <p role="alert" className="mb-[10px] rounded-md bg-red/10 text-red text-[12px] px-3 py-2">{error}</p>}
         <button
           onClick={handleSave}
@@ -218,6 +247,17 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
         >
           Cancel
         </button>
+        {onStop && (stopping ? (
+          <div className="mt-3 rounded-md border-0.5 border-red/40 p-3" role="alertdialog" aria-labelledby="stop-title">
+            <p id="stop-title" className="text-[12px] text-textPrimary mb-2">Stop {table.name} without a bill? The game ends now and no charge is recorded.</p>
+            <div className="flex gap-2">
+              <button disabled={loading} onClick={() => { onClose(); onStop(); }} className="flex-1 h-9 rounded-md bg-red text-onInk text-[12px] font-medium cursor-pointer">Stop table, no bill</button>
+              <button disabled={loading} onClick={() => setStopping(false)} className="flex-1 h-9 rounded-md border-0.5 border-border text-[12px] text-textSecondary hover:bg-secondary">Go back</button>
+            </div>
+          </div>
+        ) : (
+          <button disabled={loading} onClick={() => setStopping(true)} className="w-full mt-2 text-[12px] text-textSecondary hover:text-red bg-transparent border-none cursor-pointer">Stop without a bill</button>
+        ))}
       </div>
     </div>
   );

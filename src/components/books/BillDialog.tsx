@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { bill, clubDay, clubTimeZone, type Bill, type FinanceAction } from '@/core/accounting';
 import { dayLabel, rupees, type WebBooks } from '@/core/web-books';
 import { cleanCustomer, type Customer } from '@/core/customer';
+import { knownCustomers } from '@/core/dues';
+import { discountSteps } from '@/core/ledger-view';
 import Sheet from './Sheet';
 
 /** Saves who owes a bill (or takes the name off with null). Throws the server's message when it is refused. */
@@ -47,6 +49,8 @@ export default function BillDialog({ books, logId, now, onClose, onChanged }: Pr
   const b = bill(log, books.ledger);
   const status = billStatus(b);
   const entries = books.ledger.filter(e => e.logId === log.id);
+  // Each discount row shows what it added, not the running total the ledger stores.
+  const steps = discountSteps(entries);
   const day = clubDay(log.timestamp);
   const dayName = day === clubDay(now) ? 'Today' : day === clubDay(now - 86400000) ? 'Yesterday' : dayLabel(day);
   const initialPaid = log.initialPaid ?? log.cashAmount;
@@ -56,7 +60,7 @@ export default function BillDialog({ books, logId, now, onClose, onChanged }: Pr
   const enabled: Record<FinanceAction, boolean> = { collect: synced && b.due > 0, refund: synced && b.cash > 0, discount: synced && b.sales > 0, correct: synced };
 
   if (naming) {
-    return <CustomerForm initial={log.customer} onClose={onClose} onBack={() => setNaming(false)}
+    return <CustomerForm initial={log.customer} known={knownCustomers(books.logs)} onClose={onClose} onBack={() => setNaming(false)}
       onSave={async customer => { await saveCustomer(log.id, customer); await onChanged(customer ? `${customer.name} saved on this bill` : 'Name taken off this bill'); setNaming(false); }} />;
   }
 
@@ -102,7 +106,7 @@ export default function BillDialog({ books, logId, now, onClose, onChanged }: Pr
         {initialPaid > 0 && <LedgerLine title="Paid up front" sub={`Cash · ${clock(log.timestamp)}`} amount={rupees(initialPaid)} tone="text-green" />}
         {entries.map(e => e.action === 'collect' ? <LedgerLine key={e.id} title="Payment collected" sub={`${e.reason || 'Cash'} · ${clock(e.timestamp)}`} amount={rupees(e.amount ?? 0)} tone="text-green" />
           : e.action === 'refund' ? <LedgerLine key={e.id} title="Refund" sub={`${e.reason} · ${clock(e.timestamp)}`} amount={'− ' + rupees(e.amount ?? 0)} tone="text-red" />
-          : e.action === 'discount' ? <LedgerLine key={e.id} title="Discount" sub={`${e.reason} · ${clock(e.timestamp)}`} amount={'− ' + rupees(e.amount ?? 0)} tone="text-red" />
+          : e.action === 'discount' ? <LedgerLine key={e.id} title="Discount" sub={`${e.reason} · ${clock(e.timestamp)}`} amount={(steps.get(e.id) ?? 0) < 0 ? '+ ' + rupees(-(steps.get(e.id) ?? 0)) : '− ' + rupees(steps.get(e.id) ?? e.amount ?? 0)} tone="text-red" />
           : <LedgerLine key={e.id} title="Games corrected" sub={`${e.reason} · ${clock(e.timestamp)}`} amount={plural(e.gamesCount ?? 0, 'game')} />)}
       </ul>
       <button onClick={onClose} className="w-full h-11 mt-4 rounded-md border border-border bg-transparent text-[13px] text-textSecondary hover:bg-secondary">Close</button>
@@ -121,8 +125,8 @@ const LedgerLine = ({ title, sub, amount, tone }: { title: string; sub: string; 
 );
 
 /** Who owes a bill: name (needed) and phone (optional). Also used on the Dues page to change a person's details. */
-export function CustomerForm({ initial, title, onClose, onBack, onSave }: {
-  initial?: Customer; title?: string; onClose: () => void; onBack: () => void; onSave: (customer: Customer | null) => Promise<void>;
+export function CustomerForm({ initial, title, known = [], onClose, onBack, onSave }: {
+  initial?: Customer; title?: string; known?: readonly Customer[]; onClose: () => void; onBack: () => void; onSave: (customer: Customer | null) => Promise<void>;
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
@@ -147,7 +151,9 @@ export function CustomerForm({ initial, title, onClose, onBack, onSave }: {
       </div>
       <form onSubmit={event => { event.preventDefault(); save(); }}>
         <label className="block mb-3"><span className="block text-[12px] text-textSecondary mb-1">Customer name (needed)</span>
-          <input aria-label="Customer name" autoComplete="off" maxLength={60} value={name} disabled={busy} onChange={e => { setName(e.target.value); setError(''); }} className={field} /></label>
+          <input aria-label="Customer name" list={known.length ? 'bill-known-customers' : undefined} autoComplete="off" maxLength={60} value={name} disabled={busy} className={field}
+            onChange={e => { const value = e.target.value; setName(value); setError(''); const match = known.find(c => c.name.toLowerCase() === value.trim().toLowerCase()); if (match?.phone && !phone) setPhone(match.phone); }} /></label>
+        {known.length > 0 && <datalist id="bill-known-customers">{known.map(c => <option key={(c.phone ?? '') + c.name} value={c.name}>{c.phone ?? ''}</option>)}</datalist>}
         <label className="block mb-3"><span className="block text-[12px] text-textSecondary mb-1">Phone number (optional)</span>
           <input aria-label="Customer phone number" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="03XX XXXXXXX" value={phone} disabled={busy} onChange={e => { setPhone(e.target.value); setError(''); }} className={field} /></label>
         {error && <p role="alert" className="mb-3 rounded-md bg-red/10 text-red text-[13px] px-3 py-2">{error}</p>}

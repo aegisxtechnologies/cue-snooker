@@ -183,6 +183,8 @@ function ClubSheet({ club, showing, onClose, onSaved }: { club: ProClubDto | nul
   const [city, setCity] = useState(club?.city ?? '');
   const [address, setAddress] = useState(club?.address ?? '');
   const [confirmArchive, setConfirmArchive] = useState(false);
+  // As on the phone: a new club can start with the tables, rates and game times of the club shown now. Bills are never copied.
+  const [copyTables, setCopyTables] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -194,7 +196,7 @@ function ClubSheet({ club, showing, onClose, onSaved }: { club: ProClubDto | nul
     if (name.trim().length < 2) throw new Error('Enter the club name (2 to 80 characters).');
     const fields = { name: name.trim(), city: city.trim(), address: address.trim() };
     if (!club) {
-      await proApi('/api/owner/clubs', 'POST', fields);
+      await proApi('/api/owner/clubs', 'POST', { ...fields, copyTables });
       // The new club is now the one this browser shows.
       window.location.assign('/settings');
       return;
@@ -236,6 +238,14 @@ function ClubSheet({ club, showing, onClose, onSaved }: { club: ProClubDto | nul
         <Field id="club-address" label="Address" hint="Optional">
           <input id="club-address" value={address} maxLength={160} onChange={event => setAddress(event.target.value)} className={FIELD} autoComplete="street-address"/>
         </Field>
+        {!club && (
+          <fieldset className="mb-3">
+            <legend className="block text-[12px] text-textSecondary mb-1.5">Start with</legend>
+            <label className="flex items-start gap-2 text-[13px] mb-1.5 cursor-pointer"><input type="radio" name="club-start" className="mt-0.5" checked={copyTables} onChange={() => setCopyTables(true)}/> Copy tables, rates and game times from the club shown now</label>
+            <label className="flex items-start gap-2 text-[13px] cursor-pointer"><input type="radio" name="club-start" className="mt-0.5" checked={!copyTables} onChange={() => setCopyTables(false)}/> Start empty</label>
+            <p className="text-[11px] text-textTertiary mt-1">Bills and history are never copied. Each club keeps its own records.</p>
+          </fieldset>
+        )}
         {error && <ErrorText>{error}</ErrorText>}
         <button disabled={busy} className={`${PRIMARY} mb-2`}>{busy ? 'Saving…' : club ? 'Save' : 'Add club'}</button>
         <button type="button" disabled={busy} onClick={onClose} className={OUTLINE}>Cancel</button>

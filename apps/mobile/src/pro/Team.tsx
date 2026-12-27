@@ -86,6 +86,7 @@ export default function Team({ repository, clubName, area, onNavigate, onToast }
       {member?.role === 'owner' || member?.disabled
         ? <p className="pg-meta">{member.disabled ? 'Bills and payments stay under this staff member’s name.' : 'The owner signs in with the club account.'}</p>
         : <TeamForm key={member?.id ?? 'new'} member={member} clubName={clubName} otherClubs={clubs.filter(row => row.id !== clubId)} onSave={save} onRemove={member ? () => { setError(''); setConfirm(true); } : undefined}/>}
+      {member && member.role !== 'owner' && !member.disabled && <SignedInPhones repository={repository} staffId={member.id} onToast={onToast}/>}
       {confirm && member && <Sheet label="Remove staff" onClose={() => { if (!busy) setConfirm(false); }}>
         <h2>Remove {member.name} from {clubName}?</h2>
         <p className="cc-help">Their access ends. Bills and payments stay under their name.</p>
@@ -115,6 +116,39 @@ export default function Team({ repository, clubName, area, onNavigate, onToast }
       catch (cause) { setError(messageOf(cause)); }
     }}>Switch to staff sign-in</button>
   </div>;
+}
+
+type PhoneSession = { id: string; deviceId: string; deviceName?: string; createdAt: string };
+
+/** The phones a staff member is signed in on, each with a way to sign them out of just that phone (as on the website). */
+function SignedInPhones({ repository, staffId, onToast }: { repository: DurableClubRepository; staffId: string; onToast: (message: string) => void }) {
+  const [rows, setRows] = useState<PhoneSession[] | null>(null);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const load = async () => {
+    setError('');
+    try { setRows((await repository.accountAction({ action: 'sessions', staffId })).sessions as PhoneSession[]); }
+    catch (cause) { setError(messageOf(cause)); setRows([]); }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [staffId]);
+  const name = (row: PhoneSession) => row.deviceName || 'Phone …' + row.deviceId.slice(-4);
+  const signOut = async (row: PhoneSession) => {
+    setBusyId(row.id); setError('');
+    try { await repository.accountAction({ action: 'revoke-session', sessionId: row.id }); onToast('Signed out of ' + name(row)); await load(); }
+    catch (cause) { setError(messageOf(cause)); }
+    setBusyId('');
+  };
+  return <section aria-label="Signed in on">
+    <h2 className="set-h2">Signed in on</h2>
+    {!rows && <p className="pg-meta">Checking phones…</p>}
+    {rows && rows.length === 0 && !error && <p className="pg-meta">Not signed in on any phone right now.</p>}
+    {!!rows?.length && <div className="set-list">{rows.map(row => <div className="set-row static" key={row.id}>
+      <span className="set-row-t"><span>{name(row)}</span><small>Since {new Date(row.createdAt).toLocaleString('en-PK', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</small></span>
+      <button className="set-link danger" disabled={busyId === row.id} onClick={() => void signOut(row)}>{busyId === row.id ? 'Signing out…' : 'Sign out'}</button>
+    </div>)}</div>}
+    {error && <p role="alert" className="cc-error">{error}</p>}
+  </section>;
 }
 
 function TeamForm({ member, clubName, otherClubs, onSave, onRemove }: {

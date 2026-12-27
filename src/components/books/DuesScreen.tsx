@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { clubDay, clubTimeZone } from '@/core/accounting';
-import { whatsappDigits, type Customer } from '@/core/customer';
-import { duesList, reminderText, type DueBill, type DuePerson } from '@/core/dues';
+import { customerKey, whatsappDigits, type Customer } from '@/core/customer';
+import { duesList, knownCustomers, reminderText, type DueBill, type DuePerson } from '@/core/dues';
 import { dayLabel, rupees } from '@/core/web-books';
 import ProPausedNotice from '@/components/club/ProPausedNotice';
 import BillDialog, { CustomerForm, saveCustomer } from './BillDialog';
@@ -101,7 +101,7 @@ export default function DuesScreen() {
       </>}
 
       {person && !billId && (
-        <PersonSheet person={person} now={now} clubName={books.clubName} onClose={() => setOpenKey(null)} onOpenBill={setBillId}
+        <PersonSheet person={person} now={now} clubName={books.clubName} known={knownCustomers(books.logs)} onMoved={setOpenKey} onClose={() => setOpenKey(null)} onOpenBill={setBillId}
           onChanged={async (message, closed) => { await reload(); notify(message); if (closed) setOpenKey(null); }} />
       )}
       {billId && <BillDialog books={books} logId={billId} now={now} onClose={() => setBillId(null)} onChanged={async message => { await reload(); notify(message); }} />}
@@ -124,8 +124,8 @@ function BillLine({ row, now, onOpen }: { row: DueBill; now: number; onOpen: () 
 }
 
 /** One person: what they owe, a way to call or remind them, collect everything, change their details, or open one bill. */
-function PersonSheet({ person, now, clubName, onClose, onOpenBill, onChanged }: {
-  person: DuePerson; now: number; clubName: string; onClose: () => void; onOpenBill: (logId: string) => void;
+function PersonSheet({ person, now, clubName, known, onMoved, onClose, onOpenBill, onChanged }: {
+  person: DuePerson; now: number; clubName: string; known: readonly Customer[]; onMoved: (key: string) => void; onClose: () => void; onOpenBill: (logId: string) => void;
   onChanged: (message: string, closed?: boolean) => Promise<void>;
 }) {
   const [mode, setMode] = useState<'view' | 'collect' | 'edit'>('view');
@@ -136,11 +136,13 @@ function PersonSheet({ person, now, clubName, onClose, onOpenBill, onChanged }: 
   // Renaming changes the name on every unpaid bill of this person, so they stay one row on the list.
   const rename = async (customer: Customer | null) => {
     for (const row of person.bills) await saveCustomer(row.logId, customer);
+    // A person is known by phone (or name), so new details can mean a new key: keep the sheet on them.
+    if (customer) onMoved(customerKey(customer));
     await onChanged(customer ? 'Customer details saved' : 'Name taken off their bills', !customer);
     setMode('view');
   };
   if (mode === 'edit') {
-    return <CustomerForm title="Edit customer" initial={{ name: person.name, ...(person.phone ? { phone: person.phone } : {}) }} onClose={onClose} onBack={() => setMode('view')} onSave={rename} />;
+    return <CustomerForm title="Edit customer" initial={{ name: person.name, ...(person.phone ? { phone: person.phone } : {}) }} known={known} onClose={onClose} onBack={() => setMode('view')} onSave={rename} />;
   }
 
   // One Collect on each unpaid bill, oldest first. A refusal part way says how far it got.

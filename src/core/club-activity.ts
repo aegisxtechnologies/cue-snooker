@@ -19,6 +19,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   'conflict.detected': 'Change held for review',
   'club.linked': 'Club linked to the cloud',
   'club.profile': 'Club name or city changed',
+  'web.edit': 'Changed on the website',
   'shift.opened': 'Shift started',
   'shift.closed': 'Shift closed',
   'staff.removed': 'Staff member removed',
@@ -35,6 +36,11 @@ const DETAIL_LABELS: Record<string, string> = {
   cashHandedOver: 'Cash handed over (Rs)', closedBy: 'Closed by', city: 'City',
 };
 const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+/** What a website edit did (its "kind"), in words. */
+const EDIT_KINDS: Record<string, string> = {
+  start: 'Started a table', stop: 'Stopped a table', log: 'Logged games', finance: 'Changed a bill (payment, refund, discount or correction)',
+  customer: 'Named a customer on a bill', settings: 'Changed tables, rates or game times', handover: 'Handed a table to a phone',
+};
 
 /** The details of one audit row as one short line. Only keys listed here are shown; anything else is left out. */
 export function activitySummary(details: unknown): string {
@@ -42,7 +48,8 @@ export function activitySummary(details: unknown): string {
   const row = details as Record<string, unknown>;
   const parts: string[] = [];
   for (const [key, value] of Object.entries(row)) {
-    if (key === 'archivedIds') parts.push(`Kept the cloud copy: ${count(value)} ${count(value) === 1 ? 'change' : 'changes'}`);
+    if (key === 'kind' && typeof value === 'string' && EDIT_KINDS[value]) parts.push(EDIT_KINDS[value]);
+    else if (key === 'archivedIds') parts.push(`Kept the cloud copy: ${count(value)} ${count(value) === 1 ? 'change' : 'changes'}`);
     else if (key === 'retriedIds') parts.push(`Kept the phone's version: ${count(value)} ${count(value) === 1 ? 'change' : 'changes'}`);
     else if (key === 'before' || key === 'after') {
       const account = (value && typeof value === 'object' ? value : {}) as { role?: unknown; disabled?: unknown };

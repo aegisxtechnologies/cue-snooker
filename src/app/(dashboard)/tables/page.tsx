@@ -86,12 +86,13 @@ export default function TablesPage() {
     }
   };
 
-  const handleLogged = (msg: string, logData?: BoardLog) => {
+  const handleLogged = (msg: string, logData?: BoardLog, continued = false) => {
     setToastMsg(msg);
     setShowToast(true);
     setTimeout(() => setShowToast(false), 2500);
     
-    if (logData) {
+    // When the next game was started on the same table, wait for the refresh instead of briefly showing the table idle.
+    if (logData && !continued) {
       mutations.current++;
       // Optimistic: remove session from active, add log to today's logs
       setActiveSessions(prev => prev.filter(s => s.id !== logData.sessionId));
@@ -208,6 +209,9 @@ export default function TablesPage() {
         <LogModal 
           table={logTable} 
           partPay={club.payLater}
+          durations={durations}
+          now={now}
+          onStop={() => { if (logTable.sessionId) void handleStopClick(logTable.sessionId); }}
           onClose={() => setLogModalId(null)}
           onLogged={handleLogged}
         />

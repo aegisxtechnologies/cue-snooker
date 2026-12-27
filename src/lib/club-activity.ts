@@ -1,5 +1,6 @@
 import type { Prisma } from '../generated/client';
 import { activityLabel, activitySummary, type ClubActivity } from '../core/club-activity';
+import { isWebDevice } from '../core/web-club-view';
 
 const PAGE = 50;
 
@@ -25,7 +26,8 @@ export async function clubActivity(db: Prisma.TransactionClient, clubId: string,
       at: row.createdAt.toISOString(),
       label: activityLabel(row.action),
       by: (row.actorId && people.get(row.actorId)) || (row.actorId ? 'Someone who has since left' : 'Not signed in'),
-      phone: row.deviceId ? phones.get(row.deviceId) ?? 'A phone' : null,
+      // A change made on the website carries the website's own device id: it names no phone.
+      phone: row.deviceId && !isWebDevice(row.deviceId) ? phones.get(row.deviceId) ?? 'A phone' : null,
       // A staff account the row is about; the id of a change or a record is not a name, so it is left out.
       subject: (row.targetId && people.get(row.targetId)) || null,
       summary: activitySummary(row.details),

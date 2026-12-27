@@ -27,6 +27,10 @@ export default function ProSettings({ clubName, email, entitlement, clubCount, c
           <Icon color="#A0A0A0"><path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1 .5 9M12 19v-8m-3 3 3-3 3 3"/></Icon>
           <span className="set-row-t"><span>Cloud backup</span><small>Back up, restore or export club records</small></span><Chevron/>
         </button>
+        <button className="set-row" onClick={() => onNavigate('/settings/pro/activity')}>
+          <Icon color="#A0A0A0"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></Icon>
+          <span className="set-row-t"><span>Activity</span><small>Sign-ins, staff changes, phones and shifts</small></span><Chevron/>
+        </button>
         <button className="set-row" onClick={() => onNavigate('/settings/pro/summary')}>
           <Icon color="#A0A0A0"><path d="M3 21l1.6-5A8.5 8.5 0 1 1 8 19.4zM8 9h8m-8 4h5"/></Icon>
           <span className="set-row-t"><span>WhatsApp summary</span><small>Send today’s totals on WhatsApp</small></span><Chevron/>

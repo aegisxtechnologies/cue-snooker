@@ -48,7 +48,10 @@ export async function summaryText(tx: Prisma.TransactionClient, club: DeviceSync
     totals.set(row.staffId, { ...prior, cash: prior.cash + view.cash });
   }
   const lines = [...totals.values()].map(row => `• ${row.name}: PKR ${row.cash.toLocaleString('en-PK')}`);
-  return message + '\n\n*Staff shifts*\n' + (lines.length ? lines.join('\n') : 'No shifts recorded.');
+  const block = '*Staff shifts*\n' + (lines.length ? lines.join('\n') : 'No shifts recorded.');
+  // The "Sent from CueCloud" line stays last: the shifts go in just before it.
+  const footer = message.lastIndexOf('\n\nSent from CueCloud');
+  return footer < 0 ? message + '\n\n' + block : message.slice(0, footer) + '\n\n' + block + message.slice(footer);
 }
 
 // The development provider records test runs and never calls an external service.

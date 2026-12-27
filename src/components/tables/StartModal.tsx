@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { GameType, GAME_TYPES } from '@/lib/constants';
 import { useDialog } from '@/lib/useDialog';
+import { useTableStore } from '@/stores/useTableStore';
 import type { BoardSession, BoardTable } from '@/components/club/board-types';
 
 interface StartModalProps {
@@ -11,7 +12,9 @@ interface StartModalProps {
 }
 
 export default function StartModal({ table, onClose }: StartModalProps) {
-  const [selType, setSelType] = useState<GameType | null>(null);
+  // As on the phone: Full Frame is picked to begin with, and each type shows its minutes and price.
+  const [selType, setSelType] = useState<GameType | null>(GAME_TYPES.includes('Full Frame' as GameType) ? 'Full Frame' as GameType : null);
+  const durations = useTableStore(s => s.durations) as Record<string, number>;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const box = useDialog(() => { if (!loading) onClose(); });
@@ -71,7 +74,7 @@ export default function StartModal({ table, onClose }: StartModalProps) {
               >
                 <div className="text-[12px] font-medium text-textPrimary">{tp}</div>
                 <div className={`text-[11px] mt-[2px] ${isSel ? 'text-greenDark' : 'text-textTertiary'}`}>
-                  Rs {tableRates[tp] || 0}
+                  {Math.round((durations[tp] || 600) / 60)} min · Rs {tableRates[tp] || 0}
                 </div>
               </button>
             );

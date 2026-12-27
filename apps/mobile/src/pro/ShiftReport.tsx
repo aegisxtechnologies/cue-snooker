@@ -21,6 +21,9 @@ export default function ShiftReport({ repository, onBack, onToast }: {
   const viewer = status.currentStaff;
   const report = shifts.find(row => row.id === selected) ?? shifts[0];
   const current = shifts.find(row => row.staffId === viewer?.id && row.deviceId === status.deviceId && !row.endedAt);
+  // The person on shift closes their own; the owner can also close anyone else's open shift (as on the website).
+  const ownShift = !!current && report?.id === current.id;
+  const closable = !!report && !report.endedAt && (ownShift || viewer?.role === 'owner');
   const load = async () => {
     const result = await repository.accountAction({ action: 'shift-list' });
     setShifts(result.shifts);
@@ -54,21 +57,24 @@ export default function ShiftReport({ repository, onBack, onToast }: {
     {report && report.totals.byTable.length > 0 && <div className="bill-card pro-sync-card"><h2>By table</h2>
       <ul className="pro-sync-queue">{report.totals.byTable.map((row, index) => <li key={index}><span>{row.name} · {row.games} games</span><span>{rs(row.sales)}</span></li>)}</ul>
     </div>}
-    {current && report?.id === current.id && <button className="cc-primary" disabled={busy} onClick={() => {
-      setError(''); setCash(String(Math.max(0, current.totals.cash))); setClosing(true);
-    }}>Close shift and hand over</button>}
+    {closable && report && <button className="cc-primary" disabled={busy} onClick={() => {
+      setError(''); setCash(String(Math.max(0, report.totals.cash))); setClosing(true);
+    }}>{ownShift ? 'Close shift and hand over' : `Close ${report.staffName}’s shift`}</button>}
     {!current && <button className="cc-primary" disabled={busy || !viewer} onClick={() => void run(async () => {
       const result = await repository.accountAction({ action: 'shift-open' });
       setSelected(result.shift.id);
       await load();
     })}>Start my shift</button>}
     <button className="cc-outline" disabled={busy} onClick={() => void run(async () => { await repository.sync(); await load(); })}>{busy ? 'Please wait…' : 'Refresh totals'}</button>
-    {closing && current && <Sheet label="Close shift" onClose={() => { if (!busy) setClosing(false); }}>
-      <h2>Close shift and hand over</h2>
+    {closing && report && <Sheet label="Close shift" onClose={() => { if (!busy) setClosing(false); }}>
+      <h2>{ownShift ? 'Close shift and hand over' : `Close ${report.staffName}’s shift`}</h2>
+      {!ownShift && <p className="pg-meta">Record the cash {report.staffName} handed over. The shift ends now.</p>}
       <Field label="Cash handed over (Rs)" value={cash} onChange={value => setCash(value.replace(/\D/g, '').slice(0, 10))} inputMode="numeric"/>
       {error && <p role="alert" className="cc-error">{error}</p>}
       <button className="cc-primary" disabled={busy || !cash} onClick={() => void run(async () => {
-        await repository.accountAction({ action: 'shift-close', shiftId: current.id, cashHandedOver: Number(cash) });
+        await repository.accountAction(ownShift
+          ? { action: 'shift-close', shiftId: report.id, cashHandedOver: Number(cash) }
+          : { action: 'shift-close-owner', shiftId: report.id, cashHandedOver: Number(cash) });
         setClosing(false); onToast('Shift closed');
         await load();
       })}>Confirm handover</button>

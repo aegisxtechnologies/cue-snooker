@@ -151,6 +151,16 @@ async function main() {
     const closeAudit = await prisma.deviceSyncAccessAudit.findFirstOrThrow({ where: { clubId: phone.clubId, action: 'shift.closed', targetId: openShift.id } });
     assert.equal(closeAudit.actorId, owner.id);
 
+    // The same from the owner's phone: the phone's sign-in list names each phone, and the owner closes someone else's shift there.
+    const again = await json(await staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST', { deviceId, action: 'pin-login', staffId: shiftStaff.id, pin: '4826' })), 200);
+    const signIns = await json(await staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST', { deviceId, action: 'sessions', staffId: shiftStaff.id }, phone.staffToken)), 200);
+    assert.equal(typeof signIns.sessions[0].deviceName, 'string', 'each sign-in names its phone');
+    const phoneClose = (token: string, cash: number) => staffAction(request('/api/device-sync/staff', phone.deviceToken, 'POST', { deviceId, action: 'shift-close-owner', shiftId: again.shift.id, cashHandedOver: cash }, token));
+    assert.equal((await phoneClose(again.token, 100)).status, 403, 'staff cannot close the shift as the owner');
+    assert.deepEqual(await json(await phoneClose(phone.staffToken, 700), 200), { closed: true });
+    const phoneClosed = await prisma.deviceSyncAccessAudit.findFirstOrThrow({ where: { clubId: phone.clubId, action: 'shift.closed', targetId: again.shift.id } });
+    assert.equal(phoneClosed.deviceId, deviceId, 'closed on the owner\'s phone');
+
     // Cloud backup: back up, list, a stale restore is refused, a current one replaces the records and keeps a copy first.
     const backup = (await json(await createBackup(request('/api/owner/backups', 'local-owner', 'POST')), 201)).backup;
     const listed = await json(await listBackups(request('/api/owner/backups', 'local-owner')), 200);
@@ -177,14 +187,23 @@ async function main() {
     assert.equal(clubsBefore.main.name, 'Phone renamed', 'the main club carries the name it was given on the phone');
     assert.equal(clubsBefore.current, null);
     assert.equal((await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'x' }))).status, 400);
-    const addedResponse = await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'Second web club', city: 'Lahore' }));
+    // The club shown now has one table: a new club can start with a copy of it (new id, rates, game times; never bills).
+    const mainRow = await prisma.deviceSyncClub.findUniqueOrThrow({ where: { id: phone.clubId } });
+    const mainState = mainRow.state as unknown as { tables: unknown[]; durations: Record<string, number> };
+    await prisma.deviceSyncClub.update({ where: { id: phone.clubId }, data: { state: { ...mainState, tables: [{ id: 'copy-me-table', name: 'Copy me', rates: { '6 Ball': 90, '10 Ball': 130, 'Full Frame': 240, Century: 440 }, ownerDeviceId: deviceId }], durations: { ...mainState.durations, '6 Ball': 480 } } as object } });
+    const addedResponse = await addClub(request('/api/owner/clubs', 'local-owner', 'POST', { name: 'Second web club', city: 'Lahore', copyTables: true }));
     const added = (await json(addedResponse, 201)).club;
     assert.equal(added.cloudLinked, true);
     assert.ok(addedResponse.headers.get('Set-Cookie')?.startsWith(`${CLUB_COOKIE}=${added.id};`), 'the new club is shown straight away');
     assert.ok(addedResponse.headers.get('Set-Cookie')?.includes('HttpOnly'));
     const pick = `${CLUB_COOKIE}=${added.id}`;
     const extraSync = await prisma.deviceSyncClub.findUniqueOrThrow({ where: { proClubId: added.id } });
-    assert.deepEqual(extraSync.state, JSON.parse(JSON.stringify((await import('../src/core/club-sync')).emptyState())), 'a new club starts with no tables');
+    const copied = extraSync.state as unknown as { tables: { id: string; name: string; rates: Record<string, number>; ownerDeviceId: string }[]; durations: Record<string, number>; logs: unknown[] };
+    assert.deepEqual(copied.tables.map(t => [t.name, t.rates['10 Ball']]), [['Copy me', 130]], 'tables and rates are copied');
+    assert.notEqual(copied.tables[0].id, 'copy-me-table', 'the copy gets its own table id');
+    assert.equal(copied.durations['6 Ball'], 480, 'game times are copied');
+    assert.deepEqual(copied.logs, [], 'bills are never copied');
+    await prisma.deviceSyncClub.update({ where: { id: phone.clubId }, data: { state: mainRow.state as object } });
     assert.equal((await json(await ownerClubs(request('/api/owner/clubs', 'local-owner', 'GET', undefined, undefined, pick)), 200)).current, added.id);
     // With the pick, the Pro pages work on the new club, under the owner's own account in it.
     const extraTeam = await json(await teamList(request('/api/owner/team', 'local-owner', 'GET', undefined, undefined, pick)), 200);

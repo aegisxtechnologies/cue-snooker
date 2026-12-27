@@ -13,6 +13,8 @@ export interface BoardTable {
   sessionId?: string;
   rate?: number;
   games: number;
+  /** Who started the running game, when the club knows (staff sign-in). */
+  startedBy?: string;
 }
 
 export const rupees = (amount: number) => 'Rs ' + new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 }).format(Math.round(amount));
@@ -117,6 +119,7 @@ export default function TableBoard({ tables, durations, now, dateLabel, clubLabe
         <div className="tb-meta">{table.type} · {rupees(sessionRate(table))}</div>
         <div className="tb-timer">{over ? '+' : ''}{formatTimer(clock.remaining)}</div>
         <div className="tb-bar" aria-hidden><span style={{ width: `${over ? 100 : Math.round(clock.elapsedShare * 100)}%` }}/></div>
+        {table.startedBy && <div className="tb-meta">Started by {table.startedBy}</div>}
       </button>;
     })}</div> : <div className="empty-state"><span className="empty-mark" aria-hidden/><h2>Your board is empty</h2><p>No tables configured. Add a table in Settings.</p>{canConfigure && <a className="empty-cta" href="#/settings">Add your first table</a>}</div>}
     {firstRun && starterNote && !!tables.length && <div className="tb-first-note">We added two tables to get you going. Add more in Settings.</div>}

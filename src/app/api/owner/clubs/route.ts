@@ -28,7 +28,15 @@ export async function POST(request: Request) {
   try {
     enforceRateLimit(request, 'owner-clubs-write', 10, 10 * 60_000);
     const user = await verifiedOwner(request);
-    const club = await createCloudClub(user.id, await readJson(request));
+    const body = await readJson(request);
+    // `copyTables`: start with the tables, rates and game times of the club this browser is showing (the main club or a picked one).
+    let copyFrom: string | null = null;
+    if (body.copyTables === true) {
+      const chosen = await chosenSyncClub(user.id, chosenClubFromRequest(request), await currentEntitlement(proDeps(), user.id, false));
+      const member = await prisma.user.findUnique({ where: { supabaseId: user.id }, select: { clubId: true } });
+      copyFrom = chosen?.syncClubId ?? (member ? (await prisma.deviceSyncClub.findUnique({ where: { websiteClubId: member.clubId }, select: { id: true } }))?.id ?? null : null);
+    }
+    const club = await createCloudClub(user.id, body, copyFrom);
     return proJson({ club }, 201, { 'Set-Cookie': choiceCookie(club.id) });
   } catch (error) { return proError(error); }
 }

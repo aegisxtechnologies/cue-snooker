@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { clubDay, clubTimeZone } from '../../../src/core/accounting';
-import { whatsappDigits, type Customer } from '../../../src/core/customer';
+import { customerKey, whatsappDigits, type Customer } from '../../../src/core/customer';
 import { duesList, knownCustomers, reminderText, type DueBill, type DuePerson } from '../../../src/core/dues';
 import type { ClubRepository, ClubSnapshot } from './club-repository';
 import { dayLabel } from './Calendar';
@@ -88,7 +88,8 @@ function PersonScreen({ person, data, now, clubName, repository, onNavigate, onO
     await onSaved();
     setEditing(false);
     onToast(customer ? 'Customer details saved' : 'Name taken off their bills');
-    if (!customer) onNavigate(ROOT);
+    // A person is known by phone (or name), so new details can mean a new address for their page: follow them there.
+    onNavigate(customer ? ROOT + '/' + encodeURIComponent(customerKey(customer)) : ROOT);
   };
   return <div className="pg g14" role="region" aria-label={'Dues of ' + person.name}>
     <TopBar title={person.name} onBack={() => onNavigate(ROOT)}/>

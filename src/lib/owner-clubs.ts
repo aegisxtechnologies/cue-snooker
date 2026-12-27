@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { emptyState } from '../core/club-sync';
+import { emptyState, type State } from '../core/club-sync';
 import { assertFeature, assertWithinLimit, ProError } from '../core/entitlements';
 import { cleanClubInput, type ProClubDto } from '../core/pro-clubs';
 import { requireEntitlement } from '../core/pro-service';
@@ -22,7 +22,7 @@ async function websiteOwner(ownerId: string) {
  * Uses the same lock and the same two limits as a phone opening an extra club (device-sync/owner): the plan's club count,
  * and at most limits.clubs - 1 extra clubs on the cloud next to the main club.
  */
-export async function createCloudClub(ownerId: string, input: Record<string, unknown>): Promise<ProClubDto> {
+export async function createCloudClub(ownerId: string, input: Record<string, unknown>, copyFromSyncClubId: string | null = null): Promise<ProClubDto> {
   const entitlement = await requireEntitlement(proDeps(), ownerId, 'multi_club');
   assertFeature(entitlement, 'sync');
   const fields = cleanClubInput(input);
@@ -35,8 +35,18 @@ export async function createCloudClub(ownerId: string, input: Record<string, unk
     if (onCloud >= entitlement.limits.clubs - 1) throw new ProError(402, 'LIMIT_REACHED', `Your plan allows ${entitlement.limits.clubs} clubs.`);
     const id = randomUUID(), now = new Date();
     await tx.proClub.create({ data: { id, ownerSupabaseId: ownerId, name: fields.name!, city: fields.city ?? '', address: fields.address ?? '', createdAt: now, updatedAt: now } });
-    const club = await tx.deviceSyncClub.create({ data: { name: fields.name!.slice(0, 100), proClubId: id, staffRequired: true, state: JSON.parse(JSON.stringify(emptyState())) } });
     const deviceId = webDeviceId(ownerId);
+    // As on the phone: the new club can start with the tables, rates and game times of the club being shown. Bills are never copied.
+    const state = emptyState();
+    if (copyFromSyncClubId) {
+      const source = await tx.deviceSyncClub.findFirst({ where: { id: copyFromSyncClubId, OR: [{ websiteClubId: member.clubId }, { proClub: { ownerSupabaseId: ownerId } }] }, select: { state: true } });
+      const from = source?.state as unknown as State | undefined;
+      if (from) {
+        state.tables = from.tables.map(table => ({ id: randomUUID(), name: table.name, rates: { ...table.rates }, ownerDeviceId: deviceId }));
+        state.durations = { ...from.durations };
+      }
+    }
+    const club = await tx.deviceSyncClub.create({ data: { name: fields.name!.slice(0, 100), proClubId: id, staffRequired: true, state: JSON.parse(JSON.stringify(state)) } });
     await accessAudit(tx, club.id, null, deviceId, 'club.linked', id, { source: 'website' });
     const owner = await tx.deviceSyncStaff.create({ data: { clubId: club.id, username: 'owner', name: (member.name || 'Owner').slice(0, 80), role: 'owner', passwordHash: unusablePassword, supabaseId: ownerId } });
     await accessAudit(tx, club.id, owner.id, deviceId, 'owner.provisioned', owner.id, { source: 'website' });

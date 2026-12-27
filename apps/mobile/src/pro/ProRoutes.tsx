@@ -18,6 +18,7 @@ import ShiftReport from './ShiftReport';
 import Team from './Team';
 import Backup from './Backup';
 import AutoSummary from './AutoSummary';
+import Activity from './Activity';
 
 // How to pay (P37) exists only in builds made with VITE_PAYMENT_UI="manual". Otherwise this is null at compile time and
 // the screen, its payment accounts and its wording are not part of the app at all.
@@ -66,6 +67,7 @@ function OwnerRoutes({ repository, account, sub, mode = 'settings', data, openDb
   }
   if (active && sub[0] === 'pro' && repository) {
     if (area === 'backups') return <Backup repository={repository} restore={detail === 'restore'} onNavigate={onNavigate} onToast={onToast}/>;
+    if (area === 'activity') return <Activity repository={repository} onNavigate={onNavigate}/>;
     if (area === 'summary') return <AutoSummary repository={repository} preview={detail === 'preview'} onNavigate={onNavigate} onToast={onToast}/>;
   }
   if (sub[0] === 'pro' && area === 'sync' && cloud) {
