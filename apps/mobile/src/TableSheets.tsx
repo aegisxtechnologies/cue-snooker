@@ -68,14 +68,17 @@ export function CustomerFields({ name, phone, onName, onPhone, known = [], disab
   </>;
 }
 
-/** Bill the games played, record paid-in-full or pay-later, and close the table. */
-export function LogSheet({ table, durations, now, log, customers, onClose, onLogged, onStop }: {
+/** Bill the games played, record paid-in-full or pay-later, and close the table (or go straight on to another game type on it). */
+export function LogSheet({ table, durations, now, log, startNext, customers, onClose, onLogged, onStop }: {
   table: BoardTable; durations: Record<string, number>; now: number;
   log: (sessionId: string, gamesCount: number, paidAmount?: number, customer?: Customer) => Promise<unknown>;
+  /** Starts the next game on this table once these games are billed, so a customer can play 10 Ball, then 6 Ball, without a gap. */
+  startNext?: (gameType: GameType) => Promise<unknown>;
   /** People already on the club's bills, offered while typing a name. */
   customers?: readonly Customer[];
-  onClose: () => void; onLogged: (customer?: Customer) => void; onStop: () => void;
+  onClose: () => void; onLogged: (customer?: Customer, next?: { gameType: GameType; started: boolean }) => void; onStop: () => void;
 }) {
+  const [next, setNext] = useState<GameType | null>(null);
   const [games, setGames] = useState(1);
   const [paidNow, setPaidNow] = useState(true);
   const [customerName, setCustomerName] = useState('');
@@ -95,8 +98,12 @@ export function LogSheet({ table, durations, now, log, customers, onClose, onLog
       catch (cause) { setError(errorText(cause, 'Enter the customer’s name.')); return; }
     }
     setBusy(true); setError('');
-    try { await log(table.sessionId, games, paidNow ? bill : 0, customer); onLogged(customer); onClose(); }
-    catch (cause) { setError(errorText(cause, 'Could not record games. Try again.')); setBusy(false); }
+    try { await log(table.sessionId, games, paidNow ? bill : 0, customer); }
+    catch (cause) { setError(errorText(cause, 'Could not record games. Try again.')); setBusy(false); return; }
+    // The bill is saved either way; if the next game cannot start, the table is simply free to start by hand.
+    let started: { gameType: GameType; started: boolean } | undefined;
+    if (next && startNext) started = { gameType: next, started: await startNext(next).then(() => true, () => false) };
+    onLogged(customer, started); onClose();
   };
   return <Sheet label={`Log games for ${table.name}`} onClose={onClose}>
     <div className="cc-row mid">
@@ -124,8 +131,15 @@ export function LogSheet({ table, durations, now, log, customers, onClose, onLog
     </div>
     {owes && <CustomerFields idPrefix="log" name={customerName} phone={customerPhone} known={customers} disabled={busy}
       onName={value => { setCustomerName(value); setError(''); }} onPhone={value => { setCustomerPhone(value); setError(''); }}/>}
+    {startNext && <div className="cc-paid">
+      <div className="cc-help">Next game on this table</div>
+      <div className="cc-chips" role="radiogroup" aria-label="Next game on this table">
+        {([null, ...GAME_TYPES] as (GameType | null)[]).map(type => <button key={type ?? 'none'} role="radio" aria-checked={next === type} disabled={busy} onClick={() => setNext(type)}><span>{type ?? 'None'}</span></button>)}
+      </div>
+      <div className="cc-help">{next ? `The table keeps running: ${next} starts with its own timer (${rupees(table.rates?.[next] ?? 0)} per game).` : 'The table becomes free.'}</div>
+    </div>}
     {error && <p role="alert" className="cc-error">{error}</p>}
-    <button className="cc-primary" disabled={busy} onClick={() => { void save(); }}>{busy ? 'Saving…' : 'Log games and bill'}</button>
+    <button className="cc-primary" disabled={busy} onClick={() => { void save(); }}>{busy ? 'Saving…' : next ? `Log games and start ${next}` : 'Log games and bill'}</button>
     <button className="cc-link" disabled={busy} onClick={onStop}>Stop without a bill</button>
   </Sheet>;
 }

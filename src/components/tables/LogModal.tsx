@@ -5,6 +5,7 @@ import type { BoardLog, BoardTable } from '@/components/club/board-types';
 import { paidNowFrom } from '@/core/web-books';
 import { cleanCustomer, type Customer } from '@/core/customer';
 import { useDialog } from '@/lib/useDialog';
+import { GAME_TYPES } from '@/lib/constants';
 
 interface LogModalProps {
   table: BoardTable;
@@ -22,6 +23,8 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
   const [paidText, setPaidText] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  // A customer often goes straight on to another game type on the same table: log these games and start the next one, with its own timer.
+  const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState('');
   const box = useDialog(() => { if (!loading) onClose(); });
 
@@ -64,8 +67,14 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
 
       if (res.ok) {
         const logData = await res.json();
+        let started = '';
+        if (next) {
+          // The bill is saved either way; if the next game cannot start, say so and leave the table free to start by hand.
+          const start = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tableId: table.id, gameType: next }) }).catch(() => null);
+          started = start?.ok ? ` · ${next} started` : ` · ${next} could not start, start it from the table`;
+        }
         onLogged(
-          `${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · Rs ${Math.round(rate * logCount).toLocaleString()}`,
+          `${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · Rs ${Math.round(rate * logCount).toLocaleString()}${started}`,
           logData
         );
         onClose();
@@ -137,13 +146,25 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
                 className="w-full h-10 px-3 rounded-md border-0.5 border-border bg-secondary text-[14px] text-textPrimary outline-none focus:border-green" /></label>
           </div>
         )}
+        <div className="mb-[12px]">
+          <div className="text-[12px] text-textSecondary mb-1" id="next-game-label">Next game on this table</div>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="next-game-label">
+            {[null, ...GAME_TYPES].map(type => (
+              <button key={type ?? 'none'} type="button" role="radio" aria-checked={next === type} disabled={loading} onClick={() => setNext(type)}
+                className={`h-8 px-2.5 rounded-full border text-[12px] ${next === type ? 'border-green bg-green/15 text-green font-semibold' : 'border-border text-textSecondary hover:bg-secondary'}`}>
+                {type ?? 'None'}
+              </button>
+            ))}
+          </div>
+          <div className="text-[11px] text-textTertiary mt-1">{next ? `The table keeps running: ${next} starts with its own timer (Rs ${(rates[next] ?? 0).toLocaleString()}/game).` : 'The table becomes free.'}</div>
+        </div>
         {error && <p role="alert" className="mb-[10px] rounded-md bg-red/10 text-red text-[12px] px-3 py-2">{error}</p>}
         <button
           onClick={handleSave}
           disabled={loading}
           className="w-full p-[10px] rounded-md border-none bg-textPrimary text-onInk text-[13px] font-medium cursor-pointer hover:opacity-90 font-sans disabled:opacity-50"
         >
-          {loading ? 'Logging games...' : 'Save to log'}
+          {loading ? 'Logging games...' : next ? `Log & start ${next}` : 'Save to log'}
         </button>
         <button 
           onClick={onClose}
