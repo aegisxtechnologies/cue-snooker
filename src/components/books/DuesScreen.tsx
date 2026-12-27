@@ -10,7 +10,6 @@ import ProPausedNotice from '@/components/club/ProPausedNotice';
 import BillDialog, { CustomerForm, saveCustomer } from './BillDialog';
 import Sheet from './Sheet';
 import { useBooks } from './useBooks';
-import { clubFetch } from '@/lib/browser-club';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const peopleText = (n: number) => (n === 1 ? '1 person' : `${n} people`);
@@ -150,7 +149,7 @@ function PersonSheet({ person, now, clubName, onClose, onOpenBill, onChanged }: 
     let done = 0;
     try {
       for (const row of person.bills) {
-        const response = await clubFetch('/api/club/finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId: row.logId, action: 'collect', amount: row.due, reason: 'Dues cleared' }) });
+        const response = await fetch('/api/club/finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId: row.logId, action: 'collect', amount: row.due, reason: 'Dues cleared' }) });
         const json = await response.json().catch(() => ({})) as { error?: string };
         if (!response.ok) throw new Error(json.error || 'Could not save. Try again.');
         done++;

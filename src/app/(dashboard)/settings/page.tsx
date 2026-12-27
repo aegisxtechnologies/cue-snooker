@@ -4,8 +4,6 @@ import { loadClubPageData } from '@/lib/web-club-data';
 import { prisma } from '@/lib/prisma';
 import SettingsClient from '@/components/settings/SettingsClient';
 import ProPausedNotice from '@/components/club/ProPausedNotice';
-import LocalSettings from '@/components/settings/LocalSettings';
-import { webClub } from '@/lib/web-club';
 
 // Force dynamic rendering to ensure fresh, session-based user contexts on every load
 export const dynamic = 'force-dynamic';
@@ -21,11 +19,7 @@ export default async function SettingsPage() {
     where: { id: context.clubId }
   });
 
-  // A Free club is kept in the browser: its tables and timers are loaded and saved there.
-  if ((await webClub(context)).mode === 'legacy') {
-    return <LocalSettings clubName={club?.name || 'My Snooker Club'} clubCity={club?.city || '—'} isOwner={context.userRole === 'owner'} />;
-  }
-  // A Pro owner's tables and timers are the club the phones sync with.
+  // A Pro owner's tables and timers are the club the phones sync with; everyone else's the website's own data.
   const data = await loadClubPageData(context);
   if (data.mode === 'paused') return <ProPausedNotice />;
 

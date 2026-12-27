@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { GameType, GAME_TYPES } from '@/lib/constants';
 import { useDialog } from '@/lib/useDialog';
-import { clubFetch } from '@/lib/browser-club';
 import type { BoardSession, BoardTable } from '@/components/club/board-types';
 
 interface StartModalProps {
@@ -26,7 +25,7 @@ export default function StartModal({ table, onClose }: StartModalProps) {
     setLoading(true);
     setError('');
     try {
-      const res = await clubFetch('/api/sessions', {
+      const res = await fetch('/api/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

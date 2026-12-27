@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { Brand } from '@/components/BrandMark';
-import { forgetSignedIn } from '@/lib/browser-club';
 import {
   IconBrandWhatsapp,
   IconBuildingStore,
@@ -49,20 +48,19 @@ export default function Sidebar() {
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    forgetSignedIn();
     router.push('/login');
   };
 
   const owner = profile?.role === 'owner';
   // The Pro pages work on the club the phones sync, so they appear once this club is connected to the phones (Pro running or paused).
   const connected = owner && (profile?.sync === 'synced' || profile?.sync === 'paused');
-  const navItems: { name: string; path: string; icon: typeof IconHome; section?: string; pro?: boolean }[] = [
+  const allItems: { name: string; path: string; icon: typeof IconHome; section?: string; pro?: boolean }[] = [
     { name: 'Dashboard', path: '/dashboard', icon: IconHome, section: 'Main' },
     { name: 'Tables', path: '/tables', icon: IconLayoutGrid },
     { name: 'History', path: '/log', icon: IconList, section: 'Records' },
     { name: 'Reports', path: '/reports', icon: IconChartBar },
-    // Unpaid bills by customer: a Pro club, or a Free club kept in this browser. Not while Pro is paused.
-    ...(profile && profile.sync !== 'paused' ? [{ name: 'Dues', path: '/dues', icon: IconCash }] : []),
+    // Unpaid bills by customer: a Pro club shared with the phones.
+    ...(profile?.sync === 'synced' ? [{ name: 'Dues', path: '/dues', icon: IconCash }] : []),
     { name: 'Settings', path: '/settings', icon: IconSettings, section: 'Club' },
     ...(owner ? [{ name: 'Help and support', path: '/support', icon: IconHeadset }] : []),
     ...(connected ? [
@@ -81,6 +79,10 @@ export default function Sidebar() {
       { name: 'Pro workspace', path: '/overview', icon: IconSparkles, pro: true },
     ] : []),
   ];
+  // The website is part of Pro: a Free club (or a website staff login) only gets Help and support and Plan and billing.
+  const navItems = profile?.sync === 'legacy'
+    ? allItems.filter(item => item.path === '/support' || item.path === '/billing').map(item => ({ ...item, section: item.path === '/support' ? 'Account' : undefined }))
+    : allItems;
 
   return (
     <div className="hidden md:flex w-[200px] shrink-0 bg-primary border-r border-border flex-col h-screen">

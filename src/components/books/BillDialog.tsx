@@ -5,11 +5,10 @@ import { bill, clubDay, clubTimeZone, type Bill, type FinanceAction } from '@/co
 import { dayLabel, rupees, type WebBooks } from '@/core/web-books';
 import { cleanCustomer, type Customer } from '@/core/customer';
 import Sheet from './Sheet';
-import { clubFetch } from '@/lib/browser-club';
 
 /** Saves who owes a bill (or takes the name off with null). Throws the server's message when it is refused. */
 export async function saveCustomer(logId: string, customer: Customer | null) {
-  const response = await clubFetch('/api/club/customer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId, customer }) });
+  const response = await fetch('/api/club/customer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId, customer }) });
   const json = await response.json().catch(() => ({})) as { error?: string };
   if (!response.ok) throw new Error(json.error || 'Could not save. Try again.');
 }
@@ -51,7 +50,7 @@ export default function BillDialog({ books, logId, now, onClose, onChanged }: Pr
   const day = clubDay(log.timestamp);
   const dayName = day === clubDay(now) ? 'Today' : day === clubDay(now - 86400000) ? 'Yesterday' : dayLabel(day);
   const initialPaid = log.initialPaid ?? log.cashAmount;
-  // A Pro club and a Free club kept in this browser can both be adjusted, as on the phone. Only the old server copy is read only.
+  // A Pro club's bills can be adjusted, as on the phone. The website's own (Free) copy is read only.
   const synced = books.mode !== 'legacy';
   const payLater = synced;
   const enabled: Record<FinanceAction, boolean> = { collect: synced && b.due > 0, refund: synced && b.cash > 0, discount: synced && b.sales > 0, correct: synced };
@@ -188,7 +187,7 @@ function AdjustForm({ kind, log, b, onClose, onBack, onSaved }: {
     } else if (games === b.games) { setError('Change the number of games first.'); return; }
     setBusy(true); setError('');
     try {
-      const response = await clubFetch('/api/club/finance', {
+      const response = await fetch('/api/club/finance', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         // The ledger stores the total discount, so a new discount is added to any earlier one.
         body: JSON.stringify({ logId: log.id, action: kind, reason: why, ...(kind === 'correct' ? { gamesCount: games } : { amount: kind === 'discount' ? b.discount + n : n }) }),

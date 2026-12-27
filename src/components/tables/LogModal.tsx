@@ -5,7 +5,6 @@ import type { BoardLog, BoardTable } from '@/components/club/board-types';
 import { paidNowFrom } from '@/core/web-books';
 import { cleanCustomer, type Customer } from '@/core/customer';
 import { useDialog } from '@/lib/useDialog';
-import { clubFetch } from '@/lib/browser-club';
 
 interface LogModalProps {
   table: BoardTable;
@@ -52,7 +51,7 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
     setError('');
     setLoading(true);
     try {
-      const res = await clubFetch('/api/game-logs', {
+      const res = await fetch('/api/game-logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
