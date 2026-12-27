@@ -25,6 +25,10 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
   const [customerPhone, setCustomerPhone] = useState('');
   // A customer often goes straight on to another game type on the same table: log these games and start the next one, with its own timer.
   const [next, setNext] = useState<string | null>(null);
+  // An optional discount, saved on the bill straight after it is logged (the same Discount a bill has in History).
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const [discountText, setDiscountText] = useState('');
+  const [discountReason, setDiscountReason] = useState('');
   const [error, setError] = useState('');
   const box = useDialog(() => { if (!loading) onClose(); });
 
@@ -37,14 +41,22 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
     setLogCount(prev => Math.max(1, prev + d));
   };
 
-  const total = Math.round(rate * logCount);
+  const charge = Math.round(rate * logCount);
+  const discount = partPay && discountOpen ? Math.min(Number(discountText || '0'), charge) : 0;
+  // What the customer pays: the charge less any discount. "Paid in full" means this amount.
+  const total = charge - discount;
   // Pay later with nothing typed means nothing paid now. Anything left unpaid goes on the Dues list under the customer's name,
   // so the name is needed then (the phone asks the same).
   const paidLater = Number(paidText || '0');
   const owes = partPay && later && total > 0 && paidLater < total;
 
   const handleSave = async () => {
-    const paid = !partPay || !later ? { ok: true as const, paid: undefined } : paidNowFrom(paidText || '0', total);
+    if (discountOpen && discount > 0 && discountReason.trim().length < 3) { setError('Enter a reason for the discount (at least 3 characters).'); return; }
+    if (discountOpen && Number(discountText || '0') > charge) { setError(`The discount can't be more than the bill (Rs ${charge.toLocaleString()}).`); return; }
+    // Paid in full with a discount: record what was actually paid (the discounted amount), so nothing shows as owed back.
+    const paid = !partPay ? { ok: true as const, paid: undefined }
+      : !later ? { ok: true as const, paid: discount > 0 ? total : undefined }
+      : paidNowFrom(paidText || '0', total);
     if (!paid.ok) { setError(paid.message); return; }
     let customer: Customer | undefined;
     if (owes) {
@@ -67,6 +79,11 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
 
       if (res.ok) {
         const logData = await res.json();
+        let discounted = '';
+        if (discount > 0) {
+          const saved = await fetch('/api/club/finance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logId: logData.id, action: 'discount', amount: discount, reason: discountReason.trim() }) }).catch(() => null);
+          discounted = saved?.ok ? ` · Rs ${discount.toLocaleString()} off` : ' · the discount was not saved, add it from History';
+        }
         let started = '';
         if (next) {
           // The bill is saved either way; if the next game cannot start, say so and leave the table free to start by hand.
@@ -74,7 +91,7 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
           started = start?.ok ? ` · ${next} started` : ` · ${next} could not start, start it from the table`;
         }
         onLogged(
-          `${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · Rs ${Math.round(rate * logCount).toLocaleString()}${started}`,
+          `${table.name} · ${logCount} game${logCount > 1 ? 's' : ''} · Rs ${total.toLocaleString()}${discounted}${started}`,
           logData
         );
         onClose();
@@ -118,6 +135,34 @@ export default function LogModal({ table, partPay = false, onClose, onLogged }: 
           Rs {rate} × {logCount} = Rs {Math.round(rate * logCount).toLocaleString()}
         </div>
         
+        {partPay && (
+          <div className="mb-[12px]">
+            {!discountOpen ? (
+              <button type="button" disabled={loading} onClick={() => setDiscountOpen(true)} className="text-[12px] text-green hover:underline cursor-pointer bg-transparent border-none p-0">+ Add a discount</button>
+            ) : (
+              <div className="rounded-md border-0.5 border-border p-2.5 flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] text-textSecondary">Discount</span>
+                  <button type="button" disabled={loading} onClick={() => { setDiscountOpen(false); setDiscountText(''); setDiscountReason(''); setError(''); }} className="text-[12px] text-textSecondary hover:text-textPrimary bg-transparent border-none cursor-pointer">Remove</button>
+                </div>
+                <span className="flex items-center gap-2 h-10 px-3 rounded-md border-0.5 border-border bg-secondary focus-within:border-green">
+                  <span className="text-textSecondary text-[13px]">Rs</span>
+                  <input aria-label="Discount amount" inputMode="numeric" autoComplete="off" placeholder="0" value={discountText} disabled={loading}
+                    onChange={event => { setDiscountText(event.target.value.replace(/\D/g, '').slice(0, 7)); setError(''); }} className="flex-1 min-w-0 bg-transparent outline-none text-[14px] text-textPrimary" />
+                </span>
+                <input aria-label="Discount reason" placeholder="Reason, e.g. Regular customer" maxLength={300} value={discountReason} disabled={loading}
+                  onChange={event => { setDiscountReason(event.target.value); setError(''); }}
+                  className="h-10 px-3 rounded-md border-0.5 border-border bg-secondary text-[13px] text-textPrimary outline-none focus:border-green" />
+                <div className="flex flex-wrap gap-1.5">
+                  {['Regular customer', 'Owner approved', 'Table fault'].map(chip => (
+                    <button key={chip} type="button" disabled={loading} onClick={() => { setDiscountReason(chip); setError(''); }} className="h-7 px-2.5 rounded-full border-0.5 border-border text-[11px] text-textSecondary hover:bg-secondary">{chip}</button>
+                  ))}
+                </div>
+                {discount > 0 && <div className="text-[12px] text-textSecondary">Rs {charge.toLocaleString()} − Rs {discount.toLocaleString()} = <b className="text-textPrimary">Rs {total.toLocaleString()}</b> to pay</div>}
+              </div>
+            )}
+          </div>
+        )}
         {partPay && (
           <div className="mb-[12px]">
             <div className="text-[12px] text-textSecondary mb-1" id="paid-now-label">Paid now</div>

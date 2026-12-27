@@ -69,16 +69,21 @@ export function CustomerFields({ name, phone, onName, onPhone, known = [], disab
 }
 
 /** Bill the games played, record paid-in-full or pay-later, and close the table (or go straight on to another game type on it). */
-export function LogSheet({ table, durations, now, log, startNext, customers, onClose, onLogged, onStop }: {
+export function LogSheet({ table, durations, now, log, startNext, discount: saveDiscount, customers, onClose, onLogged, onStop }: {
   table: BoardTable; durations: Record<string, number>; now: number;
-  log: (sessionId: string, gamesCount: number, paidAmount?: number, customer?: Customer) => Promise<unknown>;
+  log: (sessionId: string, gamesCount: number, paidAmount?: number, customer?: Customer) => Promise<{ id: string }>;
+  /** Saves a discount on the bill just logged. Only passed to people who may discount (owner and manager). */
+  discount?: (logId: string, amount: number, reason: string) => Promise<unknown>;
   /** Starts the next game on this table once these games are billed, so a customer can play 10 Ball, then 6 Ball, without a gap. */
   startNext?: (gameType: GameType) => Promise<unknown>;
   /** People already on the club's bills, offered while typing a name. */
   customers?: readonly Customer[];
-  onClose: () => void; onLogged: (customer?: Customer, next?: { gameType: GameType; started: boolean }) => void; onStop: () => void;
+  onClose: () => void; onLogged: (customer?: Customer, next?: { gameType: GameType; started: boolean }, discountMissed?: boolean) => void; onStop: () => void;
 }) {
   const [next, setNext] = useState<GameType | null>(null);
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const [discountText, setDiscountText] = useState('');
+  const [discountReason, setDiscountReason] = useState('');
   const [games, setGames] = useState(1);
   const [paidNow, setPaidNow] = useState(true);
   const [customerName, setCustomerName] = useState('');
@@ -86,24 +91,32 @@ export function LogSheet({ table, durations, now, log, startNext, customers, onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const rate = sessionRate(table);
-  const bill = rate * games;
+  const charge = rate * games;
+  const off = saveDiscount && discountOpen ? Math.min(Number(discountText || '0'), charge) : 0;
+  // What the customer pays: the charge less any discount. "Paid in full" means this amount.
+  const bill = charge - off;
   const clock = tableClock(table, durations, now);
   // Money left to pay goes on the Dues list under a person's name, so a name is needed for Pay later (nothing is owed on a free game).
   const owes = !paidNow && bill > 0;
   const save = async () => {
     if (!table.sessionId) return;
+    if (off > 0 && discountReason.trim().length < 3) { setError('Enter a reason for the discount (at least 3 characters).'); return; }
+    if (discountOpen && Number(discountText || '0') > charge) { setError(`The discount can't be more than the bill (${rupees(charge)}).`); return; }
     let customer: Customer | undefined;
     if (owes) {
       try { customer = cleanCustomer({ name: customerName, phone: customerPhone }); }
       catch (cause) { setError(errorText(cause, 'Enter the customer’s name.')); return; }
     }
     setBusy(true); setError('');
-    try { await log(table.sessionId, games, paidNow ? bill : 0, customer); }
+    let logId: string;
+    try { logId = (await log(table.sessionId, games, paidNow ? bill : 0, customer)).id; }
     catch (cause) { setError(errorText(cause, 'Could not record games. Try again.')); setBusy(false); return; }
+    // The discount is the bill's own Discount, saved straight after it. If it fails the bill stays; it can be added from History.
+    const discountMissed = off > 0 && !!saveDiscount && !(await saveDiscount(logId, off, discountReason.trim()).then(() => true, () => false));
     // The bill is saved either way; if the next game cannot start, the table is simply free to start by hand.
     let started: { gameType: GameType; started: boolean } | undefined;
     if (next && startNext) started = { gameType: next, started: await startNext(next).then(() => true, () => false) };
-    onLogged(customer, started); onClose();
+    onLogged(customer, started, discountMissed); onClose();
   };
   return <Sheet label={`Log games for ${table.name}`} onClose={onClose}>
     <div className="cc-row mid">
@@ -120,7 +133,17 @@ export function LogSheet({ table, durations, now, log, startNext, customers, onC
         <button aria-label="More games" disabled={busy || games >= MAX_GAMES} onClick={() => setGames(g => Math.min(MAX_GAMES, g + 1))}><Plus/></button>
       </div>
     </div>
-    <div className="cc-bill"><span>Bill</span><b>{rupees(bill)}</b></div>
+    {saveDiscount && (!discountOpen
+      ? <button className="cc-link" disabled={busy} onClick={() => setDiscountOpen(true)}>+ Add a discount</button>
+      : <div className="cc-paid">
+        <div className="cc-row mid"><div className="cc-help">Discount</div><button className="cc-cancel" disabled={busy} onClick={() => { setDiscountOpen(false); setDiscountText(''); setDiscountReason(''); setError(''); }}>Remove</button></div>
+        <label className="cc-field"><span className="sr-only">Discount amount</span>
+          <span className="cc-field-box"><span>Rs</span><input aria-label="Discount amount" inputMode="numeric" autoComplete="off" placeholder="0" value={discountText} disabled={busy} onChange={e => { setDiscountText(e.target.value.replace(/\D/g, '').slice(0, 7)); setError(''); }}/></span></label>
+        <label className="cc-field"><span className="sr-only">Discount reason</span>
+          <span className="cc-field-box"><input aria-label="Discount reason" placeholder="Reason" maxLength={300} value={discountReason} disabled={busy} onChange={e => { setDiscountReason(e.target.value); setError(''); }}/></span></label>
+        <div className="cc-chips">{['Regular customer', 'Owner approved', 'Table fault'].map(chip => <button key={chip} disabled={busy} onClick={() => { setDiscountReason(chip); setError(''); }}><span>{chip}</span></button>)}</div>
+      </div>)}
+    <div className="cc-bill"><span>{off > 0 ? `Bill (${rupees(charge)} − ${rupees(off)})` : 'Bill'}</span><b>{rupees(bill)}</b></div>
     <div className="cc-paid">
       <div className="cc-help">Paid now</div>
       <div className="cc-paid-row" role="radiogroup" aria-label="Paid now">
