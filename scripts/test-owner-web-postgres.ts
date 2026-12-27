@@ -106,9 +106,10 @@ async function main() {
     }
     assert.ok(ready, 'The Next.js fixture server must start');
 
+    // The old Pro workspace pages are gone: signed out they ask for sign-in, signed in they lead to Clubs (which has the all-clubs totals).
     const redirect = await app('/overview');
     assert.equal(redirect.status, 307);
-    assert.match(redirect.headers.get('location') ?? '', /\/login\?next=\/overview/);
+    assert.match(redirect.headers.get('location') ?? '', /\/login$/);
     assert.equal((await app('/api/owner/reports', sessions[2])).status, 402);
     assert.equal((await app('/api/owner/reports', sessions[3])).status, 403);
     assert.equal((await app('/api/owner/reports?club=' + hidden, sessions[0])).status, 404);
@@ -127,31 +128,12 @@ async function main() {
     const content = await csv.text();
     assert.match(content, /Crystal Cue Club/);
     assert.doesNotMatch(content, /Hidden Other Owner Club|Break Point Club/);
-    for (const [path, heading] of [
-      ['/overview?' + period, 'Overview'], ['/overview/reports?' + period, 'Reports'], ['/overview/clubs', 'Clubs'],
-      ['/overview/staff', 'Staff'], ['/overview/devices', 'Devices'], ['/overview/billing', 'Billing'],
-    ]) {
+    for (const path of ['/overview', '/overview/reports', '/overview/staff']) {
       const response = await app(path, sessions[0]);
-      assert.equal(response.status, 200, path);
-      const html = await response.text();
-      assert.match(html, new RegExp('<h1>' + heading + '</h1>'), path);
-      assert.doesNotMatch(html, /Hidden Other Owner Club|Hidden Archived Club/);
+      assert.equal(response.status, 307, path);
+      assert.match(response.headers.get('location') ?? '', /\/clubs$/, path);
     }
-
-    if (process.argv.includes('--screens')) {
-      const out = resolve('design/evidence/pro/phase6');
-      mkdirSync(out, { recursive: true });
-      for (const [page, path] of [['overview', '/overview?'], ['reports', '/overview/reports?']]) {
-        // Asynchronous on purpose: this process also hosts the fake Supabase auth server the page calls while rendering.
-        const screenshot = spawn(process.execPath, ['design/tools/shot.mjs', 'page', origin + path + period, resolve(out, page + '-app.png')], {
-          env: { ...process.env, CUE_SHOT_WIDTH: '1280', CUE_SHOT_HEIGHT: '800', CUE_SHOT_FIXTURE_COOKIE: JSON.stringify({ name: cookieName, value: sessions[0] }) },
-          stdio: 'inherit', timeout: 80_000,
-        });
-        const [status] = await once(screenshot, 'exit');
-        assert.equal(status, 0, 'Capture ' + page);
-      }
-    }
-    console.log('Owner web checks passed: cookie authentication, plan gates, club isolation, filters, pagination, CSV, and workspace pages.');
+    console.log('Owner web checks passed: cookie authentication, plan gates, club isolation, filters, pagination, CSV, and the old workspace leading to Clubs.');
   } catch (error) {
     if (output) console.error(output);
     throw error;

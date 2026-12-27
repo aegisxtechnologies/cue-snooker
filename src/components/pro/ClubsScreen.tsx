@@ -9,6 +9,67 @@ import { CARD, DANGER, ErrorText, FIELD, Field, initials, LoadError, Locked, loc
 interface ClubsData { main: { name: string; city: string }; clubs: ProClubDto[]; current: string | null }
 type Editing = { club: ProClubDto | null } | null;
 
+type Period = 'today' | 'week' | 'month';
+const PERIODS: { id: Period; label: string; noun: string }[] = [
+  { id: 'today', label: 'Today', noun: 'today' }, { id: 'week', label: 'This week', noun: 'this week' }, { id: 'month', label: 'Month', noun: 'this month' },
+];
+interface AllClubsReport { sales: number; due: number; games: number; priorSales: number; running: number; tables: number;
+  clubTotals: { id: string; name: string; sales: number; running: number; tables: number }[] }
+const rs = (amount: number) => 'Rs ' + Math.round(amount).toLocaleString('en-PK');
+
+/** Every club side by side, as on the phone's "All clubs overview": sales and unpaid for all of them together, and each club's share. */
+function AllClubs() {
+  const [period, setPeriod] = useState<Period>('today');
+  const [report, setReport] = useState<AllClubsReport | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    setError('');
+    fetch('/api/owner/overview?period=' + period, { cache: 'no-store' })
+      .then(async response => {
+        const json = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error((json as { error?: string }).error || 'Could not load the totals.');
+        if (live) setReport(json as AllClubsReport);
+      })
+      .catch(cause => { if (live) setError(cause instanceof Error ? cause.message : 'Could not load the totals.'); });
+    return () => { live = false; };
+  }, [period]);
+  const noun = PERIODS.find(p => p.id === period)!.noun;
+  const top = Math.max(1, ...(report?.clubTotals ?? []).map(club => club.sales));
+  const change = report && report.priorSales > 0 ? Math.round((report.sales - report.priorSales) / report.priorSales * 100) : null;
+  return (
+    <section className={CARD} aria-labelledby="all-clubs-title">
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h2 id="all-clubs-title" className="text-[14px] font-semibold">All clubs</h2>
+        <div className="flex gap-1" role="group" aria-label="Period">
+          {PERIODS.map(p => <button key={p.id} aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}
+            className={`h-8 px-3 rounded-full text-[12px] border cursor-pointer ${period === p.id ? 'bg-green text-onAccent border-green font-semibold' : 'border-border text-textSecondary hover:bg-secondary'}`}>{p.label}</button>)}
+        </div>
+      </div>
+      {error ? <p role="alert" className="text-[13px] text-red">{error}</p> : !report ? <p className="text-[13px] text-textSecondary" role="status">Adding up your clubs…</p> : <>
+        <div className="grid grid-cols-3 gap-2 bg-secondary border border-border rounded-lg p-3 mb-3">
+          <div><div className="text-[11px] text-textSecondary">Net sales</div><div className="text-[16px] font-semibold tabular-nums">{rs(report.sales)}</div>
+            {change !== null && <div className={`text-[11px] ${change >= 0 ? 'text-green' : 'text-red'}`}>{change > 0 ? '+' : ''}{change}% vs before</div>}</div>
+          <div><div className="text-[11px] text-textSecondary">Games</div><div className="text-[16px] font-semibold tabular-nums">{report.games.toLocaleString('en-PK')}</div></div>
+          <div><div className="text-[11px] text-textSecondary">Unpaid</div><div className={`text-[16px] font-semibold tabular-nums ${report.due ? 'text-amber' : ''}`}>{rs(report.due)}</div></div>
+        </div>
+        <ul className="flex flex-col gap-2.5">
+          {report.clubTotals.map(club => (
+            <li key={club.id}>
+              <div className="flex items-center justify-between gap-3 text-[13px]">
+                <span className="min-w-0 truncate"><b className="font-medium">{club.name}</b> <span className="text-textSecondary">· {club.running} of {club.tables} tables running</span></span>
+                <span className="font-semibold tabular-nums whitespace-nowrap">{rs(club.sales)}</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-secondary mt-1"><div className="h-1.5 rounded-full bg-green" style={{ width: Math.round(club.sales / top * 100) + '%' }} /></div>
+            </li>
+          ))}
+        </ul>
+        <p className="text-[11px] text-textTertiary mt-3">Sales {noun} for every club on the cloud, from what the phones have uploaded.</p>
+      </>}
+    </section>
+  );
+}
+
 /** Opens the website on another club: everything else on the website then shows that club until the owner switches back. */
 async function openClub(clubId: string | null) {
   await proApi('/api/owner/clubs/select', 'POST', { clubId });
@@ -75,6 +136,7 @@ export default function ClubsScreen() {
     <div className="flex flex-col gap-3 max-w-[640px]">
       {header}
       <div className={`${CARD} text-[13px]`}>Showing now: <b>{showing?.name ?? data.main.name}</b></div>
+      {onCloud.length > 0 && <AllClubs />}
       {error && <ErrorText>{error}</ErrorText>}
 
       <div className="text-[13px] font-semibold mt-1">Your clubs</div>

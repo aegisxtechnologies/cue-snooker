@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { checkSuperAdmin, getVerifiedUser } from '@/lib/adminAuth';
 import AdminShell from '@/components/admin/AdminShell';
-import '../(owner)/overview/owner.css';
+import './owner.css';
 import './console.css';
 
 export const dynamic = 'force-dynamic';

@@ -34,10 +34,8 @@ export default function LoginPage() {
     setLoading(false);
     
     if (!error) {
-      const next = new URLSearchParams(window.location.search).get('next');
-      // Reload /login so the middleware picks the destination: the super admin goes to /admin,
-      // club users to /dashboard, and next=/overview is kept.
-      window.location.assign(next === '/overview' ? '/login?next=/overview' : '/login');
+      // Reload /login so the middleware picks the destination: the super admin goes to /admin, club users to /dashboard.
+      window.location.assign('/login');
     } else {
       if (error.message === 'Invalid login credentials') {
         setError('Invalid email or password');

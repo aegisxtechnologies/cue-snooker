@@ -22,7 +22,6 @@ import {
   IconLogout,
   IconReceipt2,
   IconRefreshAlert,
-  IconSparkles,
   IconUsers,
 } from '@tabler/icons-react';
 
@@ -76,7 +75,6 @@ export default function Sidebar() {
     // Free owners start Pro from Plan and billing, so it is there for every owner.
     ...(owner ? [
       { name: 'Plan and billing', path: '/billing', icon: IconCreditCard, ...(connected ? {} : { section: 'Pro' }) },
-      { name: 'Pro workspace', path: '/overview', icon: IconSparkles, pro: true },
     ] : []),
   ];
   // The website is part of Pro: a Free club (or a website staff login) only gets Help and support and Plan and billing.

@@ -59,12 +59,17 @@ export async function middleware(req: NextRequest) {
   );
 
   if (isAuth && !user) {
-    return redirect(pathname === '/overview' || pathname.startsWith('/overview/') ? '/login?next=/overview' : '/login');
+    return redirect('/login');
+  }
+
+  // The old Pro workspace was folded into the club pages: its all-clubs totals are on Clubs now.
+  if (pathname === '/overview' || pathname.startsWith('/overview/')) {
+    return redirect('/clubs');
   }
 
   // Redirect logged in users away from login page
   if (pathname.startsWith('/login') && user) {
-    return redirect(req.nextUrl.searchParams.get('next') === '/overview' ? '/overview' : isSuperAdmin ? '/admin' : '/dashboard');
+    return redirect(isSuperAdmin ? '/admin' : '/dashboard');
   }
 
   return res;
