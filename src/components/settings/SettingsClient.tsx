@@ -425,6 +425,7 @@ export default function SettingsClient({ initialTables, clubName, clubCity, isOw
                         required
                         aria-label={`${t.name || 'New table'} ${gt} rate in rupees`}
                         value={t.rates[gt] || 0}
+                        onFocus={e => e.target.select()}
                         onChange={e => handleTableRateChange(t.id, gt, Number(e.target.value))}
                         className="w-full font-sans text-[12px] bg-transparent text-textPrimary outline-none" 
                       />
