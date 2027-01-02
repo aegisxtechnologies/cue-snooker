@@ -10,7 +10,7 @@ export const OPTIONS = proOptions;
 
 export async function GET(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-summary-preview', 30, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-summary-preview', 30, 10 * 60_000);
     return proJson(await withWebOwnerClub(request, async ({ tx, club }) => {
       await cloudClubOwner(tx, club, 'summary');
       const settings = await summarySettings(tx, club.id);

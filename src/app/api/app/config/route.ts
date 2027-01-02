@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const OPTIONS = proOptions;
 export async function GET(request: Request) {
   try {
-    enforceRateLimit(request, 'app-config', 120, 60_000);
+    await enforceRateLimit(request, 'app-config', 120, 60_000);
     const url = new URL(request.url);
     const clip = (name: string) => (url.searchParams.get(name) ?? '').slice(0, 60);
     return proJson(await loadAppConfig({ version: clip('version'), pro: url.searchParams.get('pro') === '1', city: clip('city') }), 200, { 'Cache-Control': 'no-store' });

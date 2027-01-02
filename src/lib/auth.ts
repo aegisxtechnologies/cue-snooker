@@ -1,4 +1,4 @@
-import { createSupabaseServerClient } from './supabase-server';
+import { getVerifiedUser } from './adminAuth';
 import { prisma } from './prisma';
 
 import { cache } from 'react';
@@ -25,13 +25,10 @@ export const getClubContext = cache(async (): Promise<ClubContext | null> => {
 });
 
 async function resolveClubContext(): Promise<ClubContext | null> {
-  // 1. Verify the caller with Supabase Auth (getUser validates the token server-side)
-  const supabase = await createSupabaseServerClient();
-  const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !authUser) {
-    return null;
-  }
+  // 1. Verify the caller with Supabase Auth (getUser validates the token server-side). Shared with checkSuperAdmin in the
+  // same request, so a route that needs both asks Supabase once.
+  const authUser = await getVerifiedUser();
+  if (!authUser) return null;
 
   const user = await ensureClubUser(authUser);
   if (!user) return null;

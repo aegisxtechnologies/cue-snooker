@@ -11,7 +11,7 @@ export const OPTIONS = proOptions;
 /** Picks which club this browser shows. `clubId` is an extra club's id, or null for the main club. */
 export async function POST(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-clubs-select', 60, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-clubs-select', 60, 10 * 60_000);
     const user = await verifiedOwner(request);
     const body = await readJson(request);
     const chosen = await checkClubChoice(user.id, body.clubId ?? null);

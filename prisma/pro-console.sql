@@ -77,11 +77,19 @@ BEGIN
   END IF;
 END $$;
 
+-- Request counts for the API rate limits, shared by every server instance. One row per limit and caller address; "resetAt" is
+-- when the window ends, in milliseconds since 1970. Old rows are deleted by the server now and then.
+CREATE TABLE IF NOT EXISTS "RateLimitWindow" (
+ "name" TEXT NOT NULL CHECK (char_length("name") BETWEEN 1 AND 64), "key" TEXT NOT NULL CHECK (char_length("key") BETWEEN 1 AND 64),
+ "count" INTEGER NOT NULL DEFAULT 0, "resetAt" BIGINT NOT NULL, PRIMARY KEY ("name", "key")
+);
+CREATE INDEX IF NOT EXISTS "RateLimitWindow_resetAt_idx" ON "RateLimitWindow"("resetAt");
+
 -- Same lock-down as every other table (see rls-policies.sql): RLS on and forced, no policies, no client grants.
 DO $$
 DECLARE target text;
 BEGIN
-  FOREACH target IN ARRAY ARRAY['SupportMessage','ConsoleSetting','ConsoleAnnouncement','ConsoleLead','ConsoleTerritory','ClubLocation','OwnerShare','ConsoleDiscount','ConsoleDiscountRedemption'] LOOP
+  FOREACH target IN ARRAY ARRAY['SupportMessage','ConsoleSetting','ConsoleAnnouncement','ConsoleLead','ConsoleTerritory','ClubLocation','OwnerShare','ConsoleDiscount','ConsoleDiscountRedemption','RateLimitWindow'] LOOP
     IF to_regclass(format('public.%I', target)) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', target);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', target);

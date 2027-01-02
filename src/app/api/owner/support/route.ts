@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const OPTIONS = proOptions;
 export async function GET(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-support-read', 60, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-support-read', 60, 10 * 60_000);
     const user = await verifiedOwner(request);
     return proJson(await ownerRequests(user.id));
   } catch (error) { return proError(error); }
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 /** With a `ticketId` it replies to that request, otherwise it opens a new one. */
 export async function POST(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-support-write', 20, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-support-write', 20, 10 * 60_000);
     const user = await verifiedOwner(request);
     const body = await readJson(request, 4096);
     return proJson(body.ticketId !== undefined ? await ownerReply(user.id, body) : await ownerOpenRequest(user.id, body));

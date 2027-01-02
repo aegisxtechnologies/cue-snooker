@@ -75,7 +75,7 @@ export async function DELETE(req: Request) {
   const synced = await whenSynced(context, async () => syncedResetRefused());
   if (synced) return synced;
 
-  try { enforceRateLimit(req, 'club-erase', 5, 10 * 60_000); }
+  try { await enforceRateLimit(req, 'club-erase', 5, 10 * 60_000); }
   catch (error) {
     if (error instanceof ProError) return NextResponse.json({ error: error.message }, { status: error.status });
     throw error;

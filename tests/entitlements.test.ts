@@ -185,6 +185,22 @@ test('phone cache: fails closed, honours the 7-day offline grace after the perio
   assert.equal(cacheIsPro({ ownerId: 'o' } as never, T0 - 1), false);
 });
 
+test('phone cache: an edited period end or check time does not keep Pro', () => {
+  const sub: SubscriptionRecord = {
+    ownerId: 'o', planKey: 'pro_yearly', status: 'active', trialEndsAt: null, currentPeriodEnd: new Date(T0 + 365 * DAY).toISOString(),
+    provider: 'manual', providerLabel: 'JazzCash', providerRef: null, priceSnapshotRs: 25000, discountCode: null, activeClubId: null,
+    cancelledAt: null, trialUsed: true, createdAt: new Date(T0 - DAY).toISOString(),
+  };
+  const entitlement = entitlementFor(sub, DEFAULT_PLANS, T0);
+  const genuine = { ownerId: 'o', entitlement, checkedAt: new Date(T0).toISOString() };
+  assert.equal(cacheIsPro(genuine, T0 + 365 * DAY + OFFLINE_GRACE_DAYS * DAY), true, 'a real yearly plan checked once keeps its full year and grace');
+  const forever = { ...genuine, entitlement: { ...entitlement, periodEnd: '2099-01-01T00:00:00.000Z' } };
+  assert.equal(cacheIsPro(forever, T0 + 300 * DAY), true);
+  assert.equal(cacheIsPro(forever, T0 + (366 + OFFLINE_GRACE_DAYS) * DAY + 1), false, 'a far period end is capped one year after the check');
+  assert.equal(cacheIsPro({ ...forever, checkedAt: '2098-12-01T00:00:00.000Z' }, T0), false, 'a check time in the future is not believed');
+  assert.equal(cacheIsPro({ ...genuine, checkedAt: 'garbage' }, T0), false);
+});
+
 test('feature list is stable for the owner console and the phone', () => {
   const features: ProFeature[] = ['multi_club', 'sync', 'staff', 'backup', 'summary', 'web'];
   assert.deepEqual([...PRO_FEATURES], features);

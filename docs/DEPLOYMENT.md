@@ -17,6 +17,7 @@ Set these on the host. Never commit them. `.env.example` lists them with comment
 | `DIRECT_URL` | Direct connection string (used by Prisma for migrations and `db execute`) |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public by design. Also baked into the phone app |
 | `SUPER_ADMIN_EMAIL` | The one console administrator. **Unset means nobody is an admin** |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase, Project Settings, API, `service_role` key. **Secret, server only: never prefix it with `NEXT_PUBLIC_`.** The console's add club, reset owner password and delete club use the Supabase admin API with it. Unset, they write the auth tables directly instead |
 | `BILLING_PROVIDER` | `manual` for now. In production there is no default, and an unset value refuses to sell Pro |
 | `PIN_PEPPER` | Random, 32+ characters. Enables staff PINs. Changing it later invalidates every PIN |
 | `CRON_SECRET` | Random, 32+ characters, different from the others |

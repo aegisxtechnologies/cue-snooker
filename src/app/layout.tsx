@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
+import { connection } from 'next/server';
 import './globals.css';
 import './cue-board.css';
 
@@ -25,11 +26,14 @@ export const metadata: Metadata = {
   ...(keepOutOfSearch ? { robots: { index: false, follow: false } } : {}),
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Every page is rendered per request, so each one carries that request's script nonce (src/middleware.ts). A page built ahead
+  // of time would have scripts without the nonce, and the security policy would block them.
+  await connection();
   return (
     <html lang="en">
       <body className={`${inter.variable} ${jetBrainsMono.variable} font-sans`}>

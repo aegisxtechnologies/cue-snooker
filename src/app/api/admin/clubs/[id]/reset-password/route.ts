@@ -4,6 +4,7 @@ import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 import { crossSiteBlock } from '@/lib/admin-write';
 import bcrypt from 'bcryptjs';
 import { PASSWORD_MAX, PASSWORD_MIN } from '@/core/password-rule';
+import { adminAuthProblem, supabaseAdmin } from '@/lib/supabase-admin';
 
 // POST: Reset password of the club's owner user
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -34,16 +35,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ error: 'Club owner user not found or has no active auth account.' }, { status: 404 });
     }
 
-    const passwordHash = bcrypt.hashSync(password, 10);
+    // 2. Set the password through the Supabase admin API when the service key is set, otherwise directly in auth.users.
+    const admin = supabaseAdmin();
+    if (admin) {
+      const { error } = await admin.auth.admin.updateUserById(owner.supabaseId, { password });
+      const problem = adminAuthProblem(error);
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+      if (error) throw error;
+    }
 
-    // 2. Perform the update directly on Supabase auth.users
     await prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(`
-        UPDATE auth.users 
-        SET encrypted_password = $1,
-            updated_at = now()
-        WHERE id = $2::uuid
-      `, passwordHash, owner.supabaseId);
+      if (!admin) {
+        await tx.$executeRawUnsafe(`
+          UPDATE auth.users
+          SET encrypted_password = $1,
+              updated_at = now()
+          WHERE id = $2::uuid
+        `, bcrypt.hashSync(password, 10), owner.supabaseId);
+      }
 
       // Write audit log
       await tx.auditLog.create({

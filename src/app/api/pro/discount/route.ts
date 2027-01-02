@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const OPTIONS = proOptions;
 export async function POST(request: Request) {
   try {
-    enforceRateLimit(request, 'discount', 10, 10 * 60_000);
+    await enforceRateLimit(request, 'discount', 10, 10 * 60_000);
     const user = await verifiedOwner(request);
     return proJson(await redeemDiscount(user.id, await readJson(request, 256)));
   } catch (error) { return proError(error); }

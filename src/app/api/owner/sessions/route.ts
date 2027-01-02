@@ -15,7 +15,7 @@ const unavailable = () => new AccessError(403, 'CLUB_UNAVAILABLE', 'Connect an a
 /** The phones one staff member is signed in on (`?staffId=`), as on the phone's Account security. */
 export async function GET(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-sessions-read', 60, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-sessions-read', 60, 10 * 60_000);
     const staffId = new URL(request.url).searchParams.get('staffId');
     return proJson(await withWebOwnerClub(request, async ({ tx, club }) => {
       if (!await cloudStaffAccess(tx, club.id)) throw unavailable();
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 /** Signs a person out of one phone: `{ sessionId }`. The next time that phone is online it asks them to sign in again. */
 export async function POST(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-sessions-write', 30, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-sessions-write', 30, 10 * 60_000);
     const body = await readJson(request, 2048);
     return proJson(await withWebOwnerClub(request, async ({ tx, club, owner }) => {
       if (!await cloudStaffAccess(tx, club.id)) throw unavailable();

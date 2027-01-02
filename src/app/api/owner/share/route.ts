@@ -14,7 +14,7 @@ export const runtime = 'nodejs';
 export const OPTIONS = proOptions;
 export async function PUT(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-share', 20, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-share', 20, 10 * 60_000);
     const user = await verifiedOwner(request);
     const input = validateShare(await readJson(request));
     if (!input.share) {

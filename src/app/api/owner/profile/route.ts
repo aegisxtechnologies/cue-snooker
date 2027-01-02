@@ -17,7 +17,7 @@ export const OPTIONS = proOptions;
  */
 export async function PATCH(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-profile-write', 20, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-profile-write', 20, 10 * 60_000);
     const user = await verifiedOwner(request);
     const profile = checkProfile(await readJson(request, 2048));
     if (isProblem(profile)) throw new ProError(400, profile.code, profile.message);

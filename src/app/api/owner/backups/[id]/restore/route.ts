@@ -12,7 +12,7 @@ export const OPTIONS = proOptions;
 /** Restores a backup from the website. The phones pick up the restored records on their next sync, as after a restore on a phone. */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    enforceRateLimit(request, 'owner-backups-restore', 5, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-backups-restore', 5, 10 * 60_000);
     const { id } = await context.params;
     const body = await readJson(request);
     return proJson(await withWebOwnerClub(request, async ({ tx, club, owner }) => {

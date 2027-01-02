@@ -4,6 +4,7 @@ import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 import { crossSiteBlock } from '@/lib/admin-write';
 import bcrypt from 'bcryptjs';
 import { PASSWORD_MAX, PASSWORD_MIN } from '@/core/password-rule';
+import { adminAuthProblem, supabaseAdmin } from '@/lib/supabase-admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,68 +86,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    // 1. Check if email is already in use in auth.users
-    const existing = await prisma.$queryRawUnsafe<{ id: string }[]>(
-      `SELECT id FROM auth.users WHERE email = $1 LIMIT 1`,
-      email
-    );
-
-    if (existing.length > 0) {
-      return NextResponse.json({ error: 'This email is already registered.' }, { status: 400 });
+    // 1. The sign-in account. Through the Supabase admin API when the service key is set (confirmed, so the owner can sign in
+    // straight away); otherwise written into the auth tables inside the transaction below, as before.
+    const admin = supabaseAdmin();
+    let userId: string;
+    if (admin) {
+      const { data, error } = await admin.auth.admin.createUser({
+        email, password, email_confirm: true,
+        user_metadata: { clubName, city, fullName, phone },
+      });
+      const problem = adminAuthProblem(error);
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+      if (error || !data.user) throw error ?? new Error('No user returned');
+      userId = data.user.id;
+    } else {
+      const existing = await prisma.$queryRawUnsafe<{ id: string }[]>(
+        `SELECT id FROM auth.users WHERE email = $1 LIMIT 1`,
+        email
+      );
+      if (existing.length > 0) {
+        return NextResponse.json({ error: 'This email is already registered.' }, { status: 400 });
+      }
+      userId = crypto.randomUUID();
     }
 
-    const passwordHash = bcrypt.hashSync(password, 10);
-    const userId = crypto.randomUUID();
-    const identityId = crypto.randomUUID();
-
-    // 2. Create the club, auth user, profile, tables and log in a single transaction
+    // 2. Create the club, profile, tables and log in a single transaction
     const result = await prisma.$transaction(async (tx) => {
-      // a. Insert into auth.users (raw query for Supabase Auth bypass)
-      await tx.$executeRawUnsafe(`
-        INSERT INTO auth.users (
-          id, instance_id, aud, role, email, encrypted_password,
-          email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
-          created_at, updated_at, phone, is_super_admin, 
-          confirmation_token, email_change, email_change_token_new,
-          email_change_token_current, phone_change_token, 
-          reauthentication_token, recovery_token
-        ) VALUES (
-          $1::uuid,
-          '00000000-0000-0000-0000-000000000000'::uuid,
-          'authenticated',
-          'authenticated',
-          $2,
-          $3,
-          now(),
-          '{"provider": "email", "providers": ["email"]}'::jsonb,
-          json_build_object(
-            'clubName', $4,
-            'city', $5,
-            'fullName', $6,
-            'phone', $7
-          )::jsonb,
-          now(),
-          now(),
-          NULL,
-          false,
-          '', '', '', '', '', '', ''
-        )
-      `, userId, email, passwordHash, clubName, city, fullName, phone);
-
-      // b. Insert into auth.identities
-      await tx.$executeRawUnsafe(`
-        INSERT INTO auth.identities (
-          id, user_id, provider_id, identity_data, provider, created_at, updated_at
-        ) VALUES (
-          $1::uuid,
-          $2::uuid,
-          $3,
-          json_build_object('sub', $2, 'email', $3)::jsonb,
-          'email',
-          now(),
-          now()
-        )
-      `, identityId, userId, email);
+      if (!admin) await insertAuthUser(tx, userId, email, password, { clubName, city, fullName, phone });
 
       // c. Create Club record
       const club = await tx.club.create({
@@ -199,6 +165,10 @@ export async function POST(req: Request) {
       });
 
       return club;
+    }).catch(async (error) => {
+      // The account was made outside the transaction, so remove it again rather than leave a sign-in with no club.
+      if (admin) await admin.auth.admin.deleteUser(userId).catch(() => {});
+      throw error;
     });
 
     return NextResponse.json({ success: true, club: result });
@@ -206,4 +176,58 @@ export async function POST(req: Request) {
     console.error('[API Admin Clubs POST Error]:', error);
     return NextResponse.json({ error: 'Internal server error during onboarding.' }, { status: 500 });
   }
+}
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/** Fallback while SUPABASE_SERVICE_ROLE_KEY is not set: writes the account straight into Supabase's auth tables. */
+async function insertAuthUser(tx: Tx, userId: string, email: string, password: string, meta: { clubName: string; city: string; fullName: string; phone: string }) {
+      const passwordHash = bcrypt.hashSync(password, 10);
+      const identityId = crypto.randomUUID();
+      const { clubName, city, fullName, phone } = meta;
+      await tx.$executeRawUnsafe(`
+        INSERT INTO auth.users (
+          id, instance_id, aud, role, email, encrypted_password,
+          email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+          created_at, updated_at, phone, is_super_admin,
+          confirmation_token, email_change, email_change_token_new,
+          email_change_token_current, phone_change_token,
+          reauthentication_token, recovery_token
+        ) VALUES (
+          $1::uuid,
+          '00000000-0000-0000-0000-000000000000'::uuid,
+          'authenticated',
+          'authenticated',
+          $2,
+          $3,
+          now(),
+          '{"provider": "email", "providers": ["email"]}'::jsonb,
+          json_build_object(
+            'clubName', $4,
+            'city', $5,
+            'fullName', $6,
+            'phone', $7
+          )::jsonb,
+          now(),
+          now(),
+          NULL,
+          false,
+          '', '', '', '', '', '', ''
+        )
+      `, userId, email, passwordHash, clubName, city, fullName, phone);
+
+      // b. Insert into auth.identities
+      await tx.$executeRawUnsafe(`
+        INSERT INTO auth.identities (
+          id, user_id, provider_id, identity_data, provider, created_at, updated_at
+        ) VALUES (
+          $1::uuid,
+          $2::uuid,
+          $3,
+          json_build_object('sub', $2, 'email', $3)::jsonb,
+          'email',
+          now(),
+          now()
+        )
+      `, identityId, userId, email);
 }

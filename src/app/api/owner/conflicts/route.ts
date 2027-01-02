@@ -13,7 +13,7 @@ export const OPTIONS = proOptions;
 /** Phones with changes waiting for review, and past reviews, for the club the website shows. Read only. */
 export async function GET(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-conflicts-read', 60, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-conflicts-read', 60, 10 * 60_000);
     return proJson(await withWebOwnerClub(request, async ({ tx, club, ownerId }) => {
       assertFeature(await syncEntitlementOf(ownerId, tx), 'sync');
       return clubConflicts(tx, club.id);

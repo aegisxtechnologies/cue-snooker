@@ -25,8 +25,8 @@ export function readProCache(userId: string | undefined, store: Pick<Storage, 'g
   } catch { return null; }
 }
 
-export function writeProCache(userId: string, entitlement: Entitlement, store: Pick<Storage, 'setItem'> | undefined = storage()) {
-  const entry: ProCacheEntry = { ownerId: userId, entitlement, checkedAt: new Date().toISOString() };
+export function writeProCache(userId: string, entitlement: Entitlement, store: Pick<Storage, 'setItem'> | undefined = storage(), now = Date.now()) {
+  const entry: ProCacheEntry = { ownerId: userId, entitlement, checkedAt: new Date(now).toISOString() };
   try { store?.setItem(proCacheKey(userId), JSON.stringify(entry)); } catch { /* storage full or blocked: the phone simply stays Free */ }
 }
 

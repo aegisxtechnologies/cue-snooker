@@ -12,7 +12,7 @@ export const OPTIONS = proOptions;
 /** Sends (or, with the development provider, records) a test summary to the owner's own number. */
 export async function POST(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-summary-test', 5, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-summary-test', 5, 10 * 60_000);
     return proJson(await withWebOwnerClub(request, async ({ tx, club, owner }) => {
       const { phone } = await cloudClubOwner(tx, club, 'summary');
       const result = await testSummary(tx, club, phone);

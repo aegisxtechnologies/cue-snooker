@@ -18,7 +18,7 @@ const duplicate = (error: unknown) => (error as { code?: unknown } | null)?.code
 /** The club's staff, from the website. The same rules as the phone's Staff and roles screen (lib/pro-staff). */
 export async function GET(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-team-read', 60, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-team-read', 60, 10 * 60_000);
     return proJson(await withWebOwnerClub(request, async ({ tx, club, owner }) => {
       const access = await cloudStaffAccess(tx, club.id);
       if (!access) throw new AccessError(403, 'CLUB_UNAVAILABLE', 'Connect an active Pro club to manage staff.');
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
 /** `action` is team-create, team-update or team-remove, with the same fields the phone sends. */
 export async function POST(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-team-write', 30, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-team-write', 30, 10 * 60_000);
     const body = await readJson(request, 8192);
     const result = await withWebOwnerClub(request, async ({ tx, club, owner }) => {
       // Checked after sign-in, so a caller who is not the owner learns nothing about which actions exist.

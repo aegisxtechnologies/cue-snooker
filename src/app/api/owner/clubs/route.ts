@@ -14,7 +14,7 @@ export const OPTIONS = proOptions;
 /** The owner's clubs for the website's Clubs page and club switcher: the main club, the extra clubs and which one is shown. */
 export async function GET(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-clubs-read', 120, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-clubs-read', 120, 10 * 60_000);
     const user = await verifiedOwner(request);
     const clubs = await listClubs(clubDeps(), user.id);
     const member = await prisma.user.findUnique({ where: { supabaseId: user.id }, select: { club: { select: { name: true, city: true } } } });
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
 /** Adds a club on the cloud and shows it on this browser straight away. */
 export async function POST(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-clubs-write', 10, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-clubs-write', 10, 10 * 60_000);
     const user = await verifiedOwner(request);
     const body = await readJson(request);
     // `copyTables`: start with the tables, rates and game times of the club this browser is showing (the main club or a picked one).

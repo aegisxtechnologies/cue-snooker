@@ -127,14 +127,23 @@ export function assertWithinLimit(entitlement: Entitlement, kind: keyof Entitlem
 }
 
 export interface ProCacheEntry { ownerId: string; entitlement: Entitlement; checkedAt: string }
+/** The longest paid period (a yearly plan, leap year included). A cached period end further than this past the last check is not believed. */
+export const LONGEST_PERIOD_DAYS = 366;
+/** Clock difference allowed between the phone and the server for the time of the last check. */
+const CLOCK_SKEW_MS = DAY;
+
 /**
  * The phone's offline decision about showing Pro screens. Fail closed: anything missing or malformed
  * is Free. The server still refuses Pro actions on its own during the grace days.
+ * The cache is editable on a rooted phone, so it is only believed within what the server could have said at `checkedAt`:
+ * a check time in the future is Free, and a period end is capped at one longest period after the check.
  */
 export function cacheIsPro(cache: ProCacheEntry | null | undefined, now: number): boolean {
   const entitlement = cache?.entitlement;
   if (!entitlement || entitlement.pro !== true || typeof entitlement.periodEnd !== 'string') return false;
-  const end = Date.parse(entitlement.periodEnd);
+  const checked = Date.parse(cache?.checkedAt ?? '');
+  if (!Number.isFinite(checked) || checked > now + CLOCK_SKEW_MS) return false;
+  const end = Math.min(Date.parse(entitlement.periodEnd), checked + LONGEST_PERIOD_DAYS * DAY);
   return Number.isFinite(end) && now <= end + OFFLINE_GRACE_DAYS * DAY;
 }
 

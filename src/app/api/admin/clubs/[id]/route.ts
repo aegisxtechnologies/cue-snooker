@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { checkSuperAdmin, superAdminEmail } from '@/lib/adminAuth';
 import { crossSiteBlock } from '@/lib/admin-write';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 
 // PUT: Update club status (suspend, unsuspend, change plan, or details)
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -136,9 +137,13 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     // 2. Delete Club record
     await prisma.club.delete({ where: { id: clubId } });
 
-    // 3. Delete auth users in Supabase (raw SQL command to drop identities and users)
-    if (supabaseUserIds.length > 0) {
-      for (const uid of supabaseUserIds) {
+    // 3. Delete the sign-in accounts: through the Supabase admin API when the service key is set, otherwise directly.
+    const admin = supabaseAdmin();
+    for (const uid of supabaseUserIds) {
+      if (admin) {
+        const { error } = await admin.auth.admin.deleteUser(uid);
+        if (error && error.status !== 404) throw error;
+      } else {
         await prisma.$executeRawUnsafe(`DELETE FROM auth.identities WHERE user_id = $1::uuid`, uid);
         await prisma.$executeRawUnsafe(`DELETE FROM auth.users WHERE id = $1::uuid`, uid);
       }

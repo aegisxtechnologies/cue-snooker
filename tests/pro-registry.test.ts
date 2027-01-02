@@ -72,7 +72,7 @@ test('a Free phone always opens the original database', () => {
 function proStore(opts: { ends?: number; kept?: string | null } = {}) {
   const store = memory();
   const sub: SubscriptionRecord = { ownerId: 'o1', planKey: 'pro_monthly', status: 'active', trialEndsAt: null, currentPeriodEnd: new Date(opts.ends ?? T0 + 10 * DAY).toISOString(), provider: 'stub', providerLabel: null, providerRef: null, priceSnapshotRs: 2500, discountCode: null, activeClubId: opts.kept ?? null, cancelledAt: null, trialUsed: true, createdAt: new Date(T0).toISOString() };
-  writeProCache('o1', entitlementFor(sub, DEFAULT_PLANS, T0), store);
+  writeProCache('o1', entitlementFor(sub, DEFAULT_PLANS, T0), store, T0);
   return store;
 }
 

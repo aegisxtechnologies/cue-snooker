@@ -68,7 +68,7 @@ test('on a Free phone (no cache) the gate says Free and does not call fetch', ()
 
 test('the cached flag fails closed: wrong owner, damage, expiry and the 7-day grace', () => {
   const store = new MemoryStorage();
-  writeProCache('u1', proEntitlement(T0 + 100 * DAY), store);
+  writeProCache('u1', proEntitlement(T0 + 100 * DAY), store, T0);
   assert.equal(proActiveFor('u1', T0, store), true);
   assert.equal(proActiveFor('someone-else', T0, store), false, 'another account on the same phone is Free');
   assert.equal(proActiveFor('u1', T0 + 100 * DAY + 7 * DAY, store), true, 'still Pro on the last grace instant');

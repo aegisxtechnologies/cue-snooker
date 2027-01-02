@@ -10,13 +10,13 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const club = await prisma.club.findUnique({
-    where: { id: context.clubId },
-    select: { name: true, city: true, suspended: true }
-  });
-
-  // 'synced': this website and the owner's phones share one club. 'paused': Pro lapsed. 'legacy': the website's own data.
-  const web = await webClub(context).catch(() => ({ mode: 'legacy' as const }));
+  // Independent lookups, run together. 'synced': this website and the owner's phones share one club. 'paused': Pro lapsed.
+  // 'legacy': the website's own data.
+  const [club, web, isSuperAdmin] = await Promise.all([
+    prisma.club.findUnique({ where: { id: context.clubId }, select: { name: true, city: true, suspended: true } }),
+    webClub(context).catch(() => ({ mode: 'legacy' as const })),
+    checkSuperAdmin(),
+  ]);
   const sync = web.mode;
   // An owner with several clubs may be looking at an extra club picked on this browser (Clubs page).
   const extra = web.mode === 'synced' ? web.extra : undefined;
@@ -31,6 +31,6 @@ export async function GET() {
     city: extra?.city || club?.city || '',
     suspended: club?.suspended || false,
     sync,
-    isSuperAdmin: await checkSuperAdmin()
+    isSuperAdmin
   });
 }

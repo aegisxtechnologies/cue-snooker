@@ -13,7 +13,7 @@ export const OPTIONS = proOptions;
 /** Who signed in, who changed what and which phones were added or removed, for the club the website shows. Read only. */
 export async function GET(request: Request) {
   try {
-    enforceRateLimit(request, 'owner-activity-read', 60, 10 * 60_000);
+    await enforceRateLimit(request, 'owner-activity-read', 60, 10 * 60_000);
     const before = new URL(request.url).searchParams.get('before');
     const cursor = before && /^[A-Za-z0-9_-]{8,64}$/.test(before) ? before : null;
     return proJson(await withWebOwnerClub(request, async ({ tx, club, ownerId }) => {

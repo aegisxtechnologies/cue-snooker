@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { isCrossSiteWrite } from '@/core/same-site';
+import { newNonce, pageContentSecurityPolicy } from '@/core/csp';
 
 // No fallback address: when SUPER_ADMIN_EMAIL is unset, nobody is a super admin.
 const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() || null;
@@ -23,7 +24,16 @@ export async function middleware(req: NextRequest) {
       : NextResponse.next();
   }
 
-  let res = NextResponse.next({ request: req });
+  // Pages: a fresh script nonce every time. Next.js reads it from the request's policy header and adds it to its own scripts.
+  const csp = pageContentSecurityPolicy({ nonce: newNonce(), supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL, dev: process.env.NODE_ENV !== 'production' });
+  const forward = () => {
+    const headers = new Headers(req.headers);
+    headers.set('content-security-policy', csp);
+    const next = NextResponse.next({ request: { headers } });
+    next.headers.set('Content-Security-Policy', csp);
+    return next;
+  };
+  let res = forward();
 
   // @supabase/ssr pattern: refreshed auth cookies are written to both the request
   // (so this request sees them) and the response (so the browser keeps them).
@@ -37,7 +47,7 @@ export async function middleware(req: NextRequest) {
         },
         setAll(cookiesToSet) {
           for (const { name, value } of cookiesToSet) req.cookies.set(name, value);
-          res = NextResponse.next({ request: req });
+          res = forward();
           for (const { name, value, options } of cookiesToSet) res.cookies.set(name, value, options);
         },
       },
